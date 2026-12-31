@@ -208,33 +208,39 @@ function RecordingReplay({snapshot,actions}:DriveProps){
 }
 
 export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
-  const details = useRef<HTMLDialogElement>(null);
+  const details = useRef<HTMLElement>(null);
   const [page,setPage]=useState<'map'|'details'|'myTrip'|'more'>('map');
-  const [full,setFull]=useState(false);
+  const [level,setLevel]=useState(0);
   const drag=useRef<{id:number;y:number;height:number}|null>(null);
   const moved=useRef(false);
-  const expanded=page!=='map';
-  const tripSheet=page==='map'||page==='details';
-  const level=page==='map'?0:page==='details'&&!full?1:2;
-  function go(next:typeof page){setFull(false);setPage(next);}
+  const onMap=page==='map';
+  const expanded=!onMap||level>0;
+  const title=t(onMap?'details':page==='details'?'profileTab':page);
+  function go(next:typeof page){
+    drag.current=null;
+    const panel=details.current!;
+    panel.style.removeProperty('--drag-height');
+    delete panel.dataset.dragging;
+    delete panel.dataset.snap;
+    setLevel(0);
+    setPage(next);
+  }
   const close=()=>go('map');
   const step=(up:boolean)=>{
-    if(!tripSheet){if(!up)close();return;}
-    if(up&&level===0)go('details');
-    else if(up)setFull(true);
-    else if(level===2)setFull(false);
-    else close();
+    if(!onMap)return;
+    details.current!.dataset.snap='true';
+    setLevel(n=>Math.max(0,Math.min(2,n+(up?1:-1))));
   };
   useLayoutEffect(()=>{
     const panel=details.current!;
-    actions.resizeMap();
+    if(onMap)actions.resizeMap();
     panel.scrollTop=0;
     panel.querySelector('.sheet')!.scrollTop=0;
-    if(expanded)actions.profile();
+    if(expanded&&page!=='more')actions.profile();
   },[page,level,actions]);
   useLayoutEffect(()=>{
     if(!expanded)return;
-    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal'))step(false);};
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal')){if(onMap)step(false);else close();}};
     window.addEventListener('keydown',escape);
     return ()=>window.removeEventListener('keydown',escape);
   },[page,level]);
@@ -244,6 +250,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     const delta=e.clientY-start.y;
     drag.current=null;
     const panel=details.current!;
+    panel.dataset.snap='true';
     panel.style.removeProperty('--drag-height');
     delete panel.dataset.dragging;
     if(e.type==='pointercancel'||Math.abs(delta)<30)return;
@@ -274,8 +281,8 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         <feColorMatrix type="matrix" values="1.14 -.96 0 0 .05  .34 -.14 .12 0 .07  .28 -.10 .027 0 .07  0 0 0 1 0"/>
       </filter>
     </svg>
-    <Compass heading={s.heading} good={s.good}/>
-    <div id="drive" inert={expanded}>
+    {onMap&&<Compass heading={s.heading} good={s.good}/>}
+    <div id="drive" inert={expanded} style={onMap?undefined:{visibility:"hidden"}}>
       <div id="map" hidden={!s.mapVisible}/>
       <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
       <LivePhoto snapshot={s}/>
@@ -297,7 +304,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       </div>
       {s.mapVisible && <PinDetails snapshot={s} choose={actions.choosePin} close={actions.dismissPin}/>}
     </div>
-    {s.tip && !s.notice && <small role="status" style={{position:'fixed',bottom:'4.5rem',left:'50%',
+    {onMap && s.tip && !s.notice && <small role="status" style={{position:'fixed',bottom:'4.5rem',left:'50%',
       transform:'translateX(-50%)',whiteSpace:'nowrap',background:'#14352e',color:'white',padding:'4px 8px',zIndex:5}}>
       {t('tip')}</small>}
     <nav id="tabs" aria-label="DoiDriver">
@@ -310,9 +317,9 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
           <button id={id==='map'||id==='details'?id+'-tab':id} key={id} aria-current={page===id?'page':undefined}
             onClick={()=>go(id)}><Icon name={icon}/>{t(label)}</button>)}
     </nav>
-    {expanded && <div className="scrim" onClick={close}/>}
-    <dialog open id="details" data-page={page} data-level={level} data-trip={tripSheet} ref={details} aria-label={t(page==='map'?'details':page)}>
-      <section id="dock" hidden={!tripSheet} {...gesture} onClick={e=>{
+    {onMap&&expanded && <div className="scrim" onClick={close}/>}
+    <main id="details" data-page={page} data-level={onMap?level:undefined} ref={details} aria-label={title}>
+      <section id="dock" hidden={!onMap} {...gesture} onClick={e=>{
         if(!moved.current||e.detail===0)step(level!==2);
         moved.current=false;
       }}>
@@ -324,13 +331,12 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <div><b id="speed">{s.speed}</b><span>km/h</span></div>
     </div>
       </section>
-      <header className="masthead" hidden={tripSheet} {...gesture}>
-        <img src="/icon.svg" width="36" height="36" alt=""/>
-        <h2>{t(page==='map'?'details':page)}</h2>
-        <button id="close" aria-label={t('close')} onClick={close}>
-          <Icon name="close"/>
+      {!onMap&&<header className="masthead">
+        <button id="close" aria-label={t('mapTab')} onClick={close}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
         </button>
-      </header>
+        <h2>{title}</h2>
+      </header>}
       <div className="sheet" id="trip-content" hidden={!expanded}>
       <div className="page-group" hidden={page==='more'}>
       <section className="panel overview">
@@ -344,7 +350,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         <div className="chart-wrap"><canvas id="chart" role="img" aria-label={t('profile')}/><p id="chart-empty">{t('empty')}</p></div>
         <div className="summary"><div>{t('low')} <strong id="low">{meters(s.low)}</strong></div><div>{t('high')} <strong id="high">{meters(s.high)}</strong></div></div>
       </section>
-      {page==='details' && <button className="button primary" onClick={()=>go('myTrip')}><Icon name="route"/>{t('myTrip')}</button>}
+      {(onMap||page==='details') && <button className="button primary" onClick={()=>go('myTrip')}><Icon name="route"/>{t('myTrip')}</button>}
       </div>
       <div className="page-group" hidden={page!=='myTrip'}>
       {s.recording && <RecordingReplay snapshot={s} actions={actions}/>}
@@ -389,6 +395,6 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       </div>
       <footer>{t('safety')}</footer>
       </div>
-    </dialog>
+    </main>
   </>;
 }

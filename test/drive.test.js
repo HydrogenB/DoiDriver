@@ -224,9 +224,26 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
   }
   await level(0);
   await swipe('#hud',-95);await level(1);
+  assert.equal(await page.getAttribute('#map-tab','aria-current'),'page');
   await swipe('#hud',-95);await level(2);
   await swipe('#hud',120);await level(1);
   await swipe('#hud',120);await level(0);
+  for(const tab of ['details-tab','more','myTrip']){
+    await page.click('#'+tab);
+    assert.equal(await page.getAttribute('#'+tab,'aria-current'),'page');
+    assert.equal(await page.isVisible('#drive'),false);
+    assert.equal(await page.isVisible('#dock'),false);
+    assert.equal(await page.isVisible('.compass'),false);
+    assert.equal(await page.getAttribute('#details','data-level'),null);
+    const frame=await page.locator('#details').boundingBox();
+    assert.equal(frame.y,0);
+    assert.equal(frame.width,page.viewportSize().width);
+    assert.equal(await page.locator('#details').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+    await swipe('.masthead',120);
+    assert.equal(await page.getAttribute('#'+tab,'aria-current'),'page');
+  }
+  await page.click('#close');
+  await level(0);
   await page.evaluate(()=>{navigator.geolocation.getCurrentPosition=cb=>cb({coords:{latitude:18.58,longitude:98.49}});});
   await page.click('#follow');
   await page.waitForSelector('.location-dot');
