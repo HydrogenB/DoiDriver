@@ -1,3 +1,4 @@
+import {MapVehicle,VehiclePicker} from './VehiclePicker';
 import {Updates} from './Updates';
 import {theme,type Theme} from './theme';
 import { Icon } from './Icon';
@@ -19,6 +20,7 @@ import { gradeLabel, integer, kilometers, meters, percent } from './format';
 
 export type Snapshot = Readonly<{
   route: {lat:number;lon:number;segment?:number;segmentId?:number}[];
+  markerElement?:HTMLElement;
   car: {lat:number;lon:number}|null;
   park: ReturnType<typeof currentPark>;
   previewPins: boolean;
@@ -59,6 +61,7 @@ export type DriveProps = {
     choosePin(pin:Pin):void;
     dismissPin(): void;
     language(value: Choice): void;
+    refreshVehicle():void;
     theme(value: Theme): void;
     record(): void;
     follow(): void;
@@ -262,6 +265,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         <feColorMatrix type="matrix" values="1.14 -.96 0 0 .05  .34 -.14 .12 0 .07  .28 -.10 .027 0 .07  0 0 0 1 0"/>
       </filter>
     </svg>
+    <MapVehicle element={s.markerElement}/>
     <Compass heading={s.heading} good={s.good}/>
     <div id="drive" inert={expanded}>
       <div id="map" hidden={!s.mapVisible}/>
@@ -368,6 +372,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         {(['auto','light','dark'] as const).map(mode=><option key={mode} value={mode}>{t(mode)}</option>)}
       </select></label>
       <p>{t('themeHint')}</p>
+      <VehiclePicker refresh={actions.refreshVehicle}/>
       <Updates recording={s.recording} visible={page==='more'}/>
       <p id="cache-status">{s.offlineReady ? t('ready') : t('notReady')} · {t('cache')}</p>
       </details>

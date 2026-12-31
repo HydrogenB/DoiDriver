@@ -108,8 +108,18 @@ label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;min-heig
 #alerts>*{padding:5px 10px;border-radius:8px;color:white;background:#10231ce6;font-size:13px}
 #alerts button{pointer-events:auto}
 .location-dot{width:18px;height:18px;background:#1679da;border:3px solid white;box-shadow:0 0 0 10px #1679da33;border-radius:50%;pointer-events:none}
-.car{width:48px;height:48px;border-radius:50%;background:#237bff;box-shadow:0 2px 6px #031e5360;pointer-events:none}
-.car svg{display:block}
+.car{width:52px;height:52px;pointer-events:none}
+.car svg,#vehicles svg{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 2px #071d1ad9)}
+#vehicles{margin:14px 0;border-block:1px solid var(--line);padding:12px 0}
+#vehicles legend{font-size:14px;color:var(--muted);padding:0}
+#vehicles strong{color:var(--ink)}
+#vehicles fieldset+fieldset{margin-top:12px}
+.marker-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px}
+.marker-options button{height:54px;min-width:0;padding:2px;border-radius:12px;border:0;background:var(--soft)}
+.marker-options [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
+.swatches button{height:44px;display:grid;place-items:center;background:none}
+.swatches span{width:29px;height:29px;border-radius:50%;box-shadow:inset 0 0 0 1px #0b291b30,0 1px 3px #0b291b33}
+@media(max-width:360px){.marker-options{gap:1px}}
 /* Detail sheet */
 dialog{border:0;border-radius:20px;background:var(--paper);color:var(--ink);padding:var(--pad);width:min(96%,680px);max-width:none;max-height:94dvh;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
 dialog::backdrop{background:#071c17a8}
@@ -147,7 +157,6 @@ dialog::backdrop{background:#071c17a8}
 }
 [data-theme=dark] #map canvas{filter:url(#night-map)}
 [data-theme=dark] #credits,[data-theme=dark] #capture,[data-theme=dark] #follow{background:#0b2118;color:#d5f3df}
-[data-theme=dark] .car{background:#007956;box-shadow:0 0 0 2px #b2f2cd,0 3px 8px #03170e99}
 [data-theme=dark] :is(.secondary,.distance,.dropzone,#welcome-skip){color:var(--accent)}
 [data-theme=dark] :is(.welcome-card,.welcome-copy,.language-switch,.dropzone){background:var(--white)}
 [data-theme=dark] .hero img{filter:brightness(.6)}

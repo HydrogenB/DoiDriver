@@ -1,3 +1,4 @@
+import {drawVehicle} from '../src/map/vehicle.ts';
 import {Capacitor} from "@capacitor/core";
 import {applyTheme,chooseTheme,setCarMode} from '../src/theme.ts';
 const night=()=>document.documentElement.dataset.theme==='dark';
@@ -111,6 +112,7 @@ function render() {
   const gpsLive = good && !demo && gpsState === 'accuracy';
   applyTheme(gpsLive ? position : undefined);
   publish({
+    markerElement:marker?.getElement(),
     park: gpsLive ? currentPark(areas,parkFixes) : null,
     previewPins: !!bounds && areas.some(area => area.channel==='preview' &&
       area.pins.some(pin=>bounds.contains(pin.point))),
@@ -184,7 +186,6 @@ function initMap() {
     });
     const element = document.createElement('div');
     element.className = 'car';
-    element.innerHTML='<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d="M24 9 37 36 24 30 11 36Z" fill="white" stroke="white" stroke-linejoin="round" stroke-width="1.4"/></svg>';
     marker = new maplibregl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'viewport' });
 
     const zoomPins = () => map.getContainer().classList.toggle('poi-names',map.getZoom()>=15);
@@ -299,12 +300,7 @@ function drawTrace(active) {
     ctx.stroke();
   }
   const last = points.at(-1);
-  ctx.beginPath();
-  ctx.arc(x(last), y(last), 7, 0, Math.PI * 2);
-  ctx.fillStyle = '#f5d780';
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  drawVehicle(ctx,x(last),y(last),38,last.heading??0);
 }
 function drawMini(active) {
   const size = surface(byId('mini'));
@@ -580,6 +576,7 @@ function reset() {
 export const actions = {
   choosePin: pin => { activePin = {...activePin,pin}; render(); },
   dismissPin: () => { activePin = null; render(); },
+  refreshVehicle: render,
   theme: value => { chooseTheme(value); render(); },
   language: value => { chooseLanguage(value); render(); },
   record: () => record(), resume: () => record(true),

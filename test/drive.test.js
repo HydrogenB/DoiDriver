@@ -100,6 +100,14 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
       scrollOverflow: document.documentElement.scrollHeight - innerHeight + document.documentElement.scrollWidth - innerWidth
     })));
     await checkDrive(page);
+    assert.equal(await page.getAttribute('.car svg','data-kind'),'arrow');
+    await page.click('#more');
+    await page.click('#settings');
+    await page.click('#vehicles [data-kind=pickup]');
+    await page.click('#vehicles .swatches button:nth-child(6)');
+    assert.equal(await page.getAttribute('.car svg','data-kind'),'pickup');
+    assert.equal(await page.locator('.car svg').evaluate(n=>getComputedStyle(n).color),'rgb(255, 112, 41)');
+    await page.click('#map-tab');
     await checkOfflineSummary(page);
     await page.context().setOffline(false);
     await page.locator('#network').waitFor({ state: 'hidden' });
@@ -247,8 +255,19 @@ test('welcome switches language, requests only on Continue and never starts a tr
       if(i)assert.ok(left>=buttons[i-1].right);
     });
   }
+  await page.click('#more');
+  await page.click('#settings');
+  for(const kind of ['sedan','pickup','motorcycle','arrow','bigBike']){
+    await page.click('#vehicles [data-kind='+kind+']');
+    assert.equal(await page.getAttribute('#vehicles button[aria-pressed=true] svg','data-kind'),kind);
+  }
+  await page.click('#vehicles .swatches button:nth-child(4)');
   await page.reload();
   await page.waitForSelector('#record:enabled');
+  await page.click('#more');
+  await page.click('#settings');
+  assert.equal(await page.getAttribute('#vehicles button[aria-pressed=true] svg','data-kind'),'bigBike');
+  assert.equal(await page.getAttribute('#vehicles .swatches [aria-pressed=true]','aria-label'),'Red');
   assert.equal(await page.locator('#welcome').count(),0);
   assert.equal(await page.textContent('#map-tab'),'Map');
   assert.deepEqual(await page.evaluate(()=>window.requests),[]);

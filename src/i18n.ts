@@ -3,6 +3,22 @@ import thailand from './thailand.json';
 export type Locale = 'th' | 'en';
 export type Choice = Locale | 'auto';
 export const messages = {
+  markerStyle:{th:'หมุดตำแหน่ง',en:'Map marker'},
+  markerPaint:{th:'สีหมุด',en:'Marker color'},
+  arrow:{th:'ลูกศร',en:'Arrow'},
+  sedan:{th:'รถเก๋ง',en:'Sedan'},
+  pickup:{th:'รถกระบะ',en:'Pickup'},
+  motorcycle:{th:'มอเตอร์ไซค์ทั่วไป',en:'Motorcycle'},
+  bigBike:{th:'บิ๊กไบค์',en:'Big bike'},
+  emerald:{th:'เขียวมรกต',en:'Emerald'},
+  ocean:{th:'น้ำเงิน',en:'Blue'},
+  coral:{th:'แดง',en:'Red'},
+  sunrise:{th:'เหลืองทอง',en:'Gold'},
+  tangerine:{th:'ส้ม',en:'Orange'},
+  violet:{th:'ม่วง',en:'Violet'},
+  pink:{th:'ชมพู',en:'Pink'},
+  snow:{th:'ขาว',en:'White'},
+  carbon:{th:'เทาเข้ม',en:'Charcoal'},
   welcomeTitle:{th:'ทุกโค้งมีเรื่องเล่า',en:'Every turn tells a story'},
   welcomeBody:{th:'ดูความสูงและความชันระหว่างทาง บันทึกเส้นทางไว้ดูย้อนหลัง แล้วแชร์ทริปในแบบของคุณ',en:'See elevation and grade as you drive. Record your route, replay it and share the journey.'},
   welcomeGPS:{th:'ใช้ตำแหน่งเพื่อแสดงจุดที่คุณอยู่ ทริปจะเก็บในเครื่องเมื่อกดบันทึก',en:'Location shows where you are. Trips are saved on this device only when you press record.'},

@@ -1,3 +1,4 @@
+import {drawVehicle} from '../map/vehicle';
 import {integer,percent} from '../format';
 import {routeSegments} from '../../public/trip.js';
 import {t,type Locale} from '../i18n';
@@ -45,7 +46,7 @@ function marker(c:Ctx,x:number,y:number){
   c.fillStyle=sun;c.strokeStyle=pine;c.lineWidth=5;
   c.beginPath();c.arc(x,y,11,0,Math.PI*2);c.fill();c.stroke();
 }
-function trace(c:Ctx,routes:Location[][],car:Location|null,x:number,y:number,w:number,h:number){
+function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number|null})|null,x:number,y:number,w:number,h:number){
   let west=Infinity,east=-Infinity,north=-Infinity,south=Infinity;
   for(const route of [...routes,car?[car]:[]])for(const p of route){
     west=Math.min(west,p.lon);east=Math.max(east,p.lon);
@@ -62,7 +63,7 @@ function trace(c:Ctx,routes:Location[][],car:Location|null,x:number,y:number,w:n
     c.stroke();
     if(route.length===1)marker(c,px(route[0]),py(route[0]));
   }
-  if(car)marker(c,px(car),py(car));
+  if(car)drawVehicle(c,px(car),py(car),38,car.heading??0);
 }
 const rounded=(n?:number|null)=>n==null?'—':integer.format(n);
 function gauges(c:Ctx,v:Values,lang:Locale,layers:Layers){
@@ -99,7 +100,7 @@ function chart(c:Ctx,state:SceneState){
 
 export function liveScene(c:Ctx,shot:ReturnType<typeof captureLive>,lang:Locale){
   c.fillStyle='#24443e';c.fillRect(0,0,960,540);
-  trace(c,shot.routes,shot.car,12,110,936,365);
+  trace(c,shot.routes,shot.car&&{...shot.car,heading:shot.heading},12,110,936,365);
   gauges(c,shot,lang,top);
   text(c,rounded(shot.heading)+'°',740,72,34);
   brand(c);
@@ -131,7 +132,7 @@ export function paintScene(c:Ctx,state:SceneState|null,r:Recipe){
     const p=state.point;
     if(r.mode==='A'){
       if(!r.terrain)throw Error('Missing terrain');
-      if(p){relief(c,r.terrain,r.camera,p,state.routes);marker(c,480,245);}
+      if(p){relief(c,r.terrain,r.camera,p,state.routes);drawVehicle(c,480,245,54,(p.heading??r.camera.bearing)-r.camera.bearing);}
     }else if(r.mode==='B')trace(c,state.routes,p,10,107,940,280);
     else if(r.layers?.map){
       const x=Math.max(0,Math.min(680,r.layers.map.x*960)),y=Math.max(0,Math.min(280,r.layers.map.y*540));
