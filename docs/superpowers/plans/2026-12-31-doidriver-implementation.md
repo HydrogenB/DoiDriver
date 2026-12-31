@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** ต่อยอด GPS logger เดิมให้บันทึก ดูภูมิประเทศ เตือน เล่นย้อนหลัง และแชร์จากเครื่องจริงผ่าน 48 เรื่อง 144 เกณฑ์
+**Goal:** ต่อยอด GPS logger เดิมให้บันทึก ดูภูมิประเทศและหมุด เล่นย้อนหลัง และแชร์จากเครื่องจริงผ่าน 42 เรื่อง 126 เกณฑ์
 
 **Architecture:** ใช้ React และ TypeScript ชุดเดียวบนเว็บและแอป Capacitor กฎร่วมทำงานกับ IndexedDB บนเว็บและบริการ native ที่เขียน SQLite บนมือถือแม้ WebView พัก
 
@@ -12,7 +12,9 @@
 
 ## Global Constraints
 
-- O22 รับงานด้วยเครื่องจริง รหัส 01–46, 48–49 รวม 144 ข้อ พัก 47A/B/C ขึ้นร้านภายหลัง Android Auto และ OBD อยู่นอกเฟส
+- O23 · Phase 1 คงทุกฟีเจอร์ยกเว้นการแจ้งเตือนล่วงหน้าตามจุดแวะ ย้ายเรื่อง 19–23 และ 28 พร้อมเงื่อนไขเตือนในเรื่องร่วมไป Phase 1.5 คงหมุด 4 หมวด รายละเอียดทางเข้า เขตปัจจุบัน ข้อมูลออฟไลน์ ชุมชน สถานะ GPS และข้อความแนะนำแอปบนเว็บ รวมทั้งการแสดงสถานะบริการที่ระบบปฏิบัติการกำหนด เรื่อง 47 ยังพักตาม O22 [Phase 1.5](2026-12-31-doidriver-phase-1-5-alerts.md) รวม T10b และ T11
+
+- O23 รับงานด้วยเครื่องจริง รหัส 01–18, 24–27, 29–46, 48–49 รวม 126 ข้อ พัก 47A/B/C ขึ้นร้านภายหลัง Android Auto และ OBD อยู่นอกเฟส
 - เว็บมือถือ เว็บคอม iOS และ Android ใช้หน้าขับและฟีเจอร์เดิมร่วมกัน ไม่มี Studio แยก ไม่มี backend เพิ่ม ฟรีตลอดไป ไม่มีโฆษณา
 - เริ่มและหยุดโดยผู้ใช้ เก็บทุกจุดที่ผ่านการกรอง แยกการลดจุดวาดออกจากข้อมูลจริง ห้ามอัปโหลดทริป เฟรม หรือไฟล์เพื่อประมวลผล
 - แบบ C เป็นวิดีโอโปร่งใสไฟล์เดียว เลือกเฉพาะวิดีโอแล้วห้ามได้ ZIP หรือชุดภาพ เมื่อเลือกข้อมูลดิบด้วยจึงรวมหลายไฟล์เป็น ZIP จบที่ไฟล์ส่งออก
@@ -36,18 +38,18 @@
 |---|---|---|
 | T01–03 | public/ และ build.mjs → src/Drive.tsx, core/, storage/, recorder/ ใต้ src | จอเดิมบันทึกและกู้ทริปได้ |
 | T04–05 | android/, ios/, src/media/ | ตรวจ G1 และ G2 ด้วยข้อมูลควบคุมก่อนผูกฟีเจอร์จริง หากไม่ผ่านให้แก้พอร์ตที่ติดและบันทึกข้อจำกัดก่อนรับงานส่วนนั้น |
-| T06–11 | src/map/, src/areas/, data/, scripts/, src/core/ | ทดสอบเตือนสองพื้นที่ทั้งเปิดจอและล็อกจอ |
+| T06–10 | src/map/, src/areas/, data/, scripts/, src/core/ | ทดสอบหมุดและเขตปัจจุบันทั้งสองพื้นที่ |
 | T12–15 | src/history/, src/archive/, src/media/ | เปิดทริปข้ามเครื่องและเรนเดอร์ซ้ำแบบออฟไลน์ |
 | T16 | README.md, docs/qa/, scripts/ | ตรวจหลักฐานจริงรายเกณฑ์ |
 
 ## สัญญาระหว่างงาน
 
-ใช้ [ตารางจับคู่ 144 เกณฑ์กับ 16 งาน](2026-12-31-doidriver-coverage.csv) เป็นบัญชีเกณฑ์อ้างอิงของ T16 โดยแยกผลทดสอบออกจากไฟล์นี้ T05 ตรวจความเป็นไปได้ของ 43 ก่อน แล้วตรวจ 43B ซ้ำเมื่อ T15 ต่อฉากจริงครบ
+ใช้ [ตารางจับคู่ 126 เกณฑ์กับ 15 งาน](2026-12-31-doidriver-coverage.csv) เป็นบัญชีเกณฑ์อ้างอิงของ T16 โดยแยกผลทดสอบออกจากไฟล์นี้ T05 ตรวจความเป็นไปได้ของ 43 ก่อน แล้วตรวจ 43B ซ้ำเมื่อ T15 ต่อฉากจริงครบ
 
 - T01 กำหนด Snapshot และ DriveProps ใน src/Drive.tsx ส่วน T02 เป็นเจ้าของชนิดข้อมูลโดเมนใน src/core/model.ts รวม Metrics และ State เก็บสถานะสะสมกับเฉพาะจุดล่าสุดที่ต้องใช้คำนวณ ส่งจุดที่รับให้ storage ทันทีโดยไม่คัดลอกประวัติทั้งทริปทุกครั้ง
 - T03 ประกาศ RecorderPort, Status และ TripSnapshot ใน src/recorder/web.ts ให้ native import เฉพาะ type เริ่มแล้วคืน tripId ใช้ changes เฉพาะทริปที่กำลังบันทึก ส่วน readTrip เปิดตาม id ที่ระบุผ่าน storage adapter ของแต่ละแพลตฟอร์ม
 - T05 ประกาศ Frame เป็นภาพ RGBA กับเวลาไมโครวินาที และ VideoSpec เป็นชนิดงาน ขนาด fps และค่าที่บังคับ alpha ใน src/media/encode.ts ใช้เวลาเฟรมจำนวนเต็มจากดัชนีเพื่อลดการคลาดเคลื่อน T14 เป็นเจ้าของ Recipe ใน src/media/scene.ts ต้องอ้างอิง snapshot ที่ตรึงไว้หรือ Summary ของเดือนที่เลือก
-- T08 ให้ src/areas/install.ts ประกาศ AreaPack และ AreaVersion ตาม ADD §4 อ่านข้อมูลเวอร์ชันเดียวกันทั้ง JS และบริการ native T10 ประกาศ Approach ใน src/core/roads.ts ระบุจุด ทิศ ระยะถนนและรหัสรอบผ่าน T11 ให้ src/core/alerts.ts คืน AlertDecision ที่มีสถานะถัดไปและรายการที่ส่งได้เพียงหนึ่งช่องทาง
+- T08 ให้ src/areas/install.ts ประกาศ AreaPack และ AreaVersion ตาม ADD §4 อ่านข้อมูลเวอร์ชันเดียวกันทั้ง JS และบริการ native T10 อ่านหมุดและเขตปัจจุบันจากชุดเดียวกัน
 
 ## วิธีใช้แต่ละงาน
 
@@ -57,11 +59,11 @@ T01 เพิ่ม esbuild, typescript, tsx, Playwright และ type declarat
 
 ## เกณฑ์ทดสอบร่วม
 
-**G1 — บันทึก** หลัง build ใช้ `npx cap sync` แล้ว `npx cap open android` บน Android Studio และ `npx cap open ios` บน Mac ที่มี Xcode และสิทธิ์ลงเครื่อง ติดตั้งรุ่นทดสอบจริง ใช้เส้นทางควบคุม 30 นาทีแยกระบบให้มี fix ทุกนาที ล็อกจอและสลับแอปจนครบ 30 นาที แยกรอบถอนสิทธิ์และหยุด ตรวจ seq หลังเปิดใหม่ รอบ T11 ต้องแจ้งครั้งเดียวตามเกณฑ์แม้ออฟไลน์ เทียบเว็บมือถือที่กลับจากพื้นหลังโดยระบุช่องว่างจริง
+**G1 — บันทึก** หลัง build ใช้ `npx cap sync` แล้ว `npx cap open android` บน Android Studio และ `npx cap open ios` บน Mac ที่มี Xcode และสิทธิ์ลงเครื่อง ติดตั้งรุ่นทดสอบจริง ใช้เส้นทางควบคุม 30 นาทีแยกระบบให้มี fix ทุกนาที ล็อกจอและสลับแอปจนครบ 30 นาที แยกรอบถอนสิทธิ์และหยุด ตรวจ seq หลังเปิดใหม่  เทียบเว็บมือถือที่กลับจากพื้นหลังโดยระบุช่องว่างจริง
 
 **G2 — สื่อ** ใช้ Safari iPhone, Chrome Android, แอปทั้งสองบนโทรศัพท์เดียวกัน และเว็บคอม บันทึก OS รุ่นเบราว์เซอร์ ชิป หน่วยความจำสูงสุด เวลา ขนาดและชนิดไฟล์ ทดสอบ 1920×1080 กับ 3840×2160 ที่ 30 fps เป็นค่าทดลอง ตรวจต้น กลาง ท้ายด้วยตัวถอดรหัสที่รองรับ alpha รวมถึงวางบนพื้นสว่างและมืด T05 ใช้เฟรมควบคุม T15 ใช้ทริปจริงที่อนุญาต เตรียมพื้นที่ ปิดเน็ต เปิด ZIP และสร้าง A/B/C ตรวจซ้ำออนไลน์ ไม่มีการส่งพิกัดหรือไฟล์ ถ้า codec ทดลองไม่ผ่านให้ทำเครื่องหมายติดขัดและทดลองตัวอื่นในเครื่องตาม ADD ห้ามเปลี่ยนข้อกำหนด
 
-**G3 — รับงาน** บันทึก CSV ด้วยคอลัมน์ ac,platform,build,device,os,browser,dataVersion,network,status,evidence,reason หนึ่งแถวต่อคู่เกณฑ์กับแพลตฟอร์ม ใช้ PASS/FAIL/BLOCKED/NA ระบุเหตุผลเมื่อเกณฑ์เจาะจงระบบอื่น ทุก AC ต้องมี PASS ที่ตรวจสอบได้ครบระบบที่เกี่ยวข้อง ตรวจเว็บสาธารณะและซอร์สจริง ทดสอบภาคสนามเขาใหญ่และดอยอินทนนท์โดยผู้โดยสารเทียบตำแหน่ง เวลา และจำนวนเตือนผิด ซ้ำ พลาดกับจุดอ้างอิงที่ผ่านการตรวจ ไม่เปิดเผยเส้นทางส่วนตัว ข้อที่ไม่มีหลักฐานให้คง BLOCKED
+**G3 — รับงาน** บันทึก CSV ด้วยคอลัมน์ ac,platform,build,device,os,browser,dataVersion,network,status,evidence,reason หนึ่งแถวต่อคู่เกณฑ์กับแพลตฟอร์ม ใช้ PASS/FAIL/BLOCKED/NA ระบุเหตุผลเมื่อเกณฑ์เจาะจงระบบอื่น ทุก AC ต้องมี PASS ที่ตรวจสอบได้ครบระบบที่เกี่ยวข้อง ตรวจเว็บสาธารณะและซอร์สจริง ทดสอบภาคสนามเขาใหญ่และดอยอินทนนท์โดยผู้โดยสารเทียบตำแหน่ง เวลา และหมุด ทางเข้าและชื่อเขตกับจุดอ้างอิงที่ผ่านการตรวจ ไม่เปิดเผยเส้นทางส่วนตัว ข้อที่ไม่มีหลักฐานให้คง BLOCKED
 
 ### Task 01 · รักษาหน้าขับเดิมและจุดเริ่ม React · Stories 07
 
@@ -208,7 +210,7 @@ git commit -m "T06 แคชแผนที่และเปิดออฟไ�
 
 **Interfaces:** รับ `Snapshot, prepareCache()` → ส่งออก `resolveLocale(choice: 'auto'|'th'|'en', country: string|null, system: string): 'th'|'en', t(key: string): string`
 
-- [ ] เขียนกรณี `locale` ใน `test/locale.test.js` ให้ครอบคลุม สลับภาษาออฟไลน์ ทดสอบชื่อไทยยาวไม่บังเข็มทิศ ข้อความแจ้งเตือน ผู้ช่วย สื่อ และปุ่มใช้งานฟรีทุกฟีเจอร์
+- [ ] เขียนกรณี `locale` ใน `test/locale.test.js` ให้ครอบคลุม สลับภาษาออฟไลน์ ทดสอบชื่อไทยยาวไม่บังเข็มทิศ ข้อความสถานะ ผู้ช่วย สื่อ และปุ่มใช้งานฟรีทุกฟีเจอร์
 
 ```js
 assert.deepEqual([thai,abroad,manual,noFix,missingKeys],['th','en','th','en',0])
@@ -271,50 +273,26 @@ git add -- src/areas/issue.ts src/Report.tsx src/Drive.tsx .github/ISSUE_TEMPLAT
 git commit -m "T09 เสนอและแก้จุดผ่านชุมชน" -- src/areas/issue.ts src/Report.tsx src/Drive.tsx .github/ISSUE_TEMPLATE/poi.yml test/issue.test.js
 ```
 
-### Task 10 · คำนวณระยะถนนและเขตอุทยาน · Stories 10 21 22
+### Task 10 · หมุดและชื่ออุทยานปัจจุบัน · Stories 10
 
-**Files:** `src/core/roads.ts` `src/core/parks.ts` `src/map/markers.ts` `src/Drive.tsx` · Test `test/roads.test.js`
+**Files:** `src/core/parks.ts` `src/map/markers.ts` `src/Drive.tsx` `public/app.js` · Test `test/parks.test.js`
 
-**Interfaces:** รับ `AreaPack, Fix, Metrics` → ส่งออก `ahead(pack: AreaPack, fix: Fix, rangeM: number): Approach[], parkAt(pack: AreaPack, fixes: Fix[]): string|null`
+**Interfaces:** รับ AreaPack และ Fix จาก T08 และ T02 ส่งออก `parkAt(pack: AreaPack, fixes: Fix[]): string|null` และ `showMarkers(map: MapLibreMap, pack: AreaPack): void`
 
-- [ ] เขียนกรณี `roads` ใน `test/roads.test.js` ให้ครอบคลุม ทดสอบระยะ 500 ม. ถนนคู่ขนาน ทางย้อนศร ทางวน จุดตัดออก รูโหว่ในเขตและ GPS คร่อมเขต เปรียบเทียบผลตัดเน็ตกับออนไลน์
-
-```js
-assert.deepEqual([air300road4000,at501,at500,gate299,gate300,gate301],[0,0,1,1,1,2])
-```
-
-- [ ] รัน `node --import tsx --test test/roads.test.js` ต้องเห็น FAIL ตรงพฤติกรรมที่ขาดหรือโมดูลใหม่ที่ยังไม่มี
-- [ ] จับคู่ทิศกับถนน เดินตามขอบที่ผ่านได้จนถึงทางแยกไม่แน่ชัด หยุดวงวนด้วยขอบและทิศที่ผ่านแล้ว วัดถึงทางเข้ารถและจุดตัดเข้าเขต รวมด่านเดียวกันภายใน 300 ม. แสดงหมุดเมื่อระบุทางไม่ได้ ใช้สองจุดชัดเจนยืนยันชื่อเขตอิสระจากสวิตช์
-- [ ] รัน `npm run build` แล้ว `node --import tsx --test test/roads.test.js` ต้องผ่านทุกกรณีของงาน
-- [ ] รัน `npm test` ต้องผ่านทั้งชุดเดิมและใหม่ พร้อมเก็บผลตามเกณฑ์ของงานก่อนทำเครื่องหมายเสร็จ
-- [ ] ตรวจ diff และ commit เฉพาะไฟล์ของงาน
-
-```sh
-git add -- src/core/roads.ts src/core/parks.ts src/map/markers.ts src/Drive.tsx test/roads.test.js
-git commit -m "T10 คำนวณระยะถนนและเขตอุทยาน" -- src/core/roads.ts src/core/parks.ts src/map/markers.ts src/Drive.tsx test/roads.test.js
-```
-
-### Task 11 · ส่งการเตือนครั้งเดียว · Stories 19 20 23 28
-
-**Files:** `src/core/alerts.ts` `src/Settings.tsx` `src/Drive.tsx` `src/recorder/web.ts` `src/recorder/native.ts` `android/app/src/main/java/org/doidriver/app/RecorderService.kt` `ios/App/App/RecorderPlugin.swift` · Test `test/alerts.test.js`
-
-**Interfaces:** รับ `ahead(pack,fix,rangeM), parkAt(pack,fixes), t(key)` → ส่งออก `notify(events: Approach[], settings: Settings, state: AlertState): AlertDecision`
-
-- [ ] เขียนกรณี `alerts` ใน `test/alerts.test.js` ให้ครอบคลุม ตรวจระยะ 99/100/5000/5001 และทศนิยม ข้าม 510→480 เปลี่ยนสถานะจอขณะส่ง วกกลับ ปฏิเสธสิทธิ์ ตรวจ G1 ซ้ำพร้อมการเตือนจริงทั้งสองพื้นที่
+- [ ] เขียนกรณีเข้าเขตสองจุดชัดเจน ช่องว่าง polygon เขตซ้อน ความคลาดเคลื่อนคร่อมแนวเขต ออกเขตและ GPS ขาด พร้อมทดสอบชื่อยาวกับหมุดครบ 4 หมวดทั้งสองภาษา
+- [ ] รัน `node --import tsx --test test/parks.test.js` ต้อง FAIL เมื่อไม่มีโมดูล
 
 ```js
-assert.deepEqual([switchCases,alertsAfterFiveOscillations,channelsPerEvent],[16,1,1])
+assert.deepEqual([inside, hole, outside, stale, categories], ['เขาใหญ่', null, null, null, 4])
 ```
 
-- [ ] รัน `node --import tsx --test test/alerts.test.js` ต้องเห็น FAIL ตรงพฤติกรรมที่ขาดหรือโมดูลใหม่ที่ยังไม่มี
-- [ ] เก็บสวิตช์ปิดเริ่มต้น ระยะ 800/1200/500/1000 จำนวนเต็ม 100–5000 ม. กรองร้านปิด รวมร้านตามทางเข้าและหมวด คิวใกล้ก่อนแสดง 5 วินาที ตรวจซ้ำเมื่อเปลี่ยนจอหรือปิดหมวด บันทึกรหัสรอบผ่านพร้อม fix ปลดเมื่อพ้นระยะเพิ่ม 200 ม. ขอสิทธิ์แจ้งแยกจาก GPS
-- [ ] รัน `npm run build` แล้ว `node --import tsx --test test/alerts.test.js` ต้องผ่านทุกกรณีของงาน
-- [ ] รัน `npm test` ต้องผ่านทั้งชุดเดิมและใหม่ พร้อมเก็บผลตามเกณฑ์ของงานก่อนทำเครื่องหมายเสร็จ
-- [ ] ตรวจ diff และ commit เฉพาะไฟล์ของงาน
+- [ ] วาดหมุดพร้อมรายละเอียดและชื่อตามเขตจริงที่มุมซ้ายใต้เข็มทิศ รองรับออฟไลน์และข้อมูลจาก T08 ไม่ขอสิทธิ์แจ้งจุดแวะ ไม่สร้างคิวหรือข้อความล่วงหน้า
+- [ ] รัน `npm run build` และ `npm test` ต้องผ่านทั้งชุด ตรวจตำแหน่งป้ายไม่บังขีดกลาง
+- [ ] ตรวจ diff และ commit เฉพาะงาน T10
 
 ```sh
-git add -- src/core/alerts.ts src/Settings.tsx src/Drive.tsx src/recorder/web.ts src/recorder/native.ts android/app/src/main/java/org/doidriver/app/RecorderService.kt ios/App/App/RecorderPlugin.swift test/alerts.test.js
-git commit -m "T11 ส่งการเตือนครั้งเดียว" -- src/core/alerts.ts src/Settings.tsx src/Drive.tsx src/recorder/web.ts src/recorder/native.ts android/app/src/main/java/org/doidriver/app/RecorderService.kt ios/App/App/RecorderPlugin.swift test/alerts.test.js
+git add -- src/core/parks.ts src/map/markers.ts src/Drive.tsx public/app.js test/parks.test.js
+git commit -m "T10 Show local POIs and current park" -- src/core/parks.ts src/map/markers.ts src/Drive.tsx public/app.js test/parks.test.js
 ```
 
 ### Task 12 · คลัง กลุ่ม และสถิติ · Stories 45 46 48
@@ -418,7 +396,7 @@ git commit -m "T15 เรนเดอร์และตรวจสื่อใ�
 - [ ] เขียนกรณี `acceptance` ใน `test/acceptance.test.js` ให้ครอบคลุม รันกับชุดจำลองผ่านและตกก่อน จากนั้นตรวจ G3 ด้วยผลจริงเฉพาะข้อมูลที่เผยแพร่ได้ การผ่าน unit test ไม่เปลี่ยนสถานะหลักฐานภาคสนาม
 
 ```js
-assert.deepEqual([validIds.size,validIds.has('47A'),missingEvidenceAccepted],[144,false,false])
+assert.deepEqual([validIds.size,validIds.has('47A'),missingEvidenceAccepted],[126,false,false])
 ```
 
 - [ ] รัน `node --import tsx --test test/acceptance.test.js` ต้องเห็น FAIL ตรงพฤติกรรมที่ขาดหรือโมดูลใหม่ที่ยังไม่มี
