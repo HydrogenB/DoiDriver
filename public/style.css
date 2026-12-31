@@ -233,10 +233,10 @@ dialog::backdrop{background:#071c17a8}
 .distance{color:var(--trail);font-weight:600}
 #distance{font-size:24px}
 #cache-status{border-top:1px solid var(--line);padding-top:10px;font-size:13px}
-dialog p,footer{font-size:14px;color:var(--muted);line-height:1.55}
-dialog p+p,#about p,#report p{margin-top:6px}
-dialog a{color:var(--accent);text-underline-offset:3px}
-dialog [role=alert]{background:#fff1de;color:#873e12;padding:10px;border-radius:10px}
+:is(dialog,#details) p,footer{font-size:14px;color:var(--muted);line-height:1.55}
+:is(dialog,#details) p+p,#about p,#report p{margin-top:6px}
+:is(dialog,#details) a{color:var(--accent);text-underline-offset:3px}
+:is(dialog,#details) [role=alert]{background:#fff1de;color:#873e12;padding:10px;border-radius:10px}
 #reset{color:#a13422}
 #details summary,#report summary{display:flex;gap:10px;align-items:center;list-style:none;min-height:54px;font-weight:650;font-size:15px}
 #library summary{padding:12px var(--pad)}
@@ -261,7 +261,7 @@ dialog [role=alert]{background:#fff1de;color:#873e12;padding:10px;border-radius:
 #report .secondary,#report form+div,#report a,#edit-pin #report{margin-top:10px}
 #report a{display:inline-flex;align-items:center;min-height:44px}
 #replay [role=alert] .button{display:inline-flex;margin:8px 8px 0 0}
-dialog canvas:not(#chart){height:auto;border-radius:10px}
+:is(dialog,#details) canvas:not(#chart){height:auto;border-radius:10px}
 #archive-preview canvas{background:var(--soft)}
 /* Replay and output */
 .modes{display:flex;background:var(--soft);padding:4px;border-radius:12px;gap:3px}
