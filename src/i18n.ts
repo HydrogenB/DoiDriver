@@ -3,6 +3,22 @@ import thailand from './thailand.json';
 export type Locale = 'th' | 'en';
 export type Choice = Locale | 'auto';
 export const messages = {
+  replay:{th:'เล่นย้อนหลัง',en:'Replay'},
+  playReplay:{th:'เล่น',en:'Play'},
+  pauseReplay:{th:'พัก',en:'Pause'},
+  shortReplay:{th:'ต้องมีจุด GPS ต่างเวลากันอย่างน้อยสองจุด',en:'Replay needs two GPS fixes with different times.'},
+  flatReplay:{th:'ใช้เส้นทางบนพื้นเรียบ',en:'Use flat route'},
+  camera_bearing:{th:'ทิศกล้อง',en:'Camera bearing'},
+  camera_pitch:{th:'มุมกล้องจากแนวดิ่ง',en:'Tilt from vertical'},
+  camera_distance:{th:'ระยะกล้อง',en:'Camera distance'},
+  inTime:{th:'เข้า (วินาที)',en:'In (s)'},
+  outTime:{th:'ออก (วินาที)',en:'Out (s)'},
+  playSpeed:{th:'อัตราเล่น',en:'Playback rate'},
+  clipLength:{th:'ความยาว',en:'Length'},
+  invalidReplay:{th:'เลือกเวลาเข้าให้น้อยกว่าเวลาออกในช่วงที่ระบุ',en:'Choose an in point before the out point within this range'},
+  terrainMissing:{th:'ภูมิประเทศในเครื่องไม่ครบ ลองลดระยะกล้อง ตัดช่วง หรือเลือกพื้นเรียบ',en:'Local terrain unavailable. Reduce camera distance, trim the range or choose the flat route.'},
+  replayGap:{th:'ขาดสัญญาณ GPS',en:'GPS gap'},
+  photoPreview:{th:'PNG ณ เวลากด · เส้นทางบนพื้นเรียบ ไม่มีภาพถนน',en:'PNG at capture time · Flat route without road tiles'},
   archiveOpen:{th:'เปิดหรือลากไฟล์ทริปมาวาง (.json หรือ .zip)',en:'Open or drop a trip (.json or .zip)'},
   archiveTemporary:{th:'ดูชั่วคราว ยังไม่เก็บในคลัง',en:'Temporary preview · Unsaved'},
   archivePoints:{th:'จุด',en:'points'},

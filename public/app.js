@@ -106,7 +106,7 @@ function render() {
   publish({
     park: gpsLive ? currentPark(areas,parkFixes) : null,
     previewPins: areas.some(area => area.channel==='preview'),
-    activePin, location: gpsLive ? position : null,
+    activePin, location: gpsLive ? position : null, route: active.points, car: point ?? null,
     altitude: point?.altitude ?? (terrain ? ground / 1.5 : null),
     gpsAltitude: point?.altitude ?? null,
     heading: good && Number.isFinite(point?.heading) ? point.heading : null,

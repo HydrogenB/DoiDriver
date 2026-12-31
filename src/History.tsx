@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Replay } from './Replay';
 import { Transfer } from './archive/Transfer';
 import { kilometers, meters } from './assistant';
 import { t } from './i18n';
@@ -141,7 +142,9 @@ function Library({snapshot,actions}:DriveProps) {
   return <fieldset disabled={snapshot.busy || waiting} style={{border:0,padding:0,minWidth:0,overflowWrap:'anywhere'}}>
     {error && <p role="alert">{t('libraryError')}</p>}
     {waiting && <p role="status">{t('libraryLoading')}</p>}
-    <Transfer trip={trips.find(x=>x.trip.id===snapshot.selected)} save={actions.saveTrip}/>
+    <Transfer trip={trips.find(x=>x.trip.id===snapshot.selected)} save={actions.saveTrip}>
+      {active=><Replay trip={active}/>}
+    </Transfer>
     {!!trips.length && <>
       <Stats trips={trips}/>
       <h3>{t('tripGroups')}</h3>

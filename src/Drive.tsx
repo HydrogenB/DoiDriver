@@ -1,3 +1,5 @@
+import {captureLive,liveScene} from './media/scene';
+import {share,canShare} from './archive/share';
 import { History } from './History';
 import type { TripSnapshot } from './recorder/web';
 import { pinLabel } from './map/markers';
@@ -13,6 +15,8 @@ import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { answer, gradeLabel, integer, kilometers, meters, percent } from './assistant';
 
 export type Snapshot = Readonly<{
+  route: {lat:number;lon:number;segment?:number;segmentId?:number}[];
+  car: {lat:number;lon:number}|null;
   park: ReturnType<typeof currentPark>;
   previewPins: boolean;
   activePin: (ReportSelection & {choices:Pin[]}) | null;
@@ -128,6 +132,48 @@ function MapCredits(){
   </div>;
 }
 
+function LivePhoto({snapshot:s}:{snapshot:Snapshot}){
+  const preview=useRef<HTMLDialogElement>(null);
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const generation=useRef(0);
+  const [file,setFile]=useState<File>();
+  const [error,setError]=useState(false);
+  function capture(){
+    const shot=captureLive(s);
+    const token=++generation.current;
+    setFile(undefined);setError(false);
+    const surface=canvas.current!;
+    const ctx=surface.getContext('2d')!;
+    ctx.setTransform(2,0,0,2,0,0);
+    liveScene(ctx,shot,locale);
+    preview.current!.showModal();
+    surface.toBlob(blob=>{
+      if(generation.current!==token)return;
+      if(blob)setFile(new File([blob],'DoiDriver.png',{type:'image/png'}));
+      else setError(true);
+    },'image/png');
+  }
+  return <>
+    <button type="button" id="capture" aria-label={t('photo')} className="button secondary"
+      style={{position:'absolute',left:10,bottom:30,zIndex:1,padding:10}} disabled={!s.car} onClick={capture}>
+      <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M2 5H7L9 2H15L17 5H22V18H2Z"/><circle cx="12" cy="11" r="4"/>
+      </svg>
+    </button>
+    <dialog ref={preview} id="photo-preview" aria-label={t('photo')} onClose={()=>{generation.current++;setFile(undefined);}}>
+      <p>{t('photoPreview')}</p>
+      <canvas ref={canvas} width="1920" height="1080" style={{height:'auto',maxWidth:'min(85vw,700px)'}}/>
+      <div className="actions">
+        <button className="button primary" disabled={!file} onClick={()=>file&&share(file).catch(()=>setError(true))}>
+          {t(!file?'libraryLoading':canShare(file)?'archiveShare':'areaDownload')}
+        </button>
+        <button className="button secondary" onClick={()=>preview.current?.close()}>{t('close')}</button>
+      </div>
+      {error&&<p role="alert">{t('archiveFailed')}</p>}
+    </dialog>
+  </>;
+}
+
 export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const [editing,setEditing]=useState<ReportSelection|null>(null);
   const editDialog=useRef<HTMLDialogElement>(null);
@@ -151,6 +197,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     <div id="drive">
       <div id="map" hidden={!s.mapVisible}/>
       <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
+      <LivePhoto snapshot={s}/>
       {s.mapVisible && <MapCredits/>}
       <div id="alerts">
         {s.park && <span id="park-name">{s.park==='uncertain' ? t('unsurePark') : <>
