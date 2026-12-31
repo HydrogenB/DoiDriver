@@ -110,14 +110,17 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     const start = await car.boundingBox();
     const frame = await page.locator('#map').boundingBox();
     const ratio=(start.y+start.height/2-frame.y)/frame.height;
-    assert.ok(ratio>.60&&ratio<.76,'follow position '+ratio);
-    await page.mouse.move(140, 250);
+    assert.ok(ratio>.81&&ratio<.92,'follow position '+ratio);
+    const followBox=await page.locator('#follow').boundingBox();
+    assert.ok(Math.abs(start.y+start.height/2-followBox.y-followBox.height/2)<6);
+    // Pan towards the visible trail on the right of the lower follow marker.
+    await page.mouse.move(210, 250);
     await page.mouse.down();
-    await page.mouse.move(210, 250, { steps: 15 });
+    await page.mouse.move(140, 250, { steps: 15 });
     // Hold before releasing so inertia cannot fling the trail offscreen.
     await page.waitForTimeout(300);
     await page.mouse.up();
-    await page.waitForFunction(x => document.querySelector('.car').getBoundingClientRect().x > x + 20, start.x);
+    await page.waitForFunction(x => document.querySelector('.car').getBoundingClientRect().x < x - 20, start.x);
     await checkDrive(page);
     await page.click('#follow');
     await page.waitForFunction(x => Math.abs(document.querySelector('.car').getBoundingClientRect().x - x) < 2, start.x);

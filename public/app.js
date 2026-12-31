@@ -184,7 +184,7 @@ function initMap() {
     });
     const element = document.createElement('div');
     element.className = 'car';
-    element.innerHTML='<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path d="M22 5Q24 1 26 5L43 40Q44 44 40 43L24 36L8 43Q4 44 5 40Z" fill="currentColor" stroke="white" stroke-width="3" stroke-linejoin="round"/><path d="M24 9V33L9 39Z" fill="white" opacity=".28"/></svg>';
+    element.innerHTML='<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d="M24 9 37 36 24 30 11 36Z" fill="white" stroke="white" stroke-linejoin="round" stroke-width="1.4"/></svg>';
     marker = new maplibregl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'viewport' });
 
     const zoomPins = () => map.getContainer().classList.toggle('poi-names',map.getZoom()>=15);
@@ -244,7 +244,9 @@ function updateMap() {
 function centerMap(point, duration) {
   const map = mapRef.current;
   if (!mapAvailable() || !map || !point) return;
-  const top=Math.round(map.getContainer().clientHeight*.34);
+  // Anchor on the camera/follow row, leaving the attribution visible below.
+  const height=map.getContainer().clientHeight;
+  const top=Math.max(0,height-2*Math.min(78,Math.round(height*.28)));
   const camera = { padding:{top,bottom:0,left:0,right:0},center: [point.lon, point.lat], zoom: 15, pitch: 65, bearing: point.heading ?? map.getBearing() };
   if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
   else map.easeTo({ ...camera, duration });
