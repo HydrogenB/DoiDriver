@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import {test} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -27,6 +28,32 @@ test('cache local-only coverage, no road graph implication, bounded independent 
   assert.equal(await readTerrain(14,0,0),undefined);
   assert.equal(coverage({...bounds,west:-180,east:180}).complete,false);
 });
+
+async function reopenAfterActivation(context,url,expected) {
+  // A navigation while the old worker still controls a client can prolong its
+  // lifetime. Leave the origin idle between attempts, using real Node time
+  // because the page clock has been advanced for the GPS test.
+  const deadline = Date.now()+30000;
+  let last;
+  for (let gap=500; Date.now()+gap<deadline; gap=Math.min(5000,gap*2)) {
+    await delay(gap);
+    const candidate = await context.newPage();
+    await candidate.goto(url,{timeout:Math.max(1,deadline-Date.now())});
+    last = await candidate.evaluate(async()=>{
+      const registration = await navigator.serviceWorker.getRegistration();
+      return {
+        release:document.querySelector('meta[name="doi-release"]')?.content,
+        waiting:registration?.waiting?.state,
+        active:registration?.active?.state,
+        controlled:!!navigator.serviceWorker.controller
+      };
+    });
+    if (last.release===expected && !last.waiting && last.active==='activated' && last.controlled)
+      return candidate;
+    await candidate.close();
+  }
+  assert.fail('Offline activation did not reach '+expected+' within 30s. Last client '+JSON.stringify(last));
+}
 
 test('cache real SW pins one release during GPS, reopens terrain offline and reconnects without duplicate fixes',{timeout:150000},async t=>{
   const css = await readFile('dist/style.css','utf8');
@@ -94,7 +121,8 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   });
   const url = 'http://127.0.0.1:'+server.address().port;
   await page.goto(url);
-  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated' &&
+    document.querySelector('#cache-status')?.textContent.includes('เปิดแอปออฟไลน์ได้'));
   await page.click('#record');
   await page.waitForFunction(()=>!!window.fix);
   await page.evaluate(()=>window.fix(98.487,359));
@@ -132,16 +160,8 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   // early can legitimately keep the previous release in control.
   await page.close();
   const before=requests;
-  let reopened;
-  for (let attempt=0; attempt<5; attempt++) {
-    reopened=await context.newPage();
-    await reopened.goto(url);
-    // waiting can clear during activation while this navigation still has the
-    // old document. Verify the release marker before checking its asset bytes.
-    if (await reopened.evaluate(async()=>!(await navigator.serviceWorker.ready).waiting &&
-      document.querySelector('meta[name="doi-release"]').content==='doitrip-33333333')) break;
-    await reopened.close();
-  }
+  const reopened = await reopenAfterActivation(context,url,'doitrip-33333333');
+  await reopened.waitForFunction(()=>document.querySelector('#cache-status')?.textContent.includes('เปิดแอปออฟไลน์ได้'));
   await reopened.waitForSelector('#map[data-terrain="local"]');
   await reopened.waitForSelector('.car');
   assert.equal(requests,before);
