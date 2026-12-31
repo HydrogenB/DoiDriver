@@ -61,7 +61,9 @@ class RecorderService : Service() {
                 .setUsesChronometer(true).setWhen(System.currentTimeMillis())
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
             if (Build.VERSION.SDK_INT >= 36) {
-                card.setRequestPromotedOngoing(true).setShortCriticalText("GPS")
+                // The builder setter requires 36.1. Use the platform extras key on SDK 36.
+                card.addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing",true) })
+                    .setShortCriticalText("GPS")
             }
             startForeground(1,card.build())
         } catch (error: Exception) {

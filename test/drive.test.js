@@ -160,28 +160,28 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
   for (const language of ['th','en']) {
     await page.selectOption('#language', language);
     for (const tab of ['myTrip','more']) {
-    await page.click('#'+tab);
-    for (const [width,height] of [[320,568],[390,844],[740,360],[820,1180]]) {
-      await page.setViewportSize({width,height});
-      const issues = await page.evaluate(async () => {
-        await document.fonts.ready;
-        const failures = [];
-        const sheet = document.querySelector('#details');
-        const bounds = sheet.getBoundingClientRect();
-        for (const node of document.querySelectorAll('#details,.panel,#library,#details :is(button,select,input,summary)')) {
-          const rect = node.getBoundingClientRect();
-          if (!rect.height) continue;
-          if (rect.left < bounds.left-1 || rect.right > bounds.right+1 ||
-              (node.matches('button,.panel,#details,#library') && node.scrollWidth > node.clientWidth+1) ||
-              (node.matches('button,select,summary,input:not([type=checkbox])') && rect.height < 44)) {
-            failures.push(node.id || node.className || node.tagName);
+      await page.click('#'+tab);
+      for (const [width,height] of [[320,568],[390,844],[740,360],[820,1180]]) {
+        await page.setViewportSize({width,height});
+        const issues = await page.evaluate(async () => {
+          await document.fonts.ready;
+          const failures = [];
+          const sheet = document.querySelector('#details');
+          const bounds = sheet.getBoundingClientRect();
+          for (const node of document.querySelectorAll('#details,.panel,#library,#details :is(button,select,input,summary)')) {
+            const rect = node.getBoundingClientRect();
+            if (!rect.height) continue;
+            if (rect.left < bounds.left-1 || rect.right > bounds.right+1 ||
+                (node.matches('button,.panel,#details,#library') && node.scrollWidth > node.clientWidth+1) ||
+                (node.matches('button,select,summary,input:not([type=checkbox])') && rect.height < 44)) {
+              failures.push(node.id || node.className || node.tagName);
+            }
           }
-        }
-        return failures;
-      });
-      assert.deepEqual(issues,[],language+' '+width+'px '+issues.join(', '));
+          return failures;
+        });
+        assert.deepEqual(issues,[],language+' '+width+'px '+issues.join(', '));
+      }
     }
-  }
   }
   await page.click('#map-tab');
   const follow=await page.locator('#follow').boundingBox();

@@ -58,13 +58,13 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   await page.selectOption('#language','en');
   assert.equal(await page.textContent('#record'),'Stop');
   assert.match(await page.textContent('#gps'),/ m$/);
-  assert.equal(await page.getAttribute('#more','aria-label'),'More');
+  assert.equal(await page.textContent('#more'),'More');
   assert.doesNotMatch(await page.textContent('#details'),/Trip chat|Ask about this trip/i);
   assert.match(await page.textContent('#about'),/Free forever\. No ads\. Open source\./);
   assert.equal(await page.locator('#about button').count(),0);
   if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','th');
-  assert.equal(await page.getAttribute('#more','aria-label'),'เพิ่มเติม');
+  assert.equal(await page.textContent('#more'),'เพิ่มเติม');
   assert.doesNotMatch(await page.textContent('#details'),/แชท|ถามข้อมูลทริป/);
   await page.click('#close');
   await page.click('#record');
