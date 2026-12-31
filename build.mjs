@@ -1,3 +1,4 @@
+import { build } from 'esbuild';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
@@ -8,6 +9,10 @@ for (const file of ['maplibre-gl.js', 'maplibre-gl.css']) {
   await cp(`node_modules/maplibre-gl/dist/${file}`, `dist/vendor/${file}`);
 }
 await cp('node_modules/maplibre-gl/LICENSE.txt', 'dist/vendor/maplibre-LICENSE.txt');
+await build({
+  entryPoints: ['src/main.tsx'], bundle: true, minify: true, format: 'esm',
+  target: 'es2022', outfile: 'dist/app.js'
+});
 const hash = createHash('sha256');
 for (const file of (await readdir('dist', { recursive: true, withFileTypes: true })).filter(entry => entry.isFile()).sort((a,b) => a.name.localeCompare(b.name))) {
   hash.update(await readFile(`${file.parentPath}/${file.name}`));

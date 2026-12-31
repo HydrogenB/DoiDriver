@@ -1,11 +1,9 @@
 import { demoTrip, elevation, emptyTrip, recentGrade, recordPoint, routeSegments, travelHeading } from './trip.js';
+import { integer, meters, kilometers } from '../src/assistant.ts';
 
 const byId = id => document.getElementById(id);
 const key = 'doi-trip-v1';
-const integer = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 0 });
-const percent = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
-const meters = value => Number.isFinite(value) ? integer.format(value) + ' ม.' : '—';
-const kilometers = meters => (meters / 1000).toFixed(2);
+
 let trip = emptyTrip();
 try {
   const saved = JSON.parse(localStorage.getItem(key));
@@ -18,7 +16,10 @@ let screenLock = null;
 let following = true;
 
 let gpsState = trip.points.length ? 'ทริปที่บันทึกไว้' : 'ยังไม่เปิด GPS';
-let map;
+let notice = '';
+/** @type {(snapshot: import('../src/Drive').Snapshot) => void} */
+let publish;
+let mapRef;
 let marker;
 let mapFailed = false;
 let tileFailures = 0;
@@ -33,16 +34,9 @@ const currentPoint = () => demo ? demo.points.at(-1) : position ?? trip.points.a
 const onlineMap = () => navigator.onLine && !mapFailed && !connectionLost;
 const goodFix = () => watch !== null && position && Date.now() - lastFixAt < 16000 && position.accuracy <= 50;
 const gradeValue = () => demo || goodFix() ? recentGrade(currentTrip()) : null;
-function gradeLabel(value) {
-  if (!Number.isFinite(value)) return 'รอระยะทางประมาณ 100 ม.';
-  if (value >= 2) return 'ขึ้นเขา';
-  if (value <= -2) return 'ลงเขา';
-  return 'ค่อนข้างราบ';
-}
-
 function setNotice(message) {
-  byId('notice').textContent = message;
-  byId('notice').hidden = !message;
+  notice = message;
+  render();
 }
 function saveTrip() {
   try {
@@ -51,97 +45,52 @@ function saveTrip() {
     setNotice('บันทึกลงเครื่องไม่ได้ ข้อมูลทริปจะอยู่จนกว่าจะปิดหน้านี้');
   }
 }
-const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const thaiDirections = ['เหนือ', 'ตะวันออกเฉียงเหนือ', 'ตะวันออก', 'ตะวันออกเฉียงใต้',
-  'ใต้', 'ตะวันตกเฉียงใต้', 'ตะวันตก', 'ตะวันตกเฉียงเหนือ'];
-const ticks = Array.from({ length: 41 }, () => {
-  const tick = document.createElement('span');
-  byId('scale').append(tick);
-  return tick;
-});
 
-function renderCompass(point) {
-  const heading = demo || goodFix() ? point?.heading : null;
-  const ready = Number.isFinite(heading);
-  const degrees = ready ? Math.round(heading) % 360 : 0;
-  const index = Math.round(degrees / 45) % 8;
-  byId('heading').classList.toggle('waiting', !ready);
-  byId('heading').textContent = ready
-    ? `${directions[index]} · ${thaiDirections[index]}  ${String(degrees).padStart(3, '0')}°`
-    : goodFix() ? 'รอทิศทางขณะรถเคลื่อนที่' : 'รอทิศทางจาก GPS';
-  const spacing = Math.min(4, byId('scale').clientWidth / 150);
-  ticks.forEach((tick, i) => {
-    const delta = (i - 20) * 5 - degrees % 5;
-    const angle = (degrees + delta + 360) % 360;
-    const major = angle % 45 === 0;
-    tick.style.left = `calc(50% + ${delta * spacing}px)`;
-    tick.className = major ? 'major' : angle % 15 === 0 ? 'mid' : '';
-    if (ready && angle === 0) tick.classList.add('north');
-    tick.textContent = ready && major ? directions[angle / 45] : '';
+function render() {
+  const map = mapRef.current;
+  const active = currentTrip();
+  const point = currentPoint();
+  const good = Boolean(demo || goodFix());
+  const ground = point?.altitude == null && goodFix() && onlineMap() && map?.isSourceLoaded('dem')
+    ? map.queryTerrainElevation([point.lon, point.lat]) : null;
+  const terrain = Number.isFinite(ground);
+  const source = point?.altitude != null
+    ? (demo ? 'ข้อมูลจำลอง' : !good ? 'ค่าล่าสุดที่วัดได้ · GPS / EGM96'
+      : point.verticalAccuracy == null ? 'GPS / EGM96' : 'แนวดิ่ง ±' + meters(point.verticalAccuracy))
+    : terrain ? 'จากแบบจำลองภูมิประเทศ' : point ? 'อุปกรณ์ยังไม่มีค่าความสูง' : '';
+  publish({
+    altitude: point?.altitude ?? (terrain ? ground / 1.5 : null),
+    gpsAltitude: point?.altitude ?? null,
+    heading: good && Number.isFinite(point?.heading) ? point.heading : null,
+    grade: gradeValue(),
+    speed: demo ? '36' : good && Number.isFinite(point?.speed) ? integer.format(point.speed * 3.6) : '—',
+    distance: active.distance, count: active.points.length, low: active.low, high: active.high,
+    datum: terrain ? 'ความสูงพื้นดินเหนือระดับน้ำทะเลโดยประมาณ' : 'เหนือระดับน้ำทะเลโดยประมาณ',
+    source, notice, good, gps: demo ? 'GPS จำลอง' : gpsState,
+    recording: watch !== null, demo: Boolean(demo), online: navigator.onLine,
+    mapVisible: onlineMap(), canFollow: Boolean(onlineMap() && point && map),
+    retry: navigator.onLine && connectionLost
   });
 }
 
-function render() {
+function paint() {
   const active = currentTrip();
-  const point = currentPoint();
-  renderCompass(point);
-  const ground = point?.altitude == null && goodFix() && onlineMap() && map?.isSourceLoaded('dem')
-    ? (map.queryTerrainElevation([point.lon, point.lat]) ?? NaN) / 1.5 : null;
-  const altitude = point?.altitude ?? ground;
-  const grade = gradeValue();
-  const stale = !demo && point && !goodFix();
-  byId('mode').hidden = !demo;
-  byId('network').textContent = navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์';
-  byId('network').hidden = navigator.onLine;
-  byId('altitude').textContent = Number.isFinite(altitude) ? integer.format(altitude) : '—';
-  byId('datum').textContent = Number.isFinite(ground) ? 'ความสูงพื้นดินเหนือระดับน้ำทะเลโดยประมาณ' : 'เหนือระดับน้ำทะเลโดยประมาณ';
-  byId('source').textContent = point?.altitude != null
-    ? (demo ? 'ข้อมูลจำลอง' : stale ? 'ค่าล่าสุดที่วัดได้ · GPS / EGM96'
-      : point.verticalAccuracy == null ? 'GPS / EGM96' : 'แนวดิ่ง ±' + meters(point.verticalAccuracy))
-    : Number.isFinite(ground) ? 'จากแบบจำลองภูมิประเทศ' : point ? 'อุปกรณ์ยังไม่มีค่าความสูง' : '';
-  byId('gps').textContent = demo ? 'GPS จำลอง' : gpsState;
-  byId('gps').classList.toggle('good', Boolean(demo || goodFix()));
-  byId('grade').textContent = grade === null ? '—' : percent.format(Math.round(grade));
-  byId('grade-label').textContent = (grade === null ? 'ความชัน' : gradeLabel(grade)) + ' (%)';
-  byId('speed').textContent = demo ? '36' : goodFix() && Number.isFinite(point?.speed) ? integer.format(point.speed * 3.6) : '—';
-  byId('distance').textContent = kilometers(active.distance);
-  byId('low').textContent = meters(active.low);
-  byId('high').textContent = meters(active.high);
-  byId('record').textContent = watch !== null ? 'หยุด' : 'เริ่ม';
-  byId('demo').textContent = demo ? 'ออกจากทริปจำลอง' : 'ลองทริปจำลอง';
-  byId('demo').hidden = watch !== null;
-  byId('reset').hidden = watch !== null || !!demo || !trip.points.length;
-  byId('follow').disabled = !onlineMap() || !(point ?? active.points.at(-1)) || !map;
   drawMini(active);
   if (byId('details').open) drawProfile(active);
-  updateRoute();
-}
-
-function updateRoute() {
-  byId('map-retry').hidden = !navigator.onLine || !connectionLost;
-  byId('follow').hidden = !onlineMap();
-  byId('map').hidden = !onlineMap();
-  byId('trace').hidden = onlineMap();
-  byId('map-subtitle').textContent = onlineMap()
-    ? 'แผนที่ภูมิประเทศ 3D'
-    : 'แสดงเฉพาะเส้นทาง GPS · แผนที่พื้นหลังใช้งานไม่ได้';
-  if (onlineMap()) {
-    if (!map) initMap();
-    else updateMap();
-  } else {
-    drawTrace(currentTrip());
-  }
+  if (!onlineMap()) drawTrace(active);
+  else if (!mapRef.current) initMap();
+  else updateMap();
 }
 
 function initMap() {
   if (!globalThis.maplibregl) {
     mapFailed = true;
-    updateRoute();
+    render();
     return;
   }
   const point = currentPoint() ?? currentTrip().points.at(-1);
   try {
-    map = new maplibregl.Map({
+    const map = mapRef.current = new maplibregl.Map({
       container: 'map', attributionControl: { compact: true },
       center: point ? [point.lon, point.lat] : [98.487, 18.588],
       zoom: point ? 14 : 12, pitch: 65, maxPitch: 80,
@@ -168,7 +117,7 @@ function initMap() {
     element.className = 'car';
     marker = new maplibregl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'map' });
 
-    map.on('load', () => { byId('follow').disabled = !currentPoint() && !currentTrip().points.length; updateMap(); });
+    map.on('load', render);
     map.on('movestart', event => { if (event.originalEvent) following = false; });
     map.on('idle', () => {
       if (!following || !onlineMap()) return;
@@ -195,11 +144,12 @@ function initMap() {
     });
   } catch {
     mapFailed = true;
-    updateRoute();
+    render();
   }
 }
 
 function updateMap() {
+  const map = mapRef.current;
   if (!map || !marker) return;
   const points = currentTrip().points;
   const point = currentPoint() ?? points.at(-1);
@@ -215,12 +165,14 @@ function updateMap() {
   }
 }
 function centerMap(point, duration) {
+  const map = mapRef.current;
   if (!onlineMap() || !map || !point) return;
   const camera = { center: [point.lon, point.lat], zoom: 15, pitch: 65, bearing: point.heading ?? map.getBearing() };
   if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
   else map.easeTo({ ...camera, duration });
 }
 function recoverMap() {
+  const map = mapRef.current;
   if (!navigator.onLine) return;
   connectionLost = false;
   tileFailures = 0;
@@ -228,7 +180,7 @@ function recoverMap() {
   if (map) {
     marker?.remove();
     map.remove();
-    map = null;
+    mapRef.current = null;
   }
   render();
 }
@@ -407,40 +359,7 @@ function onGpsError(error) {
   render();
 }
 
-function answer(question) {
-  const active = currentTrip();
-  const point = currentPoint();
-  const grade = gradeValue();
-  const number = Number.isFinite(point?.altitude)
-    ? (demo || goodFix() ? 'ขณะนี้ ' : 'ค่าที่วัดได้ล่าสุด ') + meters(point.altitude) + ' เหนือระดับน้ำทะเลโดยประมาณ'
-    : 'ยังไม่มีค่าความสูง GPS สำหรับตำแหน่งปัจจุบัน';
-  const status = grade === null ? 'ยังไม่มีช่วงที่ยาวพอและมีค่าความสูงให้คำนวณความชัน' : gradeLabel(grade) + ' ' + percent.format(grade) + '%';
-  if (/สรุป|ทั้งหมด|summary|trip/.test(question)) return active.points.length
-    ? 'เดินทาง ' + kilometers(active.distance) + ' กม. · ต่ำสุด ' + meters(active.low) + ' · สูงสุด ' + meters(active.high)
-    : 'เริ่มบันทึกทริปเพื่อดูสรุป';
-  if (/สูงสุด|ต่ำสุด|highest|lowest/.test(question)) return 'ต่ำสุด ' + meters(active.low) + ' · สูงสุด ' + meters(active.high);
-  if (/ชัน|ขึ้นหรือลง|ขึ้นเขา|ลงเขา|slope|grade/.test(question)) return status;
-  if (/สูงเท่าไหร่|สูงเท่าไร|ความสูง|ระดับน้ำทะเล|altitude|elevation/.test(question)) return number;
-  if (/เร็ว|speed/.test(question)) return 'ความเร็ว ' + byId('speed').textContent + ' กม./ชม.';
-  if (/ไกล|กี่กิโล|ระยะทาง|distance/.test(question)) return 'ระยะทางที่บันทึก ' + kilometers(active.distance) + ' กม.';
-  if (/เน็ต|offline|ออฟไลน์/.test(question)) return navigator.onLine ? 'อุปกรณ์รายงานว่าออนไลน์' : 'ตอนนี้ออฟไลน์ ข้อมูลทริปและแชทยังใช้ได้';
-  return 'ลองถามเรื่องความสูง ความชัน ความเร็ว ระยะทาง หรือสรุปทริป';
-}
-function addMessage(message, mine = false) {
-  const bubble = document.createElement('p');
-  bubble.className = mine ? 'bubble mine' : 'bubble';
-  bubble.textContent = message;
-  const log = byId('messages');
-  log.append(bubble);
-  while (log.children.length > 41) log.children[1].remove();
-  log.scrollTop = log.scrollHeight;
-}
-function ask(question) {
-  addMessage(question, true);
-  addMessage((demo ? 'ทริปจำลอง · ' : '') + answer(question.toLowerCase()));
-}
-
-byId('record').addEventListener('click', () => {
+function record() {
   if (watch !== null) { stopRecording('พักการบันทึก'); return; }
   if (!navigator.geolocation || !isSecureContext) {
     setNotice('เปิดเว็บด้วย HTTPS บนเบราว์เซอร์ที่รองรับ GPS');
@@ -459,52 +378,47 @@ byId('record').addEventListener('click', () => {
   });
   keepScreenOn();
   render();
-});
-byId('demo').addEventListener('click', () => {
+}
+function toggleDemo() {
   demo = demo ? null : demoTrip();
   if (demo) demo.points.at(-1).heading = 0;
-  byId('details').close();
   render();
   centerMap(currentPoint() ?? trip.points.at(-1), 0);
-});
-byId('reset').addEventListener('click', () => {
+}
+function reset() {
   if (!confirm('เริ่มทริปใหม่และล้างเส้นทางที่บันทึกในเครื่องนี้?')) return;
   trip = emptyTrip();
   position = null;
   gpsState = 'ยังไม่เปิด GPS';
   saveTrip();
   render();
-});
-byId('follow').addEventListener('click', () => {
+}
+function follow() {
   following = true;
   centerMap(currentPoint() ?? currentTrip().points.at(-1), 400);
-});
-byId('more').addEventListener('click', () => {
-  byId('details').showModal();
-  drawProfile(currentTrip());
-});
-byId('close').addEventListener('click', () => byId('details').close());
-byId('chat-form').addEventListener('submit', event => {
-  event.preventDefault();
-  const field = byId('question');
-  const question = field.value.trim();
-  if (question) ask(question);
-  field.value = '';
-});
-document.querySelectorAll('.suggestions button').forEach(button => button.addEventListener('click', () => ask(button.textContent)));
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { keepScreenOn(); render(); }
-});
-byId('map-retry').addEventListener('click', recoverMap);
-window.addEventListener('online', recoverMap);
-window.addEventListener('offline', render);
-window.addEventListener('resize', render);
-setInterval(() => {
-  if (watch !== null && lastFixAt && Date.now() - lastFixAt >= 16000) {
-    lastFixAt = 0;
-    gpsState = 'สัญญาณ GPS ขาดช่วง';
-    render();
-  }
-}, 3000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-render();
+}
+
+export const actions = {
+  record, demo: toggleDemo, reset, follow, retry: recoverMap, paint,
+  profile: () => drawProfile(currentTrip())
+};
+
+export function start(ref, onSnapshot) {
+  mapRef = ref;
+  publish = onSnapshot;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { keepScreenOn(); render(); }
+  });
+  window.addEventListener('online', recoverMap);
+  window.addEventListener('offline', render);
+  window.addEventListener('resize', render);
+  setInterval(() => {
+    if (watch !== null && lastFixAt && Date.now() - lastFixAt >= 16000) {
+      lastFixAt = 0;
+      gpsState = 'สัญญาณ GPS ขาดช่วง';
+      render();
+    }
+  }, 3000);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  render();
+}

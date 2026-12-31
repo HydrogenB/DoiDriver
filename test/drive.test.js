@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { chromium } from 'playwright';
+import { demoTrip } from '../public/trip.js';
+
+test('assistant answers from the supplied snapshot without DOM or network', async () => {
+  const { answer } = await import('../src/assistant.ts');
+  const { distance, low, high, points } = demoTrip();
+  const state = { distance, low, high, count: points.length, online: false };
+  assert.match(answer(state, 'SUMMARY'), /ต่ำสุด 845 ม. · สูงสุด 1,201 ม./);
+  assert.match(answer(state, 'offline'), /ตอนนี้ออฟไลน์/);
+});
+
+async function launch(t) {
+  const server = createServer(async (req, res) => {
+    const path = req.url === '/' ? '/index.html' : req.url;
+    const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+    try {
+      if (!/^\/[\w/-]+\.\w+$/.test(path)) throw Error();
+      const file = await readFile('dist' + path);
+      res.setHeader('Content-Type', mime[path.split('.').pop()] ?? 'application/octet-stream');
+      res.end(file);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+  t.after(() => browser.close());
+  return { browser, url: 'http://127.0.0.1:' + server.address().port };
+}
+
+async function checkDrive(page) {
+  for (const selector of ['#map canvas', '.car', '#hud', '#mini', '#record', '#follow', '#more']) {
+    const box = await page.locator(selector).boundingBox();
+    assert.ok(box && box.width && box.height && box.x >= 0 && box.y >= 0 &&
+      box.x + box.width <= page.viewportSize().width && box.y + box.height <= page.viewportSize().height, selector);
+  }
+  assert.deepEqual(await page.locator('#hud b').allTextContents(), ['1,201', '+13', '36']);
+  assert.equal(await page.locator('.car').evaluate(el => getComputedStyle(el).borderBottomColor), 'rgb(255, 59, 48)');
+  assert.ok(await page.locator('#mini').evaluate(c =>
+    c.getContext('2d').getImageData(0, 18, c.width, c.height - 18).data.some((v, i) => i % 4 === 3 && v > 0)));
+  const shot = await page.locator('#map canvas').screenshot();
+  const red = await page.evaluate(async data => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + data;
+    await img.decode();
+    const ctx = new OffscreenCanvas(img.width, img.height).getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+    let total = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] > 210 && pixels[i+1] < 100 && pixels[i+2] < 100) total++;
+    }
+    return total;
+  }, shot.toString('base64'));
+  assert.ok(red > 400, 'red route pixels ' + red);
+}
+
+test('drive fits mobile screens, drag and follow, offline summary and recording', async t => {
+  const { browser, url } = await launch(t);
+  const viewports = [];
+  for (const [width, height] of [[360, 800], [390, 844]]) {
+    const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block' });
+    page.setDefaultTimeout(30000);
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const tile = await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#800000';
+      ctx.fillRect(0, 0, 256, 256);
+      return c.toDataURL().split(',')[1];
+    });
+    await page.context().route(/^https:/, route => route.fulfill({ contentType: 'image/png',
+      headers: { 'Access-Control-Allow-Origin': '*' }, body: Buffer.from(tile, 'base64') }));
+    await page.addInitScript(() => {
+      navigator.geolocation.watchPosition = onFix => {
+        window.fix = longitude => onFix({ timestamp: Date.now(), coords: {
+          latitude: 18.594, longitude, altitude: 1000, accuracy: 5, heading: 0, speed: 10
+        } });
+        return 1;
+      };
+      navigator.geolocation.clearWatch = () => { delete window.fix; };
+    });
+    await page.goto(url);
+    await page.click('#more');
+    await page.click('#demo');
+    const car = page.locator('.car');
+    await car.waitFor();
+    await page.waitForFunction(() => document.querySelector('.car').getBoundingClientRect().width > 10);
+    if (process.env.DRIVE_SHOT) await page.screenshot({path: process.env.DRIVE_SHOT + width + '.png'});
+    viewports.push(await page.evaluate(() => ({
+      scrollOverflow: document.documentElement.scrollHeight - innerHeight + document.documentElement.scrollWidth - innerWidth
+    })));
+    await checkDrive(page);
+    const start = await car.boundingBox();
+    await page.mouse.move(140, 250);
+    await page.mouse.down();
+    await page.mouse.move(210, 250, { steps: 15 });
+    await page.mouse.up();
+    await page.waitForFunction(x => document.querySelector('.car').getBoundingClientRect().x > x + 20, start.x);
+    await checkDrive(page);
+    await page.click('#follow');
+    await page.waitForFunction(x => Math.abs(document.querySelector('.car').getBoundingClientRect().x - x) < 2, start.x);
+    await page.context().setOffline(true);
+    await page.waitForSelector('#network');
+    await page.click('#more');
+    await page.click('.suggestions button:last-child');
+    assert.match(await page.locator('#messages p:last-child').innerText(), /เดินทาง .* กม. · ต่ำสุด 845 ม. · สูงสุด 1,201 ม./);
+    await page.click('#close');
+    await page.click('#record');
+    await page.evaluate(() => window.fix(98.478));
+    await page.waitForSelector('#gps.good');
+    await page.click('#more');
+    await page.click('#close');
+    await page.evaluate(() => window.fix(98.479));
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('doi-trip-v1')).points.length), 2);
+    assert.equal(await page.textContent('#record'), 'หยุด');
+    await page.click('#record');
+    assert.equal(await page.textContent('#record'), 'เริ่ม');
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+  assert.deepEqual(viewports.map(v => v.scrollOverflow), [0,0]);
+});
