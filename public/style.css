@@ -83,7 +83,7 @@ html,body{margin:0;height:100%;font:16px "Noto Sans","Noto Sans Thai",system-ui,
 #map{isolation:isolate}
 .car{z-index:2;pointer-events:none}
 #alerts{top:var(--below-compass);align-items:flex-start}
-#alerts #park-name{max-width:min(46%,19rem);font-size:14px;line-height:1.45}
+#alerts #park-name{max-width:min(70%,19rem);font-size:14px;line-height:1.45}
 #park-name small,#alerts #preview-pins{color:var(--sun);display:block;font-weight:600}
 #park-name strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .poi{--poi:#185740;background:none;border:0;display:grid;place-items:end center;width:40px;height:40px;padding:0 0 4px}
@@ -95,7 +95,7 @@ html,body{margin:0;height:100%;font:16px "Noto Sans","Noto Sans Thai",system-ui,
 .poi span{display:none;position:absolute;bottom:34px;background:var(--white);border-radius:5px;color:var(--ink);padding:2px 5px;font:600 12px/1.5 "Noto Sans","Noto Sans Thai",sans-serif;box-shadow:0 1px 4px #10231c50;white-space:nowrap;max-width:145px;text-overflow:ellipsis;overflow:hidden;pointer-events:none}
 .poi-names .poi span,.poi:focus-visible span,.poi:hover span{display:block}
 .poi:is(:focus-visible,:hover){z-index:3}
-#credits{position:absolute;bottom:0;right:0;display:flex;align-items:center;gap:10px;padding:0 7px;color:var(--ink);background:#fffef8ed;border-top-left-radius:8px;font-size:12px;line-height:25px}
+#credits{position:absolute;z-index:1;bottom:0;right:0;display:flex;align-items:center;gap:10px;padding:0 7px;color:var(--ink);background:#fffef8ed;border-top-left-radius:8px;font-size:12px;line-height:25px}
 #credits summary{cursor:pointer}
 #credits a{color:inherit}
 #credits details div{position:absolute;bottom:100%;right:0;width:min(90vw,330px);background:var(--white);padding:8px 12px;border-radius:8px 0 0 0;line-height:1.5}

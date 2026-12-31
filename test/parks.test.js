@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {parkAt, currentPark} from '../src/core/parks.ts';
+import {buildArea,describeArea} from '../scripts/build-areas.mjs';
 import {pinLabel} from '../src/map/markers.ts';
 
 const square=(a,b)=>[[a,a],[b,a],[b,b],[a,b],[a,a]];
@@ -52,8 +53,15 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
   page.setDefaultTimeout(30000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.route('**/*',route=>{
+  const area=buildArea(JSON.parse(await readFile('data/doi-inthanon.json')));
+  area.parks[0].name={th:'ชื่ออุทยานแห่งชาติ'.repeat(8),en:'Long park name '.repeat(8)};
+  const manifest=describeArea(area);
+  const source='https://github.com/tilezen/joerd/blob/master/docs/attribution.md';
+  await page.context().route('**/*',route=>{
     const url=new URL(route.request().url());
+    if(url.href===source)return route.fulfill({body:'Terrain credits'});
+    if(url.pathname==='/areas/manifest.json')return route.fulfill({json:[manifest]});
+    if(url.pathname===manifest.path)return route.fulfill({json:area});
     if(url.origin!=='http://localhost')return route.abort();
     return route.fulfill({path:'dist'+(url.pathname==='/'?'/index.html':url.pathname)});
   });
@@ -70,7 +78,7 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
   await page.waitForSelector('#areas [data-installed]');
   await page.click('#close');
   await page.waitForSelector('#preview-pins');
-  const area=JSON.parse(await readFile('data/doi-inthanon.json'));
+
   const pin=area.pins.find(p=>p.category==='viewpoint' && parkAt(area,[1,2].map(i=>fix(i,...p.point))));
   // A real tap on an overlapping pair should still reach both individual points.
   const overlap=await page.evaluate(()=>{
@@ -100,15 +108,29 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
       await page.click('#close');
     }
     await page.waitForSelector('#park-name');
-    assert.equal(await page.textContent('#park-name strong'),area.name[language]);
+    assert.equal(await page.textContent('#park-name strong'),area.parks[0].name[language]);
     const name=await page.locator('#park-name').boundingBox();
     const compass=await page.locator('.compass').boundingBox();
-    assert.ok(name.y>=compass.height && name.x+name.width<160);
+    const heading=await page.locator('#heading').boundingBox();
+    assert.ok(name.y>=compass.y+compass.height && name.y>heading.y+heading.height);
+    assert.ok(name.x+name.width<=compass.width);
+    assert.ok(await page.locator('#park-name strong').evaluate(el=>el.scrollHeight>el.clientHeight));
     for(const category of ['toilet','shops','viewpoint','park']){
       const poi=page.locator('.poi.'+category).first();
       assert.ok((await poi.getAttribute('aria-label')).includes(language==='th'?'ข้อมูลทดลอง':'Preview'));
     }
   }
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.locator('#park-name strong').evaluate((el,shortName)=>{
+    const copy=el.parentElement.cloneNode(true);
+    const strong=copy.querySelector('strong');
+    strong.textContent=shortName;
+    el.parentElement.replaceWith(copy);
+    const oneLine=strong.scrollHeight<=Math.ceil(parseFloat(getComputedStyle(strong).lineHeight));
+    copy.replaceWith(el.parentElement);
+    return oneLine;
+  },area.name.th),'Thai park name must fit one line at 390px');
+  await page.setViewportSize({width:320,height:720});
   assert.equal(await page.locator('#credits details').evaluate(el=>el.open),false);
   await page.click('#credits summary');
   assert.match(await page.innerText('#credits'),/NOAA/);
@@ -123,6 +145,19 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
   const details=await page.locator('#pin-details').boundingBox();
   const hud=await page.locator('#hud').boundingBox();
   assert.ok(details.y+details.height<hud.y);
+  await page.click('#credits summary');
+  const credit=page.locator('#credits details a');
+  assert.ok(await credit.evaluate(el=>{
+    const rect=el.getClientRects()[0];
+    return el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+  }), 'pin details must leave the terrain source link clickable');
+  const opened=page.waitForEvent('popup');
+  await credit.click();
+  const tab=await opened;
+  await tab.waitForURL(source);
+  await tab.close();
+  assert.ok(await page.locator('#pin-details').isVisible());
+  await page.click('#credits summary');
   await page.click('#pin-details button:last-child');
   await page.waitForSelector('#edit-pin #report form');
   assert.equal(await page.locator('#edit-pin input[name=name]').inputValue(),pin.name.th);
