@@ -29,7 +29,7 @@
 .poi span{display:none;position:absolute;bottom:34px;background:var(--white);border-radius:5px;color:var(--ink);padding:2px 5px;font:600 12px/1.5 "Noto Sans","Noto Sans Thai",sans-serif;box-shadow:0 1px 4px #10231c50;white-space:nowrap;max-width:145px;text-overflow:ellipsis;overflow:hidden;pointer-events:none}
 .poi-names .poi span,.poi:focus-visible span,.poi:hover span{display:block}
 .poi:is(:focus-visible,:hover){z-index:3}
-#credits{position:absolute;z-index:1;bottom:18px;right:0;display:flex;align-items:center;gap:10px;padding:0 7px;color:var(--ink);background:#fffef8ed;border-top-left-radius:8px;font-size:12px;line-height:25px}
+#credits{position:absolute;z-index:4;bottom:18px;right:0;display:flex;align-items:center;gap:10px;padding:0 7px;color:var(--ink);background:#fffef8ed;border-top-left-radius:8px;font-size:12px;line-height:25px}
 #credits summary{cursor:pointer}
 #credits a{color:inherit}
 #credits details div{position:absolute;bottom:100%;right:0;width:min(90vw,330px);background:var(--white);padding:8px 12px;border-radius:8px 0 0 0;line-height:1.5}

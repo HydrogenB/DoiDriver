@@ -197,6 +197,8 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
   }
   await swipe('#hud',-95);
   await page.waitForSelector('#details[open] #profile');
+  // Wait for the opening motion before measuring the handle's hit target.
+  await page.locator('#details').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
   await swipe('.masthead',120);
   await page.waitForSelector('#details',{state:'hidden'});
   await page.evaluate(()=>{navigator.geolocation.getCurrentPosition=cb=>cb({coords:{latitude:18.58,longitude:98.49}});});
