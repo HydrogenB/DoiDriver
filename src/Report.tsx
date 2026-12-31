@@ -12,9 +12,12 @@ function Proposal({selected,online,cancel}:{selected?:ReportSelection;online:boo
   const [closing,setClosing]=useState(false);
   const [error,setError]=useState(false);
   const pin=selected?.pin;
+  const entrance=pin?.access?.point;
   const old=pin && {
     name:pin.name[locale],category:pin.category,lat:pin.point[1],lng:pin.point[0],source:pin.source,
-    details:[pin.hours,pin.fee].filter(Boolean).join(' · '),id:pin.id,closed:pin.closed
+    details:[entrance && label('ทางเข้า','Entrance')+' '+entrance[1]+', '+entrance[0],
+      pin.hours,pin.fee].filter(Boolean).join(' · '),
+    id:pin.id,closed:pin.closed
   };
   function review(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
