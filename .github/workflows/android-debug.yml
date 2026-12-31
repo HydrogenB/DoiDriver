@@ -1,0 +1,43 @@
+name: Android test APK
+on:
+  push:
+    branches: [feature/doidriver-phase1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run build && npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Check APK signature and assets
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt" dump badging "$apk" | grep "^package: name='org.doidriver.app'"
+          unzip -p "$apk" assets/public/index.html | cmp - dist/index.html
+          cp "$apk" DoiDriver-debug.apk
+          sha256sum DoiDriver-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DoiDriver-debug
+          path: DoiDriver-debug.apk
+          if-no-files-found: error
+          compression-level: 0
