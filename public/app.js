@@ -15,7 +15,9 @@ let trip = emptyTrip();
 let tip = false;
 let pendingGap = 0;
 let tipTimer;
-const appsPublished = false; // Enable only when the actual stores are available.
+let hiddenAt = null;
+let recovery = null;
+let loadVersion = 0;
 let demo = null;
 let position = null;
 let live = initialState();
@@ -64,7 +66,7 @@ function render() {
     distance: active.distance, count: active.points.length, low: active.low, high: active.high,
     datum: terrain ? 'ความสูงพื้นดินเหนือระดับน้ำทะเลโดยประมาณ' : 'เหนือระดับน้ำทะเลโดยประมาณ',
     source, notice, good, gps: demo ? 'GPS จำลอง' : gpsState,
-    busy, tip, selected, history, interrupted: history.find(h => h.id === selected)?.interrupted ?? false,
+    busy: busy || Boolean(recovery), tip, selected, history, interrupted: history.find(h => h.id === selected)?.interrupted ?? false,
     recording: Boolean(recorder?.recording), demo: Boolean(demo), online: navigator.onLine,
     mapVisible: onlineMap(), canFollow: Boolean(onlineMap() && point && map),
     retry: navigator.onLine && connectionLost
@@ -339,7 +341,9 @@ function clearTrip() {
 }
 
 async function load(id) {
+  const version = ++loadVersion;
   const data = id && await recorder.readTrip(id);
+  if (version !== loadVersion || recorder.recording) return;
   clearTrip();
   selected = id;
   if (data?.legacy) {
@@ -372,6 +376,7 @@ async function refresh(id) {
 }
 
 async function control(work) {
+  if (recovery) await recovery;
   if (busy) return;
   busy = true;
   notice = '';
@@ -386,6 +391,7 @@ async function control(work) {
 function onEvent({state,received,error}) {
   if (state) {
     project(state);
+    if (hiddenAt !== null) pendingGap = Math.max(pendingGap, received - (lastFixAt ?? hiddenAt));
     lastFixAt = received;
     gpsState = 'GPS ±' + meters(position.accuracy);
     if (following) centerMap(position,600);
@@ -395,8 +401,12 @@ function onEvent({state,received,error}) {
     screenLock?.release().catch(() => {});
     const message = error === 'permission' ? 'อนุญาตตำแหน่งที่การตั้งค่าเว็บไซต์ แล้วกดเริ่มอีกครั้ง'
       : error === 'lost' ? 'สิทธิ์บันทึกเปลี่ยนแท็บแล้ว' : 'บันทึกไม่ได้ โปรดตรวจพื้นที่ว่างในเครื่อง';
+    // Block retry until the failed writer's history has finished loading.
+    recovery = refresh(selected).catch(() => { notice = message; }).finally(() => {
+      recovery = null;
+      render();
+    });
     setNotice(message);
-    refresh(selected).then(render).catch(() => setNotice(message));
   }
   render();
 }
@@ -404,15 +414,17 @@ function onEvent({state,received,error}) {
 function record(resume = false) {
   return control(async () => {
     if (recorder?.recording) {
-      await recorder.stop(selected);
+      const id = recorder.recording;
+      await recorder.stop(id);
       screenLock?.release().catch(() => {});
-      await refresh(selected);
+      if (!recovery) await refresh(id);
       return;
     }
     if (!navigator.geolocation || !isSecureContext) {
       notice = 'เปิดเว็บด้วย HTTPS บนเบราว์เซอร์ที่รองรับ GPS';
       return;
     }
+    ++loadVersion;
     const id = resume ? await recorder.resume(selected) : await recorder.start(crypto.randomUUID());
     demo = null;
     if (!resume) clearTrip();
@@ -439,14 +451,13 @@ export const actions = {
   profile: () => drawProfile(currentTrip())
 };
 
-export function start(ref, onSnapshot) {
+export function start(ref, onSnapshot, {appsPublished = false} = {}) {
   mapRef = ref;
   publish = onSnapshot;
-  let hiddenAt = null;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hiddenAt = performance.now(); return; }
     if (hiddenAt !== null && recorder?.recording) {
-      pendingGap = performance.now() - (lastFixAt ?? hiddenAt);
+      pendingGap = Math.max(pendingGap, performance.now() - (lastFixAt ?? hiddenAt));
       showTip();
     }
     hiddenAt = null;
@@ -477,7 +488,8 @@ export function start(ref, onSnapshot) {
   }, 1000);
   setInterval(async () => {
     if (recorder?.recording) await recorder.heartbeat();
-    else if (observing && !busy && !(await recorder.status()).tripId) await control(() => refresh());
+    else if (observing && !busy && !recovery && !(await recorder.status()).tripId && !recorder.recording)
+      await control(() => refresh());
   },10000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   render();

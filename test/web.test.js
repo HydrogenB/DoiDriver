@@ -128,3 +128,83 @@ test('web tip requires real availability, waits for alerts and appears once per 
   assert.equal(fresh(0,15999),true);
   assert.equal(fresh(0,16000),false);
 });
+
+async function driveHarness(t) {
+  const doc = new EventTarget();
+  const calls = [];
+  let now = 0, snapshot;
+  const geo = {
+    watchPosition(ok, error) {
+      calls.push({error,fix: () => ok({timestamp:now,coords:{
+        latitude:0,longitude:0,altitude:11,accuracy:5,speed:0
+      }})});
+      return calls.length;
+    },
+    clearWatch(id) { calls[id-1].closed = true; }
+  };
+  const globals = {document:doc,window:new EventTarget(),navigator:{geolocation:geo,onLine:false},
+    indexedDB:new IDBFactory(), isSecureContext:true,localStorage:{getItem:()=>null},
+    performance:{now:()=>now},setInterval:()=>0};
+  for (const [key,value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{value,configurable:true});
+    t.after(() => original ? Object.defineProperty(globalThis,key,original) : delete globalThis[key]);
+  }
+  const {start,actions} = await import('../public/app.js?' + crypto.randomUUID());
+  async function wait(check) {
+    for (let i=0; i<1000; i++) {
+      if (check(snapshot)) return;
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.fail('expected snapshot for ' + check);
+  }
+  start({current:null},s => {snapshot = s;},{appsPublished:true});
+  await wait(s => !s.busy);
+  await actions.record();
+  calls[0].fix();
+  await wait(s => s.count === 1);
+  return {actions,calls,wait,current:()=>snapshot,tick:n=>now+=n,
+    visible(show) { doc.hidden = !show; doc.dispatchEvent(new Event('visibilitychange')); }};
+}
+
+test('web visibility return retains a hidden gap even after a fresh fix',async t => {
+  const h = await driveHarness(t);
+  h.visible(false);
+  h.tick(30000);
+  h.calls[0].fix();
+  await h.wait(s => s.count === 2);
+  assert.equal(h.current().tip,false);
+  h.tick(1);
+  h.visible(true);
+  await h.wait(s => s.tip);
+  await h.actions.record();
+  assert.equal(h.current().tip,false);
+});
+
+test('web failure recovery blocks retry while reading history, then stops the new writer', async t => {
+  const h = await driveHarness(t);
+  const read = WebRecorder.prototype.readTrip;
+  const gate = Promise.withResolvers(), loading = Promise.withResolvers();
+  t.mock.method(WebRecorder.prototype,'readTrip',async function(id) {
+    const snapshot = await read.call(this,id);
+    loading.resolve();
+    await gate.promise;
+    return snapshot;
+  });
+  h.calls[0].error({code:1});
+  await loading.promise;
+  assert.equal(h.current().busy,true);
+  const retry = h.actions.record();
+  assert.equal(h.current().busy,true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.calls.length,1);
+  gate.resolve();
+  await retry;
+  await h.wait(s => !s.busy);
+  assert.ok(h.current().recording);
+  h.calls[1].fix();
+  await h.wait(s => s.count === 1 && s.good);
+  await h.actions.record();
+  assert.ok(h.calls[1].closed);
+  assert.equal(h.current().recording,false);
+});
