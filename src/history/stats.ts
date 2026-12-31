@@ -1,3 +1,4 @@
+import { recentGrade } from '../../public/trip.js';
 import { initialState, reduceFix } from '../core/fixes';
 import type { TripSnapshot } from '../recorder/web';
 
@@ -43,9 +44,18 @@ export function summarize(trips:TripSnapshot[],month?:string):Summary {
       // Legacy samples have no timestamp, so only contribute to all-time figures.
       if (month || !legacy.points.length) continue;
       sum.tripCount++;
+      const points:typeof legacy.points = [];
       for (const [i,p] of legacy.points.entries()) {
         height(finite(p.altitude));
         const prev = legacy.points[i-1];
+        if (prev?.segment!==p.segment) points.length = 0;
+        if (finite(p.altitude)!==null) {
+          // The legacy logger uses the latest valid reading at each distance.
+          if (points.at(-1)?.distance===p.distance) points.pop();
+          points.push(p);
+          const grade = recentGrade({points,segment:p.segment});
+          if (grade!==null) sum.maxGrade = Math.max(sum.maxGrade??0,Math.abs(grade));
+        }
         if (!prev || prev.segment!==p.segment) { route=[]; continue; }
         if (!route.length) {
           route.push({lat:prev.lat,lon:prev.lon});

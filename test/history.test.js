@@ -144,3 +144,22 @@ test('history UI groups open the original trip, survive reload and reflect confi
   await page.selectOption('#language','th');
   assert.match(await page.textContent('#library summary'),/กลุ่มทริป/);
 });
+
+test('history 46B legacy grade uses 90–250 m within a segment and competes with timed trips',()=>{
+  const legacy = {
+    trip:{id:'old',source:'legacy',state:'stopped',startedUTC:null,endedUTC:null,schemaVersion:1},
+    fixes:[],segments:[],
+    legacy:{version:1,points:[
+      [0,0,1],[50,5,1],[100,10,1],
+      [100,500,2],[189,600,2],[440,1000,2]
+    ].map(([distance,altitude,segment])=>({lat:18,lon:99+distance/100000,distance,altitude,segment}))}
+  };
+  assert.equal(summarize([legacy]).maxGrade,10);
+  assert.equal(summarize([legacy],'2026-12').maxGrade,null);
+  const timed = make('new');
+  assert.equal(summarize([timed,legacy]).maxGrade,10);
+  timed.fixes[1].altitudeM = 35;
+  assert.equal(summarize([legacy,timed]).maxGrade,metrics(timed.fixes.slice(0,2)).grade);
+  legacy.legacy.points.push({lat:18,lon:99.007,distance:690,altitude:950,segment:2});
+  assert.equal(summarize([legacy]).maxGrade,20);
+});
