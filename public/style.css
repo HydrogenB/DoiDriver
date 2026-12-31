@@ -61,8 +61,8 @@ button:disabled,fieldset:disabled button{cursor:default;opacity:.55}
 .icon{flex:none}
 h2,h3,p,dl,dd{margin:0}
 h2,h3{font-size:18px;line-height:1.45}
-h3,#areas h2,.button,.suggestions button,#bar button,.panel-head,.actions,.transport,.month-filter{display:flex;align-items:center;gap:8px}
-h3 .icon,#areas h2 .icon,.panel-head>.icon,summary .icon{color:var(--accent)}
+h3,.button,.suggestions button,#bar button,.panel-head,.actions,.transport,.month-filter{display:flex;align-items:center;gap:8px}
+h3 .icon,.panel-head>.icon,summary .icon{color:var(--accent)}
 .button,.suggestions button,#bar button{justify-content:center;min-height:var(--touch);border:1px solid transparent;border-radius:var(--control);padding:8px 14px;font-weight:650;line-height:1.35;text-align:center}
 .primary,#bar button{background:var(--sun);color:var(--pine)}
 .secondary,.suggestions button{background:var(--white);color:var(--trail);border-color:var(--line)}
@@ -123,7 +123,7 @@ dialog::backdrop{background:#071c17a8}
 .sheet>*,.sheet section{min-width:0}
 .panel,.shortcuts,#library{background:var(--white);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 2px 4px #13282405}
 .panel{padding:var(--pad)}
-.shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:10px 0}
+.shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 0}
 .shortcuts button{display:flex;flex-direction:column;align-items:center;gap:6px;background:transparent;color:var(--trail);font-size:13px;font-weight:650;border:0;padding:4px 6px;line-height:1.4}
 .shortcuts button+button{border-left:1px solid var(--line)}
 .shortcuts .icon{width:24px;height:24px}
@@ -133,8 +133,8 @@ dialog::backdrop{background:#071c17a8}
 .distance{color:var(--trail);font-weight:600}
 #distance{font-size:24px}
 #cache-status{border-top:1px solid var(--line);padding-top:10px;font-size:13px}
-dialog p,footer,#areas small{font-size:14px;color:var(--muted);line-height:1.55}
-dialog p+p,#about p,#areas>p,.pack p,#report p{margin-top:6px}
+dialog p,footer{font-size:14px;color:var(--muted);line-height:1.55}
+dialog p+p,#about p,#report p{margin-top:6px}
 dialog a{color:var(--accent);text-underline-offset:3px}
 dialog [role=alert]{background:#fff1de;color:#873e12;padding:10px;border-radius:10px}
 #reset{color:#a13422}
@@ -194,7 +194,7 @@ dd{font-size:clamp(14px,4vw,18px);font-weight:700;font-variant-numeric:tabular-n
 .stats canvas[width="500"]{max-width:400px;margin:auto}
 .stats canvas+p{text-align:center;margin:0}
 .groups .actions{margin-top:8px}
-/* Profile, messages, offline packs */
+/* Profile, messages, trip details */
 .panel-head{gap:12px;margin-bottom:10px}
 .panel-head>.icon{width:26px;height:26px}
 .chart-wrap:has(#chart-empty:not([hidden])){height:90px;background:var(--paper);border-radius:10px;margin-bottom:10px}
@@ -208,12 +208,6 @@ dd{font-size:clamp(14px,4vw,18px);font-weight:700;font-variant-numeric:tabular-n
 .suggestions{flex-wrap:wrap;margin:6px 0 12px}
 .suggestions button{font-size:13px;padding-inline:10px;border-radius:24px}
 #chat-form #question{margin:0;flex:1}
-#areas small{display:block;font-size:13px;margin-top:6px}
-.pack{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
-.pack h3{font-size:16px}
-.pack .actions,#areas>a{display:flex;margin-top:10px}
-#areas>a{font-size:13px}
-.pack [data-installed]{color:var(--accent);font-weight:650;background:var(--soft);padding:10px;border-radius:10px}
 footer{text-align:center;padding-bottom:8px}
 @media(max-width:540px){
   #details{width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding-bottom:env(safe-area-inset-bottom);scroll-padding-top:calc(80px + env(safe-area-inset-top))}

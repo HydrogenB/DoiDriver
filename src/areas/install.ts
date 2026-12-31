@@ -55,6 +55,22 @@ export async function installedAreas(tripId?:string):Promise<AreaPack[]> {
   }));
 }
 
+// Keep historical trip references intact. Only update the active slots.
+// A corrupt local copy can be repaired directly from the installed app.
+export async function installBundledAreas(bundle:{version:AreaVersion;json:string}[]) {
+  const db=await store();
+  const results=await Promise.allSettled(bundle.map(async ({version,json})=>{
+    const slot:Slot|undefined=await db.get('slots',version.id);
+    if (slot?.current.sha256===version.sha256) {
+      const stored=await db.get('packs',version.sha256);
+      if (stored instanceof ArrayBuffer && await digest(stored)===version.sha256) return;
+    }
+    await commit(new TextEncoder().encode(json).buffer,version);
+  }));
+  const failure=results.find(result=>result.status==='rejected');
+  if (failure) throw failure.reason;
+}
+
 export async function rollback(id:string) {
   const db=await store();
   const slot:Slot=await db.get('slots',id);
@@ -107,9 +123,9 @@ async function commit(bytes:ArrayBuffer,expected:AreaVersion):Promise<AreaVersio
   if (existing?.current.sha256!==version.sha256) {
     if (existing?.current.version===version.version && existing.current.channel===version.channel)
       throw Error('Conflicting version');
-    await tx.objectStore('packs').put(bytes,version.sha256);
     await slots.put({current:version,previous:existing?.current},pack.id);
   }
+  await tx.objectStore('packs').put(bytes,version.sha256);
   await tx.done;
   notify();
   return version;

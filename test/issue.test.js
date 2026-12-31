@@ -55,8 +55,7 @@ test('issue preview, cancel, offline, manual GitHub handoff and unchanged instal
   });
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.click('#more');
-  await page.locator('#areas button').first().click();
-  await page.waitForSelector('#areas [data-installed]');
+  await page.waitForSelector('#record:enabled',{state:'attached'});
   const form=page.locator('#report');
   await form.locator('summary').click();
   const field=key=>form.locator('[name="'+key+'"]');
@@ -75,7 +74,7 @@ test('issue preview, cancel, offline, manual GitHub handoff and unchanged instal
   await cancel();
   await page.context().setOffline(false);
   assert.equal(requests.length,0);
-  const [area]=JSON.parse(await readFile('dist/areas/manifest.json'));
+  const [area]=JSON.parse(await readFile('dist/areas/manifest.json')).sort((a,b)=>a.id.localeCompare(b.id));
   const {pins}=JSON.parse(await readFile('dist'+area.path));
   const index=pins.findIndex(pin=>pin.access);
   assert.ok(index>=0);

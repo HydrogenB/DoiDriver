@@ -10,7 +10,6 @@ import { terrainAttribution } from './map/cache';
 import { distanceBetween } from '../public/trip.js';
 import type { currentPark } from './core/parks';
 import { Report, type ReportSelection } from './Report';
-import { Areas } from './areas/Areas';
 import { About } from './About';
 import { locale, t, choice, type Choice } from './i18n';
 import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
@@ -275,7 +274,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       </header>
       <div className="sheet">
       <nav className="shortcuts">
-        {([['profile','profileLink','mountain'],['chat','chat','chat'],['areas','areaLink','download']] as const).map(([id,key,icon])=>
+        {([['profile','profileLink','mountain'],['chat','chat','chat']] as const).map(([id,key,icon])=>
           <button key={id} onClick={()=>{
             const section=document.getElementById(id);
             section?.focus({preventScroll:true});
@@ -340,7 +339,6 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
           <button className="button primary" type="submit">{t('send')}</button>
         </form>
       </section>
-      <Areas locked={s.busy || s.recording}/>
       {!editing && <Report online={s.online}/>}
       <About/>
       <footer>{t('safety')}</footer>

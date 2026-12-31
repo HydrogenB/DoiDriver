@@ -15,7 +15,7 @@ The approximate border in `src/thailand.json` is for language selection only. Sm
 รุ่นพัฒนา Phase 1 ยังไม่ผ่านการตรวจรับบนเครื่องจริง ใช้เว็บหรือแอปทดสอบสำหรับบันทึกและเล่นทริปในเครื่อง ขณะหยุดบันทึก เปิด **••• → ลองทริปจำลอง** เพื่อดูกราฟและเส้นทางโดยไม่ขอ GPS กดปุ่มเดิมเพื่อออก ตัวอย่างแยกจากทริปจริง ผู้ช่วยตอบจากข้อมูลในเครื่อง
 
 - กดเริ่มแล้วจึงให้สิทธิ์ตำแหน่ง กดหยุดเมื่อสิ้นสุดทริป เปิดเว็บไว้ด้านหน้า ระบบอาจพัก GPS เมื่อล็อกจอหรือสลับแอป แอปมือถือยังรอทดสอบการบันทึกเบื้องหลัง 30 นาที
-- เปิดเว็บออนไลน์จนสถานะพร้อมออฟไลน์ เลือกโหลดชุดข้อมูลเขาใหญ่หรือดอยอินทนนท์ต่างหาก ทั้งสองชุดเป็นตัวอย่างที่ยังไม่ได้ตรวจภาคสนาม แผนที่พื้นหลัง OSM ต้องออนไลน์ ภูมิประเทศออฟไลน์ขึ้นกับไทล์ที่เก็บไว้ ผู้ให้บริการไทล์เห็นบริเวณที่เปิดดู ระบบอาจล้างแคชและข้อมูลเว็บ ควรสำรองทริปก่อนล้างพื้นที่
+- เปิดเว็บออนไลน์จนสถานะพร้อมออฟไลน์ แอปและเว็บมีหมุดกับแนวเขตของเขาใหญ่และดอยอินทนนท์ให้โดยอัตโนมัติ ทั้งสองชุดเป็นตัวอย่างที่ยังไม่ได้ตรวจภาคสนาม แผนที่พื้นหลัง OSM ต้องออนไลน์ ภูมิประเทศออฟไลน์ขึ้นกับไทล์ที่เก็บไว้ ผู้ให้บริการไทล์เห็นบริเวณที่เปิดดู ระบบอาจล้างแคชและข้อมูลเว็บ ควรสำรองทริปก่อนล้างพื้นที่
 - ส่งออกจากหน้าเล่นย้อนหลังในเครื่อง แบบ A ใช้ภูมิประเทศที่มี หากขาดให้เลือกดูตัวอย่างแบบ B เอง แบบ A/B ใช้ MP4 หรือ GIF (ไม่เกิน 15 วินาทีหลังปรับความเร็ว) แบบ C ใช้ WebM VP9 โปร่งใสไฟล์เดียว เลือกข้อมูลดิบร่วมด้วยจึงรวมวิดีโอใน ZIP ตรวจผู้รับก่อนแชร์เพราะข้อมูลดิบมีพิกัด
 - การเข้ารหัสขึ้นกับเบราว์เซอร์ หน่วยความจำ และพื้นที่ว่าง การทดสอบคลิปสั้นใน Chromium ยังยืนยันการส่งออก 4K ทริปยาวและความโปร่งใสบนโทรศัพท์ไม่ได้
 
@@ -39,7 +39,7 @@ npm test
 
 ### Native test builds
 
-After each web build run `npx cap sync` to copy dist into the tracked Capacitor projects. The test identifier is `org.doidriver.app`. Keep credentials and local SDK paths out of Git.
+After each web build run `npx cap sync` to copy dist into the tracked Capacitor projects. Android debug builds from alpha 2 use `org.doidriver.app.preview` (DoiDriver Preview) to coexist with alpha 1. Each installation stores its own trips. Export a ZIP in the old app, open it in Preview and save to the library. The release identifier is `org.doidriver.app`. Keep credentials and local SDK paths out of Git.
 
 - Android uses [android/](android/) with JDK 21, Android Studio and SDK 36. Run `npx cap open android`, sync Gradle and run the app debug target on a connected device with API 24 or later. For a debug APK run `./gradlew assembleDebug` in android (Windows PowerShell uses `.\gradlew.bat assembleDebug`).
 - iOS uses [ios/](ios/) with macOS, Xcode and Swift Package Manager. Run `npx cap open ios`, resolve packages, select a signing team and run the App scheme on a provisioned iPhone with iOS 15 or later.

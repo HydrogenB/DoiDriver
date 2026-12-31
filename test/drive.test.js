@@ -189,8 +189,8 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
       assert.deepEqual(issues,[],language+' '+width+'px '+issues.join(', '));
     }
   }
-  for (const id of ['profile','chat','areas']) {
-    await page.locator('.shortcuts button').nth(['profile','chat','areas'].indexOf(id)).click();
+  for (const id of ['profile','chat']) {
+    await page.locator('.shortcuts button').nth(['profile','chat'].indexOf(id)).click();
     assert.equal(await page.evaluate(()=>document.activeElement.id),id);
     const header = await page.locator('.masthead').boundingBox();
     assert.ok((await page.locator('#'+id).boundingBox()).y >= header.y+header.height-1);

@@ -115,7 +115,7 @@ export function Report({online,selected}:{online:boolean;selected?:ReportSelecti
           </option>)}
         </select>
       </label>}
-      {!selected && !pins.length && <p>{failed?t('areaFailed'):label('โหลดพื้นที่ด้านบนเพื่อแก้หมุดเดิม','Download an area above to edit existing pins.')}</p>}
+      {!selected && !pins.length && <p>{failed?t('areaFailed'):label('ยังไม่มีหมุดให้แก้ไข','No saved pins available to edit.')}</p>}
       <Proposal key={target?target.area.id+'/'+target.area.version+'/'+target.pin.id:'new'}
         selected={target} online={online} cancel={()=>{if(panel.current)panel.current.open=false;}}/>
     </>}

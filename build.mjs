@@ -10,7 +10,15 @@ for (const file of ['maplibre-gl.js', 'maplibre-gl.css']) {
   await cp(`node_modules/maplibre-gl/dist/${file}`, `dist/vendor/${file}`);
 }
 await cp('node_modules/maplibre-gl/LICENSE.txt', 'dist/vendor/maplibre-LICENSE.txt');
+// Embed the verified pilot files in the versioned shell. Preserve their exact
+// JSON bytes for digest checks without a second request or a GPS dependency.
+await buildAreas();
+const catalog = JSON.parse(await readFile('dist/areas/manifest.json','utf8'));
+const pilots = await Promise.all(catalog.map(async version => ({
+  version, json:await readFile('dist'+version.path,'utf8')
+})));
 await build({
+  define: { __AREA_BUNDLE__: JSON.stringify(pilots) },
   entryPoints: {app:'src/main.tsx', media:'src/media/offline.ts'}, bundle: true, minify: true, format: 'esm',
   target: 'es2022', outdir: 'dist'
 });
@@ -20,7 +28,6 @@ for (const [family,subset] of [['noto-sans','latin'],['noto-sans-thai','thai']])
   await cp(dir+'/files/'+family+'-'+subset+'-wght-normal.woff2','dist/vendor/'+family+'.woff2');
   await cp(dir+'/LICENSE','dist/vendor/'+family+'-LICENSE.txt');
 }
-await buildAreas();
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const paths = (await readdir('dist',{recursive:true})).map(path=>path.replaceAll('\\','/')).sort();
 const assets = {};

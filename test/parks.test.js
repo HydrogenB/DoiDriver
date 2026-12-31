@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {parkAt, currentPark} from '../src/core/parks.ts';
-import {buildArea,describeArea} from '../scripts/build-areas.mjs';
+import {buildArea} from '../scripts/build-areas.mjs';
 import {pinLabel} from '../src/map/markers.ts';
 
 const square=(a,b)=>[[a,a],[b,a],[b,b],[a,b],[a,a]];
@@ -54,14 +54,10 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const area=buildArea(JSON.parse(await readFile('data/doi-inthanon.json')));
-  area.parks[0].name={th:'ชื่ออุทยานแห่งชาติ'.repeat(8),en:'Long park name '.repeat(8)};
-  const manifest=describeArea(area);
   const source='https://github.com/tilezen/joerd/blob/master/docs/attribution.md';
   await page.context().route('**/*',route=>{
     const url=new URL(route.request().url());
     if(url.href===source)return route.fulfill({body:'Terrain credits'});
-    if(url.pathname==='/areas/manifest.json')return route.fulfill({json:[manifest]});
-    if(url.pathname===manifest.path)return route.fulfill({json:area});
     if(url.origin!=='http://localhost')return route.abort();
     return route.fulfill({path:'dist'+(url.pathname==='/'?'/index.html':url.pathname)});
   });
@@ -74,8 +70,7 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
   await page.goto('http://localhost/');
   await page.click('#more');
   await page.selectOption('#language','en');
-  await page.locator('#areas button').last().click();
-  await page.waitForSelector('#areas [data-installed]');
+  await page.waitForSelector('#record:enabled',{state:'attached'});
   await page.click('#close');
   await page.waitForSelector('#preview-pins');
 
@@ -114,7 +109,14 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
     const heading=await page.locator('#heading').boundingBox();
     assert.ok(name.y>=compass.y+compass.height && name.y>heading.y+heading.height);
     assert.ok(name.x+name.width<=compass.width);
-    assert.ok(await page.locator('#park-name strong').evaluate(el=>el.scrollHeight>el.clientHeight));
+    assert.ok(await page.locator('#park-name strong').evaluate(el=>{
+      const copy=el.cloneNode(true);
+      copy.textContent=el.textContent.repeat(10);
+      el.after(copy);
+      const clipped=copy.scrollHeight>copy.clientHeight;
+      copy.remove();
+      return clipped;
+    }));
     for(const category of ['toilet','shops','viewpoint','park']){
       const poi=page.locator('.poi.'+category).first();
       assert.ok((await poi.getAttribute('aria-label')).includes(language==='th'?'ข้อมูลทดลอง':'Preview'));

@@ -31,8 +31,9 @@ jobs:
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify --verbose "$apk"
-          "$tools/aapt" dump badging "$apk" | grep "^package: name='org.doidriver.app'"
+          "$tools/aapt" dump badging "$apk" | grep "^package: name='org.doidriver.app.preview'"
           unzip -p "$apk" assets/public/index.html | cmp - dist/index.html
+          unzip -p "$apk" assets/public/app.js | cmp - dist/app.js
           cp "$apk" DoiDriver-debug.apk
           sha256sum DoiDriver-debug.apk
       - uses: actions/upload-artifact@v4

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { buildArea, describeArea, reviewChange } from '../scripts/build-areas.mjs';
-import { download, install, installedAreas, rollback, pinAreas } from '../src/areas/install.ts';
+import { installBundledAreas, download, install, installedAreas, rollback, pinAreas } from '../src/areas/install.ts';
 
 const name = {th:'ทดสอบ',en:'Test'};
 const entrance = {id:'A',edge:'w1',point:[100,15]};
@@ -105,13 +105,13 @@ test('areas rollback rejects missing, corrupt, invalid and concurrently changed 
   await check();
   assert.equal((await db.get('slots',id)).previous,undefined);
 });
-test('areas pilots are optional, reproducible OSM previews with real coverage',async()=>{
+test('areas pilots are bundled, reproducible OSM previews with real coverage',async()=>{
   const list=JSON.parse(await readFile('dist/areas/manifest.json'));
   const assets=JSON.parse(await readFile('dist/assets.json'));
   assert.equal(list.length,2);
   for (const item of list) {
     assert.equal(item.channel,'preview');
-    assert.equal(assets[item.path],undefined);
+    assert.equal(assets[item.path],undefined); // included in app.js, no duplicate shell download
     const pack=JSON.parse(await readFile('dist'+item.path));
     assert.deepEqual(describeArea(pack),item);
     assert.equal(new Set(pack.pins.map(p=>p.category)).size,4);
@@ -131,7 +131,7 @@ test('areas gate binds independent review to the exact preview',()=>{
   assert.throws(()=>buildArea({...source,pins:[]},[],approval));
 });
 
-test('areas opt-in UI displays metadata before transfer, persists offline and disables changes on trip',async ctx=>{
+test('areas install both pilots before first start without menus or pack downloads, survive offline reload',async ctx=>{
   const {createServer}=await import('node:http');
   const {chromium}=await import('playwright');
   let downloads=0;
@@ -154,22 +154,50 @@ test('areas opt-in UI displays metadata before transfer, persists offline and di
   await page.addInitScript(()=>{navigator.geolocation.watchPosition=()=>1;});
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.waitForFunction(()=>document.querySelector('#cache-status')?.textContent.includes('Ready offline'));
-  await page.click('#more');
-  await page.waitForSelector('#areas button',{timeout:3000});
+  const installed=()=>page.evaluate(async()=>{
+    const db=await new Promise(resolve=>{
+      const req=indexedDB.open('doidriver-areas');
+      req.onsuccess=()=>resolve(req.result);
+    });
+    const req=db.transaction('slots').objectStore('slots').getAllKeys();
+    const ids=await new Promise(resolve=>req.onsuccess=()=>resolve(req.result));
+    db.close();
+    return ids;
+  });
+  await page.waitForSelector('#record:enabled');
+  assert.deepEqual(await installed(),['doi-inthanon','khao-yai']);
   assert.equal(downloads,0);
-  assert.match(await page.textContent('#areas'),/Khao Yai.*osm-261230.*KB/);
-  await page.locator('#areas button').first().click();
-  await page.waitForSelector('#areas [data-installed]');
-  assert.equal(downloads,1);
   await page.context().setOffline(true);
   await page.reload();
-  await page.click('#more');
-  await page.waitForSelector('#areas [data-installed]');
-  await page.selectOption('#language','th');
-  assert.match(await page.textContent('#areas'),/เขาใหญ่/);
-  await page.click('#close');
   await page.click('#record');
-  await page.waitForFunction(()=>document.querySelector('#record').textContent==='หยุด');
+  await page.waitForFunction(()=>document.querySelector('#record').textContent==='Stop');
   await page.click('#more');
-  assert.equal(await page.locator('#areas button:enabled').count(),0);
+  assert.equal(await page.locator('#areas').count(),0);
+  assert.equal(await page.locator('.shortcuts button').count(),2);
+  await page.selectOption('#language','th');
+  await page.click('#report summary');
+  await page.waitForSelector('#report select[name=pin] option:nth-child(2)',{state:'attached'});
+  const options=await page.textContent('#report select[name=pin]');
+  assert.match(options,/เขาใหญ่/);
+  assert.match(options,/ดอยอินทนนท์/);
+  assert.equal(downloads,0);
+});
+
+test('automatic seed repairs damaged bytes and preserves a pinned trip across updates',async()=>{
+  const id='bundled';
+  const seed=version=>{
+    const area=buildArea({...source,id,version});
+    return installBundledAreas([{version:describeArea(area),json:JSON.stringify(area)}]);
+  };
+  await seed('v1');
+  await pinAreas('bundled-trip');
+  await seed('v2');
+  const db=await openDB('doidriver-areas',1);
+  const slot=await db.get('slots',id);
+  await db.put('packs',new ArrayBuffer(1),slot.current.sha256);
+  await seed('v2');
+  assert.deepEqual(await db.get('slots',id),slot);
+  assert.equal((await installedAreas()).find(p=>p.id===id).version,'v2');
+  assert.equal((await installedAreas('bundled-trip')).find(p=>p.id===id).version,'v1');
+  db.close();
 });

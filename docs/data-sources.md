@@ -90,8 +90,8 @@ checks supplied records locally and cannot authenticate GitHub identities
 or enforce repository permissions. No release ledger or legacy approvals
 are bundled with these pilots.
 
-The app shell caches only the area manifest. Users choose each same-origin
-pack explicitly. The device validates bytes, SHA-256, metadata, geometry
+The versioned app bundle includes both pilot packs. The app seeds local storage
+automatically on startup without requesting GPS or downloading extra files. The device validates bytes, SHA-256, metadata, geometry
 and references before a single IndexedDB transaction switches the active
 version. A previous slot supports local rollback. Trip snapshots retain
 immutable digest references, including in the native recorder's SQLite
@@ -122,5 +122,4 @@ After `npm run build`, inspect `dist/areas/manifest.json`. Compare each
 pack's id, version, channel, checked date, bytes and sha256 against the
 reviewed release record. On Windows use `Get-FileHash -Algorithm SHA256`
 on the file under dist named by the manifest path. Compare the hex digest
-case-insensitively. Check the version in the area selection UI before
-downloading. A matching digest alone cannot establish field accuracy.
+case-insensitively. Check the installed versions in the doidriver-areas IndexedDB slots store. A matching digest alone cannot establish field accuracy.

@@ -1,7 +1,7 @@
 import { t, locale, chooseLanguage, updateLanguage, countryAt } from '../src/i18n.ts';
 import {currentPark} from '../src/core/parks.ts';
 import {showMarkers} from '../src/map/markers.ts';
-import {installedAreas,areaSlots,pinAreas} from '../src/areas/install.ts';
+import {installBundledAreas,installedAreas,areaSlots,pinAreas} from '../src/areas/install.ts';
 import {prepareCache, terrainAttribution} from '../src/map/cache.ts';
 import {terrainRequest} from '../src/map/terrain.ts';
 import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints } from './trip.js';
@@ -90,6 +90,7 @@ function setNotice(message) {
 function render() {
   const map = mapRef.current;
   if (!busy && areaTrip !== (recorder?.recording || '')) refreshAreas();
+  const bounds = map?.getBounds();
   const active = currentTrip();
   const point = currentPoint();
   const good = Boolean(demo || goodFix());
@@ -105,7 +106,8 @@ function render() {
   const gpsLive = good && !demo && gpsState === 'accuracy';
   publish({
     park: gpsLive ? currentPark(areas,parkFixes) : null,
-    previewPins: areas.some(area => area.channel==='preview'),
+    previewPins: !!bounds && areas.some(area => area.channel==='preview' &&
+      area.pins.some(pin=>bounds.contains(pin.point))),
     activePin, location: gpsLive ? position : null, route: active.points, car: point ?? null,
     altitude: point?.altitude ?? (terrain ? ground / 1.5 : null),
     gpsAltitude: point?.altitude ?? null,
@@ -183,6 +185,7 @@ function initMap() {
     map.on('zoomend',zoomPins);
     drawPins(map);
     map.on('load', render);
+    map.on('moveend', render);
     map.on('movestart', event => { if (event.originalEvent) following = false; });
     map.on('idle', () => {
       if (!following || !mapAvailable()) return;
@@ -638,6 +641,9 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
     catch { notice = 'migration'; }
     await refresh();
   }
-  initialize().catch(() => { notice = native ? 'nativeStorage' : 'webStorage'; })
+  // Do not gate GPS on a network request. Seed both local packs before the
+  // first Start can snapshot versions, in parallel with recorder recovery.
+  const seed = installBundledAreas(__AREA_BUNDLE__).catch(() => { notice ||= 'areaFailed'; });
+  Promise.all([seed, initialize().catch(() => { notice = native ? 'nativeStorage' : 'webStorage'; })])
     .finally(() => { busy = false; render(); });
 }
