@@ -1,4 +1,4 @@
-import { demoTrip, elevation, emptyTrip, recentGrade, recordPoint, routeSegments } from './trip.js';
+import { demoTrip, elevation, emptyTrip, recentGrade, recordPoint, routeSegments, travelHeading } from './trip.js';
 
 const byId = id => document.getElementById(id);
 const key = 'doi-trip-v1';
@@ -26,6 +26,7 @@ let mapTimer;
 let connectionLost = false;
 let lastFixAt = 0;
 let lastAcceptedAt = 0;
+let recentFixes = [];
 
 const currentTrip = () => demo ?? trip;
 const currentPoint = () => demo ? demo.points.at(-1) : position ?? trip.points.at(-1);
@@ -50,9 +51,40 @@ function saveTrip() {
     setNotice('บันทึกลงเครื่องไม่ได้ ข้อมูลทริปจะอยู่จนกว่าจะปิดหน้านี้');
   }
 }
+const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const thaiDirections = ['เหนือ', 'ตะวันออกเฉียงเหนือ', 'ตะวันออก', 'ตะวันออกเฉียงใต้',
+  'ใต้', 'ตะวันตกเฉียงใต้', 'ตะวันตก', 'ตะวันตกเฉียงเหนือ'];
+const ticks = Array.from({ length: 41 }, () => {
+  const tick = document.createElement('span');
+  byId('scale').append(tick);
+  return tick;
+});
+
+function renderCompass(point) {
+  const heading = demo || goodFix() ? point?.heading : null;
+  const ready = Number.isFinite(heading);
+  const degrees = ready ? Math.round(heading) % 360 : 0;
+  const index = Math.round(degrees / 45) % 8;
+  byId('heading').classList.toggle('waiting', !ready);
+  byId('heading').textContent = ready
+    ? `${directions[index]} · ${thaiDirections[index]}  ${String(degrees).padStart(3, '0')}°`
+    : goodFix() ? 'รอทิศทางขณะรถเคลื่อนที่' : 'รอทิศทางจาก GPS';
+  const spacing = Math.min(4, byId('scale').clientWidth / 150);
+  ticks.forEach((tick, i) => {
+    const delta = (i - 20) * 5 - degrees % 5;
+    const angle = (degrees + delta + 360) % 360;
+    const major = angle % 45 === 0;
+    tick.style.left = `calc(50% + ${delta * spacing}px)`;
+    tick.className = major ? 'major' : angle % 15 === 0 ? 'mid' : '';
+    if (ready && angle === 0) tick.classList.add('north');
+    tick.textContent = ready && major ? directions[angle / 45] : '';
+  });
+}
+
 function render() {
   const active = currentTrip();
   const point = currentPoint();
+  renderCompass(point);
   const ground = point?.altitude == null && goodFix() && onlineMap() && map?.isSourceLoaded('dem')
     ? map.queryTerrainElevation([point.lon, point.lat]) : null;
   const altitude = point?.altitude ?? ground;
@@ -301,13 +333,23 @@ function onFix({ coords, timestamp }) {
   if (previous?.segment === trip.segment && lastAcceptedAt && timestamp - lastAcceptedAt > 30000) trip.segment++;
   lastAcceptedAt = timestamp;
   lastFixAt = timestamp;
+  recentFixes = recentFixes.filter(fix => timestamp - fix.time <= 15000);
+  let heading = travelHeading(coords);
+  if (heading === null && coords.speed !== 0) {
+    for (const fix of recentFixes) {
+      heading = travelHeading(coords, fix);
+      if (heading !== null) break;
+    }
+  }
   position = {
     lat: coords.latitude, lon: coords.longitude,
     accuracy: coords.accuracy, verticalAccuracy: coords.altitudeAccuracy,
     altitude: elevation(coords.latitude, coords.longitude, coords.altitude),
-    heading: Number.isFinite(coords.heading) ? coords.heading : null,
+    heading,
     speed: coords.speed
   };
+  if (coords.speed === 0) recentFixes = [];
+  recentFixes.unshift({ ...position, time: timestamp });
   if (recordPoint(trip, position)) saveTrip();
   gpsState = 'GPS ±' + meters(coords.accuracy);
   render();
@@ -369,6 +411,7 @@ byId('record').addEventListener('click', () => {
   following = true;
   lastFixAt = 0;
   lastAcceptedAt = 0;
+  recentFixes = [];
   setNotice('');
   watch = navigator.geolocation.watchPosition(onFix, onGpsError, {
     enableHighAccuracy: true, maximumAge: 0, timeout: 18000
@@ -378,6 +421,7 @@ byId('record').addEventListener('click', () => {
 });
 byId('demo').addEventListener('click', () => {
   demo = demo ? null : demoTrip();
+  if (demo) demo.points.at(-1).heading = 0;
   render();
   centerMap(currentPoint() ?? trip.points.at(-1), 0);
 });

@@ -23,6 +23,18 @@ export function distanceBetween(a, b) {
   return 12742017.6 * Math.asin(Math.sqrt(Math.min(1, h)));
 }
 
+export function travelHeading(coords, previous) {
+  if (Number.isFinite(coords.speed) && coords.speed < 1) return null;
+  if (Number.isFinite(coords.heading) && coords.heading >= 0 && coords.heading < 360) return coords.heading;
+  if (!previous) return null;
+  const next = { lat: coords.latitude, lon: coords.longitude };
+  const step = distanceBetween(previous, next);
+  if (step < Math.max(10, previous.accuracy + coords.accuracy)) return null;
+  const rad = Math.PI / 180;
+  const east = (next.lon - previous.lon) * Math.cos((next.lat + previous.lat) * rad / 2);
+  return (Math.atan2(east, next.lat - previous.lat) / rad + 360) % 360;
+}
+
 export function emptyTrip() {
   return { version: 1, distance: 0, low: null, high: null, points: [], segment: 0 };
 }

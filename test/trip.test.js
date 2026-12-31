@@ -1,7 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { offsets } from '../public/geoid.js';
-import { elevation, emptyTrip, recordPoint, recentGrade, routeSegments } from '../public/trip.js';
+import { elevation, emptyTrip, recordPoint, recentGrade, routeSegments, travelHeading } from '../public/trip.js';
+
+test('GPS course handles north, stopped vehicles, drift and missing heading', () => {
+  const fix = { latitude: 18, longitude: 98, speed: 10, accuracy: 6 };
+  const previous = { lat: 18, lon: 98.001, accuracy: 6 };
+  assert.equal(travelHeading({ ...fix, heading: 0 }), 0);
+  assert.equal(travelHeading({ ...fix, heading: 90, speed: 0 }, previous), null);
+  assert.equal(travelHeading(fix, { ...previous, lon: 98.00001 }), null);
+  assert.equal(travelHeading(fix, previous), 270);
+});
 
 test('height conversion preserves zero, handles missing data and interpolates the geoid', () => {
   assert.equal(elevation(4, 92, offsets[0][0]), 0);
