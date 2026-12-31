@@ -26,11 +26,14 @@ export function isNight({lat,lon}:Fix,ms:number){
   return elevation<Math.sin(-.833*rad);
 }
 
+let carMode:Theme='auto';
+export function setCarMode(mode:Theme){carMode=mode;}
 let lastFix:Fix|undefined;
 export function applyTheme(fix?:Fix){
   if(fix && Number.isFinite(fix.lat)&&Number.isFinite(fix.lon))lastFix=fix;
-  const dark=theme==='auto' ? (lastFix ? isNight(lastFix,Date.now()) :
-    matchMedia('(prefers-color-scheme: dark)').matches) : theme==='dark';
+  const choice=theme==='auto'?carMode:theme;
+  const dark=choice==='auto' ? (lastFix ? isNight(lastFix,Date.now()) :
+    matchMedia('(prefers-color-scheme: dark)').matches) : choice==='dark';
   const mode=dark?'dark':'light';
   if(document.documentElement.dataset.theme===mode)return false;
   document.documentElement.dataset.theme=mode;

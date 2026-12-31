@@ -31,7 +31,7 @@ async function checkDrive(page) {
       box.x + box.width <= page.viewportSize().width && box.y + box.height <= page.viewportSize().height, selector);
   }
   assert.deepEqual(await page.locator('#hud b').allTextContents(), ['1,201', '+13', '36']);
-  assert.equal(await page.locator('.car').evaluate(el => getComputedStyle(el).borderBottomColor), 'rgb(255, 59, 48)');
+  assert.equal(await page.locator('.car svg').count(),1);
   assert.ok(await page.locator('#mini').evaluate(c =>
     c.getContext('2d').getImageData(0, 18, c.width, c.height - 18).data.some((v, i) => i % 4 === 3 && v > 0)));
   const shot = await page.locator('#map canvas').screenshot();
@@ -108,6 +108,9 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     await page.click('#follow');
     await page.waitForFunction(() => document.querySelector('.car').getBoundingClientRect().width > 10);
     const start = await car.boundingBox();
+    const frame = await page.locator('#map').boundingBox();
+    const ratio=(start.y+start.height/2-frame.y)/frame.height;
+    assert.ok(ratio>.60&&ratio<.76,'follow position '+ratio);
     await page.mouse.move(140, 250);
     await page.mouse.down();
     await page.mouse.move(210, 250, { steps: 15 });

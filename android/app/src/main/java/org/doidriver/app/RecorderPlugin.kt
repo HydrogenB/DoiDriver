@@ -105,6 +105,10 @@ class RecorderPlugin : Plugin() {
 
     @PluginMethod
     fun execute(call: PluginCall) {
+        if (call.getString("op") == "carTheme") {
+            CarTheme.bridge = java.lang.ref.WeakReference(bridge)
+            return call.resolve(com.getcapacitor.JSObject().apply { put("mode", CarTheme.mode) })
+        }
         if (call.getString("op")?.startsWith("share") == true) return share(call)
         if (call.getString("op") !in setOf("start","authorize")) return submit(call)
         val permissions = mutableListOf<String>()

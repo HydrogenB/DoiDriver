@@ -191,7 +191,7 @@ export const messages = {
   theme: {th:'ธีม', en:'Theme'},
   light: {th:'สว่าง', en:'Light'},
   dark: {th:'มืด', en:'Dark'},
-  themeHint: {th:'อัตโนมัติใช้เวลาพระอาทิตย์ขึ้นและตกตามตำแหน่ง GPS หากยังไม่มีตำแหน่งจะใช้ธีมของเครื่อง',en:'Automatic follows sunrise and sunset at your GPS location, or the device theme until GPS is available.'},
+  themeHint: {th:'อัตโนมัติใช้ธีมจาก DoiDriver บน Android Auto ก่อน แล้วใช้เวลาพระอาทิตย์ขึ้นและตกตาม GPS หากยังไม่มีตำแหน่งจะใช้ธีมเครื่อง',en:'Automatic prioritizes the active Android Auto session, then follows sunrise and sunset at your GPS location, or the device theme until GPS is available.'},
   language: {th:'ภาษา', en:'Language'},
   auto: {th:'อัตโนมัติ', en:'Automatic'},
   areaPreview: {th:'ข้อมูลทดลอง ยังไม่ได้ตรวจภาคสนาม',en:'Preview · No field verification'},

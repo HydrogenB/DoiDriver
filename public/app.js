@@ -1,4 +1,5 @@
-import {applyTheme,chooseTheme} from '../src/theme.ts';
+import {Capacitor} from "@capacitor/core";
+import {applyTheme,chooseTheme,setCarMode} from '../src/theme.ts';
 const night=()=>document.documentElement.dataset.theme==='dark';
 import { t, locale, chooseLanguage, updateLanguage, countryAt } from '../src/i18n.ts';
 import {currentPark} from '../src/core/parks.ts';
@@ -16,7 +17,7 @@ import { initialState, reduceFix } from '../src/core/fixes.ts';
 import { forgetTrip, saveTrip } from '../src/history/library.ts';
 import { WebRecorder, fresh, gapTip } from '../src/recorder/web.ts';
 
-import { createNativeRecorder } from '../src/recorder/native.ts';
+import { createNativeRecorder,plugin } from '../src/recorder/native.ts';
 let db, recorder, nativeMode = false;
 let busy = true;
 let history = [];
@@ -183,13 +184,15 @@ function initMap() {
     });
     const element = document.createElement('div');
     element.className = 'car';
-    marker = new maplibregl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'map' });
+    element.innerHTML='<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path d="M22 5Q24 1 26 5L43 40Q44 44 40 43L24 36L8 43Q4 44 5 40Z" fill="currentColor" stroke="white" stroke-width="3" stroke-linejoin="round"/><path d="M24 9V33L9 39Z" fill="white" opacity=".28"/></svg>';
+    marker = new maplibregl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'viewport' });
 
     const zoomPins = () => map.getContainer().classList.toggle('poi-names',map.getZoom()>=15);
     zoomPins();
     map.on('zoomend',zoomPins);
     drawPins(map);
-    map.on('load', render);
+    map.on('load',()=>{if(following&&currentPoint())centerMap(currentPoint(),0);render();});
+    map.on('resize',()=>{if(following&&currentPoint())centerMap(currentPoint(),0);});
     map.on('moveend', render);
     map.on('movestart', event => { if (event.originalEvent) {following = false;render();} });
     map.on('idle', () => {
@@ -241,7 +244,8 @@ function updateMap() {
 function centerMap(point, duration) {
   const map = mapRef.current;
   if (!mapAvailable() || !map || !point) return;
-  const camera = { center: [point.lon, point.lat], zoom: 15, pitch: 65, bearing: point.heading ?? map.getBearing() };
+  const top=Math.round(map.getContainer().clientHeight*.34);
+  const camera = { padding:{top,bottom:0,left:0,right:0},center: [point.lon, point.lat], zoom: 15, pitch: 65, bearing: point.heading ?? map.getBearing() };
   if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
   else map.easeTo({ ...camera, duration });
 }
@@ -605,6 +609,16 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
   nativeMode = native;
   mapRef = ref;
   publish = onSnapshot;
+  if(Capacitor.getPlatform()==='android'){
+    const syncCar=async()=>{
+      const state=await plugin.execute({op:'carTheme'}).catch(()=>null);
+      setCarMode(state?.mode??'auto');
+      refreshTheme();
+    };
+    window.addEventListener('carThemeChanged',syncCar);
+    document.addEventListener('visibilitychange',syncCar);
+    syncCar();
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hiddenAt = performance.now(); return; }
     if (native) syncNative();
