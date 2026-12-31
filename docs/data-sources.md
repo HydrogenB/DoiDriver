@@ -9,8 +9,89 @@
 
 ## Offline contract
 
-The build inventories every shipped asset, including the EGM96 grid, recorder core, MapLibre, fonts and /media.js (encode and probe). The browser worker verifies SHA-256 before committing each asset. An unsuccessful release is discarded. Normal service worker activation waits for all tabs using the prior release to close. A missing shell asset returns 503 to prevent fetching a different version. Capacitor uses its installed files and checks their hashes directly. Offline readiness refers to the app shell. It does not assert terrain availability, codec support or routing coverage.
+The build inventories every shell asset and the area manifest, including the EGM96 grid, recorder core, MapLibre, fonts and /media.js (encode and probe). The browser worker verifies SHA-256 before committing each asset. An unsuccessful release is discarded. Normal service worker activation waits for all tabs using the prior release to close. A missing shell asset returns 503 to prevent fetching a different version. Capacitor uses its installed files and checks their hashes directly. Offline readiness refers to the app shell. It does not assert terrain availability, codec support or routing coverage.
 
 The terrain store uses separate IndexedDB storage on both platforms with an experimental 48 MiB byte budget and 32 MiB free-space reserve where quota estimates are available. Oldest stored tiles leave first. The OS can still evict origin storage. A manual map view can expose its area to AWS and OSM. Do not open the interactive map on imported coordinates automatically.
 
 For local rendering, await prepareCache() from src/map/cache.ts to refresh the key index. Call coverage({west,east,south,north,zoom}) for each camera footprint and zoom, including any required tile margin. Split very large scans (truncated after 4096 checks) or antimeridian crossings. The index can go stale across tabs. Read each needed tile via readTerrain(z,x,y) and handle missing data before rendering. These lookups never download a map tile. Use terrainAttribution as the source credit. Missing relief requires a user-approved plain preview before export. Only the live interactive map may use terrainRequest. A raster or DEM provides no evidence of road graph coverage.
+
+## Pilot area data
+
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+The JSON databases under `data/` and the derived area downloads are available under
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The repository's software
+license covers the code separately. Download metadata links each pack to the
+[Thailand extract from Geofabrik](https://download.geofabrik.de/asia/thailand.html).
+No OSM raster tiles, contributor metadata, GPS logs or account data are included.
+
+### Reproduction
+
+Use Python 3.12, osmium 4.4.0 and Shapely 2.2.0. Obtain the archived
+`thailand-261230.osm.pbf` (2026-12-30, MD5 `50efe264430d76a8c6d2bba3247dca74`)
+from the provider or a retained copy. Keep it outside Git. Newer daily
+extracts require a new version and review.
+
+```sh
+python -m pip install osmium==4.4.0 shapely==2.2.0
+python scripts/extract-areas.py /path/to/thailand-261230.osm.pbf
+npm ci
+npm run build
+node --import tsx --test test/areas.test.js
+```
+
+The 2026-12-31 check covers extraction, schema and data links. Both packs are
+**unreviewed previews**. No maintainer or field approval is recorded.
+
+| Park relation | POI and road window (west, south, east, north) | Pins | Ways |
+| --- | --- | ---: | ---: |
+| [Khao Yai](https://www.openstreetmap.org/relation/2971358) | 101.33, 14.20, 101.48, 14.55 | 28 | 1450 |
+| [Doi Inthanon](https://www.openstreetmap.org/relation/5625486) | 98.45, 18.43, 98.68, 18.61 | 69 | 723 |
+
+Each pack includes the full mapped boundary and interior rings. OSM marks
+Doi Inthanon approximate. Polygon POIs use an interior representative point.
+IDs prefixed n, w and r refer to OSM nodes, ways and relations. Derived road
+crossings join the way and relation IDs with their order along the way.
+The selected checkpoint nodes on approach roads are candidates. Crossings
+represent geometric intersections only. Unknown hours, fees and entrances
+are null. A false closed flag means no confirmed closure. POIs inherit
+the pack date and version. Only explicit shared road nodes and computed
+crossings get access coordinates. No access is guessed from proximity.
+
+Roads are selected whole ways within each window. Consecutive coordinates
+are segments, in traversal order when oneway is true and reversible otherwise.
+Turn rules reference from/to ways and a shared via node. No matching
+restriction relations occurred in these two windows. Coverage excludes
+roads cut by the window, complex conditional access and via-way routing.
+Do not use these samples for navigation. Map images are separate.
+
+### Release and device behavior
+
+Ordinary builds always emit previews, ignoring channel claims in submitted
+data. Invalid records are quarantined by ID and reason. The build stops if any
+are present. Run the release step only from a trusted checkout under maintainer
+control. Read the linked Issue and PR, check source rights, names, car entrances,
+fee and schedule evidence. Record the authenticated reviewer, author, UTC time,
+decision, current base version, new version and linked IDs. Record a reason
+for rejection or rollback. Never take review credentials from the contributor.
+
+For a controlled release, the maintainer calls `buildAreas(approvals)` from
+`scripts/build-areas.mjs` in place of the default preview build step. Each
+entry keyed by area ID contains the current ledger state, trusted reviewer
+allowlist and change described in `test/areas.test.js`. Bind change.digest to
+the SHA-256 from the candidate manifest. Serialize publication against the
+latest ledger on a protected branch, run `reviewChange` and retain its returned
+history including rejections. A stale base must be reviewed again.
+A rollback requires the earlier source and a new linked review. The helper
+checks supplied records locally and cannot authenticate GitHub identities
+or enforce repository permissions. No release ledger or legacy approvals
+are bundled with these pilots.
+
+The app shell caches only the area manifest. Users choose each same-origin
+pack explicitly. The device validates bytes, SHA-256, metadata, geometry
+and references before a single IndexedDB transaction switches the active
+version. A previous slot supports local rollback. Trip snapshots retain
+immutable digest references, including in the native recorder's SQLite
+trip row. Foreground map code uses `installedAreas(tripId)` while recording
+and `installedAreas()` otherwise. Refresh on `areas-changed`. Older pack
+bytes remain available for pinned trips until browser storage is cleared
+or evicted. No network request includes trip data.

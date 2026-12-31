@@ -1,3 +1,4 @@
+import { Areas } from './areas/Areas';
 import { About } from './About';
 import { t, choice, type Choice } from './i18n';
 import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
@@ -177,6 +178,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
           <button className="button primary" type="submit">{t('send')}</button>
         </form>
       </section>
+      <Areas locked={s.busy || s.recording}/>
       <About/>
       <footer>{t('safety')}</footer>
     </dialog>

@@ -6,9 +6,10 @@ import type {Fix, State, Trip} from '../core/model';
 declare function sql(query:string, parameters:string):string;
 type Command = {
   op:string; id:string; requestId:string; uuid:string; now:number; source:'android'|'ios';
+  areas?:import('../areas/install').AreaVersion[];
   generation:string; fix:Fix; afterSeq:number; reason:string;
 };
-type Row = Trip & {seq:number; lastUTC:number|null; error?:string};
+type Row = Trip & {areas?:Command['areas'];seq:number; lastUTC:number|null; error?:string};
 
 function run(query:string,...args:(string|number)[]):string[] {
   return JSON.parse(sql(query,JSON.stringify(args.map(String))));
@@ -68,7 +69,7 @@ function execute(c:Command) {
         close(active,null,c.reason||'interrupted');
       break;
     case 'status':
-      return {tripId:active?.id ?? null,seq:active?.seq ?? 0};
+      return {tripId:active?.id ?? null,seq:active?.seq ?? 0,areas:active?.areas};
     case 'start': {
       if (!c.requestId) throw Error('missing request');
       const [prior] = run('SELECT id FROM requests WHERE key=?',c.requestId);
@@ -81,7 +82,7 @@ function execute(c:Command) {
         run('UPDATE trips SET data=? WHERE id=?',json({...row,state:'recording',error:undefined}),id);
       } else {
         run('INSERT INTO trips VALUES(?,?,?)',id,json({id,seq:0,startedUTC:c.now,endedUTC:null,
-          state:'recording',schemaVersion:1,source:c.source,lastUTC:null}),json(initialState()));
+          state:'recording',schemaVersion:1,source:c.source,lastUTC:null,areas:c.areas}),json(initialState()));
       }
       run('INSERT INTO writer VALUES(1,?)',json({id,generation:c.uuid,resume:Boolean(c.id)}));
       run('INSERT INTO requests VALUES(?,?)',c.requestId,id);

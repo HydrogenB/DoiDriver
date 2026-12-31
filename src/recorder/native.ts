@@ -18,7 +18,7 @@ class NativeRecorder implements RecorderPort {
   private call<T>(op:string,args:Record<string,unknown>={}) {
     return this.bridge.execute({op,...args}) as Promise<T>;
   }
-  status() {return this.call<Status>('status');}
+  status() {return this.call<Status & {areas?:import('../areas/install').AreaVersion[]}>('status');}
   async list() {return (await this.call<{trips:Trip[]}>('list')).trips;}
   async remove(id:string,confirmed:boolean) {if (confirmed) await this.call('remove',{id});}
   async closeInterrupted(id:string) {await this.call('closeInterrupted',{id});}
@@ -50,13 +50,13 @@ class NativeRecorder implements RecorderPort {
     this.state = initialState();
     if (this.active) await this.heartbeat();
   }
-  async start(requestId:string,id?:string) {
+  async start(requestId:string,id?:string,areas?:import('../areas/install').AreaVersion[]) {
     // An older status poll must not clear this attempt's recovery flag.
     await this.pending?.catch(()=>{});
     // A rejected response can still have committed. Keep polling from an idle
     // UI until the native writer is known, without sending a second start.
     this.uncertain = true;
-    const {tripId,generation} = await this.call<{tripId:string;generation?:string}>('start',{requestId,id});
+    const {tripId,generation} = await this.call<{tripId:string;generation?:string}>('start',{requestId,id,areas});
     if (this.active!==tripId && (generation || (await this.status()).tripId===tripId)) {
       this.active = tripId;
       this.state = initialState();

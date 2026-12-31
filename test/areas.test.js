@@ -1,0 +1,137 @@
+import 'fake-indexeddb/auto';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { buildArea, describeArea, reviewChange } from '../scripts/build-areas.mjs';
+import { download, install, installedAreas, rollback, pinAreas } from '../src/areas/install.ts';
+
+const name = {th:'ทดสอบ',en:'Test'};
+const entrance = {id:'A',edge:'w1',point:[100,15]};
+const pin = (id,category,access=entrance)=>({id,name,category,point:[100,15.01],access,
+  hours:null,fee:null,closed:false,source:'sample',license:'ODbL-1.0'});
+const source = {
+  id:'example',version:'v1',name,source:'sample',license:'ODbL-1.0',checked:'2026-12-31',
+  bounds:[99,14,101,16],parks:[{id:'park1',name,polygon:[[[99,14],[101,14],[101,16],[99,14]]]}],
+  edges:[{id:'w1',path:[[100,15],[100,16]],oneway:true},{id:'w2',path:[[100,16],[101,16]],oneway:false}],
+  restrictions:[{from:'w1',to:'w2',via:[100,16],rule:'no_right_turn'}],
+  pins:[pin('market','shops'),pin('stall','shops'),pin('wc','toilet'),pin('peak','viewpoint',null),
+    {...pin('gate1','park'),kind:'gate',parkId:'park1'},
+    {...pin('gate2','park',{id:'B',edge:'w2',point:[100,16]}),kind:'gate',parkId:'park1'}]
+};
+test('areas quarantine invalid coordinates, rights, category and broken references',()=>{
+  const bad = [{point:[90,90]},{point:[NaN,15]},{license:''},{category:'other'},{access:{...entrance,edge:'x'}}];
+  const rejected = [];
+  const pack=buildArea({...source,pins:bad.map((data,i)=>({...pin(String(i),'shops'),...data}))},rejected);
+  assert.equal(pack.pins.length,0);
+  assert.equal(rejected.length,bad.length);
+  assert.ok(rejected.every(item=>item.reason && item.id));
+  assert.throws(()=>buildArea({...source,license:''}));
+  assert.throws(()=>buildArea({...source,edges:[]}));
+  const {pins}=buildArea({...source,pins:[...source.pins,...source.pins]});
+  assert.deepEqual(pins.map(p=>p.id),['market','wc','peak','gate1','gate2']);
+  assert.equal(pins[2].access,null);
+  assert.equal(pins[1].hours,null);
+});
+test('areas require trusted linked review, detect competing PRs and retain rejection and rollback history',()=>{
+  const state={version:'v0',history:[]};
+  const change={issue:2,pr:3,linkedIssue:2,author:'writer',reviewer:'editor',time:'2026-12-30T03:00:00Z',
+    base:'v0',version:'v1',decision:'approve'};
+  const review=(s,details)=>reviewChange(s,{...change,...details},['editor']);
+  for (const bad of [{reviewer:'writer'},{reviewer:'unknown'},{linkedIssue:4},{decision:'reject'}])
+    assert.throws(()=>review(state,bad));
+  const rejected=review(state,{decision:'reject',reason:'missing source'});
+  assert.equal(rejected.version,'v0');
+  const next=review(rejected,{pr:4});
+  assert.throws(()=>review(next,{pr:5,version:'v2'}),/base/);
+  const restored=review(next,{pr:6,base:'v1',decision:'rollback',version:'v0',reason:'error'});
+  assert.equal(restored.version,'v0');
+  assert.equal(restored.history.length,3);
+});
+test('areas verify exact bytes and schema, pin entire trip, retain previous, support rollback',async()=>{
+  const first=buildArea(source), second=buildArea({...source,version:'v2'});
+  const metadata=describeArea(second);
+  const read=async id=>(await installedAreas(id))[0].version;
+  await install(first,describeArea(first));
+  await pinAreas('trip');
+  for(const bytes of [JSON.stringify(second).slice(5),JSON.stringify(second).replace('v2','v3')])
+    await assert.rejects(download(metadata,async()=>new Response(bytes)));
+  const invalid={...second,edges:[]};
+  await assert.rejects(install(invalid,describeArea(invalid)));
+  assert.equal(await read(),'v1');
+  await download(metadata,async()=>new Response(JSON.stringify(second)));
+  await install(second,metadata);
+  assert.equal(await read(),'v2');
+  assert.equal(await read('trip'),'v1');
+  await pinAreas('trip');
+  assert.equal(await read('trip'),'v1');
+  await rollback(first.id);
+  assert.equal(await read(),'v1');
+});
+test('areas pilots are optional, reproducible OSM previews with real coverage',async()=>{
+  const list=JSON.parse(await readFile('dist/areas/manifest.json'));
+  const assets=JSON.parse(await readFile('dist/assets.json'));
+  assert.equal(list.length,2);
+  for (const item of list) {
+    assert.equal(item.channel,'preview');
+    assert.equal(assets[item.path],undefined);
+    const pack=JSON.parse(await readFile('dist'+item.path));
+    assert.deepEqual(describeArea(pack),item);
+    assert.equal(new Set(pack.pins.map(p=>p.category)).size,4);
+    assert.ok(pack.parks[0].polygon.length>1);
+    assert.ok(pack.pins.some(p=>p.kind==='crossing'));
+    assert.ok(pack.edges.some(e=>e.oneway));
+  }
+});
+
+test('areas gate binds independent review to the exact preview',()=>{
+  const candidate=buildArea(source);
+  const approval={state:{version:'v0',history:[]},reviewers:['editor'],change:{
+    issue:12,linkedIssue:12,pr:13,base:'v0',version:'v1',decision:'approve',author:'writer',reviewer:'editor',
+    time:'2026-12-31T00:00:00Z',area:source.id,digest:describeArea(candidate).sha256}};
+  assert.equal(buildArea({...source,channel:'approved'}).channel,'preview');
+  assert.equal(buildArea(source,[],approval).channel,'approved');
+  assert.throws(()=>buildArea({...source,pins:[]},[],approval));
+});
+
+test('areas opt-in UI displays metadata before transfer, persists offline and disables changes on trip',async ctx=>{
+  const {createServer}=await import('node:http');
+  const {chromium}=await import('playwright');
+  let downloads=0;
+  const server=createServer(async(req,res)=>{
+    const path=req.url==='/'?'/index.html':req.url;
+    if (/^\/areas\/.*-[\da-f]{64}\.json$/.test(path)) downloads++;
+    try {
+      if (!/^\/[\w/-]+\.\w+$/.test(path)) throw Error();
+      const body=await readFile('dist'+path);
+      res.setHeader('Content-Type',({js:'text/javascript',html:'text/html',css:'text/css',json:'application/json'})[path.split('.').pop()]??'application/octet-stream');
+      res.end(body);
+    } catch {res.writeHead(404).end();}
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  ctx.after(()=>server.close());
+  const browser=await chromium.launch();
+  ctx.after(()=>browser.close());
+  const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:700}});
+  await page.route(/^https:/,route=>route.abort());
+  await page.addInitScript(()=>{navigator.geolocation.watchPosition=()=>1;});
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.waitForFunction(()=>document.querySelector('#cache-status')?.textContent.includes('Ready offline'));
+  await page.click('#more');
+  await page.waitForSelector('#areas button',{timeout:3000});
+  assert.equal(downloads,0);
+  assert.match(await page.textContent('#areas'),/Khao Yai.*osm-261230.*KB/);
+  await page.locator('#areas button').first().click();
+  await page.waitForSelector('#areas [data-installed]');
+  assert.equal(downloads,1);
+  await page.context().setOffline(true);
+  await page.reload();
+  await page.click('#more');
+  await page.waitForSelector('#areas [data-installed]');
+  await page.selectOption('#language','th');
+  assert.match(await page.textContent('#areas'),/เขาใหญ่/);
+  await page.click('#close');
+  await page.click('#record');
+  await page.waitForFunction(()=>document.querySelector('#record').textContent==='หยุด');
+  await page.click('#more');
+  assert.equal(await page.locator('#areas button:enabled').count(),0);
+});

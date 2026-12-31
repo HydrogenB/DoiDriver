@@ -1,3 +1,4 @@
+import { buildAreas } from './scripts/build-areas.mjs';
 import { build } from 'esbuild';
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -19,10 +20,12 @@ for (const [family,subset] of [['noto-sans','latin'],['noto-sans-thai','thai']])
   await cp(dir+'/files/'+family+'-'+subset+'-wght-normal.woff2','dist/vendor/'+family+'.woff2');
   await cp(dir+'/LICENSE','dist/vendor/'+family+'-LICENSE.txt');
 }
+await buildAreas();
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const paths = (await readdir('dist',{recursive:true})).map(path=>path.replaceAll('\\','/')).sort();
 const assets = {};
 for (const path of paths) {
+  if (path.startsWith('areas/') && path!=='areas/manifest.json') continue;
   if (path==='sw.js' || !(await stat('dist/'+path)).isFile()) continue;
   assets['/'+path] = digest(await readFile('dist/'+path));
 }

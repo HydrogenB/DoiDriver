@@ -38,7 +38,8 @@ const point = i => ({lat:10,lon:100+i/10000,utcMs:20000+i*1000,accuracyM:2,
 for (const source of ['ios','android']) test('native SQL, replay and bundled core parity '+source, async () => {
   const {call,bridge,requests,db} = fixture(source);
   const ui = createNativeRecorder(bridge);
-  const id = await ui.start('r1');
+  const versions = [{id:'sample',version:'v1',sha256:'a'.repeat(64)}];
+  const id = await ui.start('r1',undefined,versions);
   assert.equal(await ui.start('r1'),id);
   await assert.rejects(ui.start('r2'),/active/);
   const generation = id;
@@ -55,6 +56,7 @@ for (const source of ['ios','android']) test('native SQL, replay and bundled cor
     if (state.accepted) assert.deepEqual(JSON.parse(db.prepare('SELECT core FROM trips').get().core),state);
     if (i===20) await reopened.attach();
   }
+  assert.deepEqual((await reopened.status()).areas,versions);
   await Promise.all([reopened.heartbeat(),reopened.heartbeat()]);
   assert.deepEqual(seen,Array.from({length:299},(_,i)=>i+1));
   assert.equal(requests.filter(r=>r.op==='changes')[1].afterSeq,20);

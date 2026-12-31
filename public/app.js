@@ -1,4 +1,5 @@
 import { t, locale, chooseLanguage, updateLanguage, countryAt } from '../src/i18n.ts';
+import {areaSlots,pinAreas} from '../src/areas/install.ts';
 import {prepareCache, terrainAttribution} from '../src/map/cache.ts';
 import {terrainRequest} from '../src/map/terrain.ts';
 import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints } from './trip.js';
@@ -455,13 +456,16 @@ function record(resume = false) {
       return;
     }
     ++loadVersion;
-    const id = resume ? await recorder.resume(selected) : await recorder.start(crypto.randomUUID());
+    // Snapshot before requesting GPS. Optional coverage must never prevent recording.
+    const versions = resume ? undefined : await areaSlots().then(rows=>rows.map(s=>s.current)).catch(()=>[]);
+    const id = resume ? await recorder.resume(selected) : await recorder.start(crypto.randomUUID(),undefined,versions);
     demo = null;
     if (!resume || nativeMode) clearTrip();
     selected = id;
     gpsState = 'searching';
     following = true;
     keepScreenOn();
+    if (!resume) await pinAreas(id,versions).catch(()=>{notice='areaFailed';});
   });
 }
 
@@ -547,6 +551,8 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
       await recorder.attach();
       if (recorder.recording) {
         selected = recorder.recording;
+        const {areas} = await recorder.status();
+        if (areas) await pinAreas(selected,areas).catch(()=>{notice='areaFailed';});
         keepScreenOn();
       } else await refresh();
       return;
