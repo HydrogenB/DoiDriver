@@ -5,7 +5,7 @@ import type {RecorderPort,Status,TripSnapshot} from './web';
 
 type Bridge = {execute(args:Record<string,unknown>):Promise<unknown>};
 type Event = {attached?:string;state?:State;received?:number;more?:boolean;error?:string};
-const plugin = registerPlugin<Bridge>('DoiRecorder');
+export const plugin = registerPlugin<Bridge>('DoiRecorder');
 
 class NativeRecorder implements RecorderPort {
   private state = initialState();
@@ -42,6 +42,19 @@ class NativeRecorder implements RecorderPort {
   async readTrip(id:string):Promise<TripSnapshot> {
     const {trip,segments} = await this.call<{trip:Trip & {seq:number};segments:TripSnapshot['segments']}>('readTrip',{id});
     return {trip,segments,fixes:await this.pages(id,0,trip.seq,'page')};
+  }
+  async insertTrip({trip,segments,fixes}:TripSnapshot) {
+    const token=crypto.randomUUID();
+    try {
+      for (let i=0;i<fixes.length;i+=256) {
+        await this.call('importPage',{token,fixes:fixes.slice(i,i+256),segments:segments.slice(i,i+256)});
+      }
+      const result=await this.call<{inserted:boolean}>('importCommit',{
+        token,trip,seq:fixes.length,segmentCount:segments.length,lastUTC:fixes[fixes.length-1].utcMs,
+        core:trip.state==='interrupted'?fixes.reduce(reduceFix,initialState()):initialState()
+      });
+      return result.inserted;
+    } finally {await this.call('importClear',{token});}
   }
   async attach() {
     this.uncertain = true;

@@ -1,12 +1,13 @@
 // Only loaded by the native singleton. Every dispatch runs in one native SQLite
 // transaction. The SQL binding returns a JSON array of single-column strings.
 import {initialState, reduceFix} from '../core/fixes';
-import type {Fix, State, Trip} from '../core/model';
+import type {Fix, State, Trip, Segment} from '../core/model';
 
 declare function sql(query:string, parameters:string):string;
 type Command = {
   op:string; id:string; requestId:string; uuid:string; now:number; source:'android'|'ios';
   areas?:import('../areas/install').AreaVersion[];
+  token:string; fixes:Fix[]; segments:Segment[]; trip:Trip; seq:number; segmentCount:number; lastUTC:number; core:State;
   generation:string; fix:Fix; afterSeq:number; reason:string;
 };
 type Row = Trip & {areas?:Command['areas'];seq:number; lastUTC:number|null; error?:string};
@@ -49,6 +50,9 @@ function append(active:Row,owner:{resume:boolean},c:Command) {
 let stoppedGeneration:string|undefined;
 function execute(c:Command) {
   if (c.op==='boot') {
+    // Use a regular staging table because Android may pool SQLite connections.
+    run('CREATE TABLE IF NOT EXISTS staging(token TEXT,kind TEXT,n INTEGER,data TEXT,PRIMARY KEY(token,kind,n))');
+    run('DELETE FROM staging');
     run('CREATE TABLE IF NOT EXISTS trips(id TEXT PRIMARY KEY,data TEXT NOT NULL,core TEXT NOT NULL)');
     run('CREATE TABLE IF NOT EXISTS writer(slot INTEGER PRIMARY KEY CHECK(slot=1),data TEXT NOT NULL)');
     run('CREATE TABLE IF NOT EXISTS requests(key TEXT PRIMARY KEY,id TEXT NOT NULL)');
@@ -106,6 +110,24 @@ function execute(c:Command) {
         json({...interrupted,state:'stopped',endedUTC:interrupted.lastUTC}),c.id);
       break;
     }
+    case 'importPage':
+      c.fixes.forEach(f=>run('INSERT INTO staging VALUES(?,?,?,?)',c.token,'f',f.seq,json(f)));
+      c.segments.forEach(s=>run('INSERT INTO staging VALUES(?,?,?,?)',c.token,'s',s.id,json(s)));
+      break;
+    case 'importCommit': {
+      const {trip,seq,lastUTC,token}=c;
+      if (run('SELECT id FROM trips WHERE id=?',trip.id).length) return {inserted:false};
+      const count=(kind:string)=>Number(run('SELECT COUNT(*) FROM staging WHERE token=? AND kind=?',token,kind)[0]);
+      if (!seq || count('f')!==seq || count('s')!==c.segmentCount ||
+          (trip.state!=='stopped' && trip.state!=='interrupted')) throw Error('invalid import');
+      run('INSERT INTO trips VALUES(?,?,?)',trip.id,json({...trip,seq,lastUTC}),json(c.core));
+      run('INSERT INTO fixes SELECT ?,n,data FROM staging WHERE token=? AND kind=?',trip.id,token,'f');
+      run('INSERT INTO segments SELECT ?,n,data FROM staging WHERE token=? AND kind=?',trip.id,token,'s');
+      return {inserted:true};
+    }
+    case 'importClear':
+      run('DELETE FROM staging WHERE token=?',c.token);
+      break;
     case 'remove':
       if (active?.id===c.id) throw Error('active');
       run('DELETE FROM segments WHERE id=?',c.id);

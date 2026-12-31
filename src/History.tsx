@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Transfer } from './archive/Transfer';
 import { kilometers, meters } from './assistant';
 import { t } from './i18n';
 import thailand from './thailand.json';
@@ -140,6 +141,7 @@ function Library({snapshot,actions}:DriveProps) {
   return <fieldset disabled={snapshot.busy || waiting} style={{border:0,padding:0,minWidth:0,overflowWrap:'anywhere'}}>
     {error && <p role="alert">{t('libraryError')}</p>}
     {waiting && <p role="status">{t('libraryLoading')}</p>}
+    <Transfer trip={trips.find(x=>x.trip.id===snapshot.selected)} save={actions.saveTrip}/>
     {!!trips.length && <>
       <Stats trips={trips}/>
       <h3>{t('tripGroups')}</h3>

@@ -55,6 +55,7 @@ export type DriveProps = {
     follow(): void;
     demo(): void;
     reset(): void;
+    saveTrip(data:TripSnapshot):Promise<void>;
     readTrip(id:string): Promise<TripSnapshot>;
     select(id:string): void;
     resume(): void;
@@ -196,11 +197,11 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <p>{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
         {s.mapVisible ? t('terrain') : t('noMap')}</span></p>
       <p id="cache-status">{s.offlineReady ? t('ready') : t('notReady')} · {t('cache')}</p>
-      {!s.demo && !s.recording && s.history.length > 0 && <section>
-        <label>{t('history')} <select id="history" disabled={s.busy} value={s.selected}
+      {!s.demo && !s.recording && <section>
+        {s.history.length > 0 && <label>{t('history')} <select id="history" disabled={s.busy} value={s.selected}
           style={{maxWidth:'100%',fontSize:'1rem'}} onChange={e => actions.select(e.target.value)}>
           {s.history.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select></label>
+        </select></label>}
         <History snapshot={s} actions={actions}/>
         {s.interrupted && <div className="actions">
           <button className="button primary" disabled={s.busy} onClick={() => {

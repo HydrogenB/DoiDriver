@@ -1,4 +1,5 @@
 import Capacitor
+import UIKit
 import CoreLocation
 import JavaScriptCore
 import SQLite3
@@ -15,7 +16,71 @@ public class RecorderPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "DoiRecorder"
     public let pluginMethods = [CAPPluginMethod(name: "execute", returnType: CAPPluginReturnPromise)]
 
+    private let shareQueue = DispatchQueue(label:"org.doidriver.share")
+    private var shares = [UUID:(URL,UInt64)]()
+
+    private func share(_ call: CAPPluginCall) {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("DoiDriverShare")
+        do {
+            guard let token = UUID(uuidString:call.getString("token") ?? "") else { throw Failure.storage }
+            switch call.getString("op") {
+            case "shareStart":
+                guard let name = call.getString("name"),
+                      name.range(of:"^[a-zA-Z0-9_-][a-zA-Z0-9_. -]{0,119}$",options:.regularExpression) != nil,
+                      let size = call.getInt("size"), size >= 0 else { throw Failure.storage }
+                try fm.createDirectory(at:root,withIntermediateDirectories:true)
+                for dir in try fm.contentsOfDirectory(at:root,includingPropertiesForKeys:[.contentModificationDateKey]) {
+                    if let date = try dir.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate,
+                       date.timeIntervalSinceNow < -86400 { try? fm.removeItem(at:dir) }
+                }
+                let dir = root.appendingPathComponent(token.uuidString)
+                try fm.createDirectory(at:dir,withIntermediateDirectories:false)
+                let file = dir.appendingPathComponent(name)
+                try Data().write(to:file)
+                shares[token] = (file,UInt64(size))
+            case "shareChunk":
+                guard let (file,size) = shares[token], let encoded = call.getString("data"),
+                      let bytes = Data(base64Encoded:encoded), bytes.count <= 262144 else { throw Failure.storage }
+                let handle = try FileHandle(forWritingTo:file)
+                defer { try? handle.close() }
+                let offset = try handle.seekToEnd()
+                guard offset + UInt64(bytes.count) <= size else { throw Failure.storage }
+                try handle.write(contentsOf:bytes)
+            case "shareCancel":
+                if let (file,_) = shares.removeValue(forKey:token) { try? fm.removeItem(at:file.deletingLastPathComponent()) }
+            case "shareOpen":
+                guard let (file,size) = shares[token],
+                      let actual = try file.resourceValues(forKeys:[.fileSizeKey]).fileSize,
+                      UInt64(actual) == size else { throw Failure.storage }
+                shares.removeValue(forKey:token)
+                DispatchQueue.main.async {
+                    guard let vc = self.bridge?.viewController, vc.presentedViewController == nil else {
+                        try? fm.removeItem(at:file.deletingLastPathComponent())
+                        call.reject("share")
+                        return
+                    }
+                    let sheet = UIActivityViewController(activityItems:[file],applicationActivities:nil)
+                    sheet.popoverPresentationController?.sourceView = vc.view
+                    sheet.popoverPresentationController?.sourceRect = vc.view.bounds
+                    sheet.completionWithItemsHandler = { _,_,_,error in
+                        try? fm.removeItem(at:file.deletingLastPathComponent())
+                        if error != nil { call.reject("share") } else { call.resolve() }
+                    }
+                    vc.present(sheet,animated:true)
+                }
+                return
+            default: throw Failure.storage
+            }
+            call.resolve()
+        } catch { call.reject("share") }
+    }
+
     @objc func execute(_ call: CAPPluginCall) {
+        if call.getString("op")?.hasPrefix("share") == true {
+            shareQueue.async { self.share(call) }
+            return
+        }
         DispatchQueue.main.async { Recorder.shared.execute(call) }
     }
 }
@@ -40,7 +105,7 @@ private final class Recorder: NSObject, CLLocationManagerDelegate {
 
     func execute(_ call: CAPPluginCall) {
         guard let op = call.getString("op"),
-              ["status","start","stop","changes","readTrip","page","list","remove","closeInterrupted"].contains(op)
+              ["status","start","stop","changes","readTrip","page","list","remove","closeInterrupted","importPage","importCommit","importClear"].contains(op)
         else { call.reject("unsupported"); return }
         if op == "start" && generation == nil {
             guard pending == nil else { call.reject("active"); return }

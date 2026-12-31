@@ -191,3 +191,27 @@ test('native committed start survives a lost response and transient status outag
   await ui.stop(tripId);
   assert.equal(call('status').tripId,null);
 });
+
+test('native archive pages commit atomically, deduplicate and roll back on SQL failure',async t=>{
+  const {saveTrip}=await import('../src/history/library.ts');
+  const {bridge,db,requests}=fixture('ios');
+  t.after(()=>db.close());
+  const recorder=createNativeRecorder(bridge);
+  const data={
+    trip:{id:'imported',startedUTC:10,endedUTC:600000,source:'android',state:'stopped',schemaVersion:1},
+    segments:[{id:1,tripId:'imported',reason:'start'}],
+    fixes:Array.from({length:513},(_,i)=>({...point(i),tripId:'imported',seq:i+1,segmentId:1}))
+  };
+  db.exec("CREATE TRIGGER full BEFORE INSERT ON fixes BEGIN SELECT RAISE(ABORT,'full'); END");
+  await assert.rejects(saveTrip(recorder,data),/full/);
+  assert.equal((await recorder.list()).length,0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM staging').get().n,0);
+  db.exec('DROP TRIGGER full');
+  await saveTrip(recorder,data);
+  await saveTrip(recorder,data);
+  assert.equal((await recorder.list()).length,1);
+  assert.deepEqual((await recorder.readTrip('imported')).fixes,data.fixes);
+  assert.ok(requests.filter(x=>x.op==='importPage').every(x=>x.fixes.length<=256));
+  data.fixes[0].lat=0;
+  await assert.rejects(saveTrip(recorder,data),/archiveCollision/);
+});

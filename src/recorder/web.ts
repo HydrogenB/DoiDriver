@@ -75,6 +75,16 @@ export class WebRecorder implements RecorderPort {
     const legacy = await tx.objectStore('legacy').get(id);
     return {trip,fixes,segments,legacy};
   }
+  insertTrip({trip,segments,fixes}:TripSnapshot) {
+    return atomic(this.db,async tx=>{
+      const rows=tx.objectStore('trips');
+      if (await rows.get(trip.id)) return false;
+      await rows.add({...trip,seq:fixes.length,segment:segments.length,lastUTC:fixes[fixes.length-1].utcMs});
+      for (const s of segments) await tx.objectStore('segments').add(s);
+      for (const f of fixes) await tx.objectStore('fixes').add(f);
+      return true;
+    });
+  }
   async list() {
     return (await this.db.getAll('trips')).sort((a,b) => (b.startedUTC ?? 0)-(a.startedUTC ?? 0));
   }

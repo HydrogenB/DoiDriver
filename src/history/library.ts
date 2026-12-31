@@ -1,3 +1,5 @@
+import {canonical} from '../archive/schema';
+import type {TripSnapshot} from '../recorder/web';
 import { openDB, type DBSchema } from 'idb';
 
 export type Group = {id:string; name:string; ids:string[]};
@@ -45,3 +47,14 @@ export async function ungroup(groupId:string|null, tripId:string) {
 }
 
 export const forgetTrip = (id:string)=>ungroup(null,id);
+
+export async function saveTrip(recorder:{
+  insertTrip(data:TripSnapshot):Promise<boolean>;
+  readTrip(id:string):Promise<TripSnapshot>;
+},snapshot:TripSnapshot) {
+  const data=canonical(snapshot);
+  if (await recorder.insertTrip(data)) return;
+  const existing=await recorder.readTrip(data.trip.id);
+  if (existing.trip.state==='recording' || JSON.stringify(canonical(existing))!==JSON.stringify(data))
+    throw Error('archiveCollision');
+}

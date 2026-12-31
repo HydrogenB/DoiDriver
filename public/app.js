@@ -11,7 +11,7 @@ const byId = id => document.getElementById(id);
 import { openStore } from '../src/storage/web.ts';
 import { migrate, legacyKey } from '../src/storage/legacy.ts';
 import { initialState, reduceFix } from '../src/core/fixes.ts';
-import { forgetTrip } from '../src/history/library.ts';
+import { forgetTrip, saveTrip } from '../src/history/library.ts';
 import { WebRecorder, fresh, gapTip } from '../src/recorder/web.ts';
 
 import { createNativeRecorder } from '../src/recorder/native.ts';
@@ -536,6 +536,15 @@ export const actions = {
   language: value => { chooseLanguage(value); render(); },
   record: () => record(), resume: () => record(true),
   readTrip: id => recorder.readTrip(id),
+  saveTrip: async data => {
+    if (busy || recovery || recorder.recording) throw Error('active');
+    busy = true;
+    render();
+    try {
+      await saveTrip(recorder,data);
+      await refresh(data.trip.id);
+    } finally { busy = false; render(); }
+  },
   select: id => control(() => load(id)),
   finish: () => control(async () => { await recorder.closeInterrupted(selected); await refresh(selected); }),
   demo: toggleDemo, reset, follow, retry: recoverMap, paint,
