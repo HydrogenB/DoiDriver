@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Replay } from './Replay';
 import { Transfer } from './archive/Transfer';
@@ -79,7 +80,7 @@ function Heatmap({routes}:{routes:Summary['routes']}) {
   },[routes,fit]);
   return <>
     <button type="button" className="button secondary" onClick={()=>setFit(!fit)}>{t(fit?'allThailand':'fitTrips')}</button>
-    <canvas ref={canvas} width={500} height={500} aria-label={t('allThailand')} style={{display:'block',width:'100%',height:'auto',maxWidth:400,margin:'8px auto'}}/>
+    <canvas ref={canvas} width={500} height={500} aria-label={t('allThailand')}/>
     <p>{t('visits')} {palette.map((color,i)=><strong key={color} style={{color}}> ▰ {i+1}{i===2?'+':''} </strong>)}</p>
   </>;
 }
@@ -92,23 +93,30 @@ function Stats({trips}:{trips:TripSnapshot[]}) {
   const recipe=useMemo(()=>({mode:'month' as const,summary:s,width:960,height:540,language,fps:30}),[s,language]);
   const seconds = Math.floor(s.driveMs/1000);
   const time = [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
-  return <>
+  return <section className="panel stats">
+    <h3><Icon name="stats"/>{t('statsTitle')}</h3>
+    <div className="month-filter">
     <label>{t('thaiMonth')} <input type="month" placeholder="YYYY-MM" aria-invalid={!valid} value={month} onChange={e=>setMonth(e.target.value)}/></label>
     <button className="button secondary" onClick={()=>setMonth('')}>{t('allTime')}</button>
+    </div>
     {!valid ? <p>YYYY-MM</p> : s.tripCount ? <>
-      <p>{t('tripCount')} <b>{s.tripCount}</b> · {t('distance')} <b>{kilometers(s.distance)} {t('km')}</b> · {t('driveTime')} <b>{time}</b></p>
-      <p>{t('peakHeight')} <b>{meters(s.high)}</b> · {t('steepest')} <b>{s.maxGrade===null?'—':s.maxGrade.toFixed(1)+'%'}</b> · {t('ascent')} <b>{meters(s.ascent)}</b></p>
+      <dl className="metrics">
+        {[
+          ['tripCount',s.tripCount],['distance',kilometers(s.distance)+' '+t('km')],['driveTime',time],
+          ['peakHeight',meters(s.high)],['steepest',s.maxGrade===null?'—':s.maxGrade.toFixed(1)+'%'],['ascent',meters(s.ascent)]
+        ].map(([key,value])=><div key={key}><dt>{t(String(key))}</dt><dd>{value}</dd></div>)}
+      </dl>
       {s.routes.length>0 && <Heatmap routes={s.routes}/>}
       {month && <ExportMedia recipe={recipe}/>}
     </> : <p>{t('noMonthTrips')}</p>}
-  </>;
+  </section>;
 }
 
 export function History({snapshot,actions}:DriveProps) {
   const [open,setOpen] = useState(false);
   const key = JSON.stringify(snapshot.history.map(h=>[h.id,h.replayable]));
-  return <details id="library" onToggle={e=>setOpen(e.currentTarget.open)} style={{paddingBlock:10}}>
-    <summary style={{cursor:'pointer'}}>{t('tripLibrary')}</summary>
+  return <details id="library" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary><Icon name="route"/>{t('tripLibrary')}</summary>
     {open && <Library key={key} snapshot={snapshot} actions={actions}/>}
   </details>;
 }
@@ -143,7 +151,7 @@ function Library({snapshot,actions}:DriveProps) {
     finally { setWaiting(false); }
   }
   const labels = new Map(snapshot.history.map(h=>[h.id,h.label]));
-  return <fieldset disabled={snapshot.busy || waiting} style={{border:0,padding:0,minWidth:0,overflowWrap:'anywhere'}}>
+  return <fieldset disabled={snapshot.busy || waiting}>
     {error && <p role="alert">{t('libraryError')}</p>}
     {waiting && <p role="status">{t('libraryLoading')}</p>}
     <Transfer trip={trips.find(x=>x.trip.id===snapshot.selected)} save={actions.saveTrip}>
@@ -151,10 +159,11 @@ function Library({snapshot,actions}:DriveProps) {
     </Transfer>
     {!!trips.length && <>
       <Stats trips={trips}/>
-      <h3>{t('tripGroups')}</h3>
+      <section className="panel groups">
+      <h3><Icon name="layers"/>{t('tripGroups')}</h3>
       {rows.map(row=><div key={row.id}>
         <strong>{row.name}</strong>
-        {row.ids.filter(id=>labels.has(id)).map(id=><div key={id}>
+        {row.ids.filter(id=>labels.has(id)).map(id=><div className="actions" key={id}>
           <button className="button secondary" aria-pressed={snapshot.selected===id}
             onClick={()=>actions.select(id)}>{labels.get(id)}</button>
           <button className="button secondary" onClick={()=>change(()=>ungroup(row.id,id))}>{t('ungroupTrip')}</button>
@@ -164,12 +173,13 @@ function Library({snapshot,actions}:DriveProps) {
         e.preventDefault();
         void change(async()=>{await group(name,ids); setIds([]); setName('');});
       }}>
-        <label>{t('groupName')} <input style={{maxWidth:'100%'}} value={name} required onChange={e=>setName(e.target.value)}/></label>
-        {snapshot.history.map(({id,label})=><label style={{display:'block',paddingBlock:8}} key={id}>
-          <input type="checkbox" style={{width:18,height:18,verticalAlign:'middle'}} checked={ids.includes(id)} onChange={e=>setIds(e.target.checked?[...ids,id]:ids.filter(v=>v!==id))}/> {label}
+        <label>{t('groupName')} <input value={name} required onChange={e=>setName(e.target.value)}/></label>
+        {snapshot.history.map(({id,label})=><label key={id}>
+          <input type="checkbox" checked={ids.includes(id)} onChange={e=>setIds(e.target.checked?[...ids,id]:ids.filter(v=>v!==id))}/> {label}
         </label>)}
         <button className="button primary" disabled={!name.trim() || !ids.length}>{t('createGroup')}</button>
       </form>
+      </section>
     </>}
   </fieldset>;
 }

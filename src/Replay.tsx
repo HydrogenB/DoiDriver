@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {locale,t} from './i18n';
 import type {TripSnapshot} from './recorder/web';
@@ -73,43 +74,47 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
     // current is the playhead at the moment playback starts.
   },[playing,recipe]);
   if(!total)return <><p>{t('shortReplay')}</p>{!readOnly&&<ExportTrip trip={trip}/>}</>;
-  const modeButton=(value:ReplayRecipe['mode'],label:string)=><button type="button" aria-current={mode===value}
-    className={'button '+(mode===value?'primary':'secondary')} onClick={()=>{setPlaying(false);setMode(value);}}>{label}</button>;
+  const modeButton=(value:ReplayRecipe['mode'],label:string,short=false)=><button aria-label={label} type="button" aria-current={mode===value}
+    className={'button '+(mode===value?'primary':'secondary')} onClick={()=>{setPlaying(false);setMode(value);}}>
+      {short?<><Icon name={value==='A'?'mountain':value==='B'?'route':'layers'}/>
+        {t(value==='A'?'mode3d':value==='B'?'modeRoute':'modeAlpha')}</>:label}
+    </button>;
   function control(key:keyof Camera,min:number,max:number,step:number){
     return <label>{t('camera_'+key)} · {camera[key]}{key==='distance'?' m':'°'}
-      <input type="range" style={{margin:0,width:'100%',minHeight:36}} min={min} max={max} step={step} value={camera[key]}
+      <input type="range" min={min} max={max} step={step} value={camera[key]}
         onChange={e=>{setPlaying(false);setCamera({...camera,[key]:e.target.valueAsNumber});}}/>
     </label>;
   }
   return <section id="replay" className="panel" data-readonly={readOnly}>
     <h3>{t('replay')}</h3>
-    <div className="actions">{modeButton('B',t('flatReplay'))}{modeButton('A',t('terrain'))}
-      {!readOnly&&modeButton('C',t('overlayMode'))}</div>
-    {mode==='A'&&<>{control('bearing',0,360,1)}{control('pitch',10,65,1)}{control('distance',100,1200,25)}</>}
-    <div style={{display:'flex',flexWrap:'wrap',gap:8,marginBlock:10}}>
+    <div className="modes">{modeButton('B',t('flatReplay'),true)}{modeButton('A',t('terrain'),true)}
+      {!readOnly&&modeButton('C',t('overlayMode'),true)}</div>
+    {mode==='A'&&<div className="camera">{control('bearing',0,360,1)}{control('pitch',10,65,1)}{control('distance',100,1200,25)}</div>}
+    {!valid?<p role="alert">{t('invalidReplay')} · 0 – {total/1000} s</p>:!recipe?
+      ready?<div role="alert"><p>{t('terrainMissing')} {ready.error}</p>
+        {modeButton('B',t('flatReplay'),true)}
+        <button type="button" className="button secondary" onClick={()=>retry(attempt+1)}>{t('retry')}</button></div>
+      :<p role="status">{t('libraryLoading')}</p>
+      :<>
+        <div className="player">
+        <canvas width="960" height="540" ref={canvas} aria-label={t('replay')} className={mode==='C'?'alpha':''}/>
+        <input type="range" aria-label={t('replay')} min={startMs} max={endMs} step={1} value={Math.round(frame)}
+          onChange={e=>{setPlaying(false);seek(e.target.valueAsNumber);}}/>
+        <div className="transport"><button type="button" className="button primary" onClick={()=>{
+          if(!playing&&current>=endMs)seek(startMs);
+          setPlaying(!playing);
+        }}><Icon name={playing?'pause':'play'}/>{t(playing?'pauseReplay':'playReplay')}</button>
+        <output> {(frame/1000).toFixed(2)} s · {t('clipLength')} {((endMs-startMs)/speed/1000).toFixed(2)} s</output></div></div>
+      </>}
+    <div className="timing">
       {([['inTime',start,setStart],['outTime',end,setEnd]] as const).map(([label,value,set])=>
-        <label key={label}>{t(label)}<br/><input type="number" style={{width:'7em',minHeight:42}} min={0} max={total/1000}
+        <label key={label}>{t(label)}<br/><input type="number" min={0} max={total/1000}
           step={.001} value={value} onChange={e=>{setPlaying(false);set(e.target.value);}}/></label>)}
-      <label>{t('playSpeed')}<br/><select style={{minHeight:42}} value={speed}
+      <label>{t('playSpeed')}<br/><select value={speed}
         onChange={e=>{setPlaying(false);setSpeed(Number(e.target.value));}}>
         {[.25,.5,1,2,4,6,8,16,32].map(v=><option key={v} value={v}>{v}×</option>)}
       </select></label>
     </div>
-    {!valid?<p role="alert">{t('invalidReplay')} · 0 – {total/1000} s</p>:!recipe?
-      ready?<div role="alert"><p>{t('terrainMissing')} {ready.error}</p>
-        {modeButton('B',t('flatReplay'))}
-        <button type="button" className="button secondary" onClick={()=>retry(attempt+1)}>{t('retry')}</button></div>
-      :<p role="status">{t('libraryLoading')}</p>
-      :<>
-        <canvas width="960" height="540" ref={canvas} aria-label={t('replay')} style={{height:'auto',borderRadius:8,background:mode==='C'?'repeating-conic-gradient(#899 0 25%,#cdd 0 50%) 0 0 / 20px 20px':undefined}}/>
-        <input type="range" aria-label={t('replay')} min={startMs} max={endMs} step={1} value={Math.round(frame)}
-          style={{margin:0,width:'100%',minHeight:40}} onChange={e=>{setPlaying(false);seek(e.target.valueAsNumber);}}/>
-        <button type="button" className="button primary" onClick={()=>{
-          if(!playing&&current>=endMs)seek(startMs);
-          setPlaying(!playing);
-        }}>{t(playing?'pauseReplay':'playReplay')}</button>
-        <output> {(frame/1000).toFixed(2)} s · {t('clipLength')} {((endMs-startMs)/speed/1000).toFixed(2)} s</output>
-      </>}
     {!readOnly&&mode==='C'&&<LayerControls layers={layers} setLayers={setLayers}/>}
     {!readOnly&&(recipe?<ExportMedia key={mode} recipe={recipe} onStart={()=>setPlaying(false)}/>:<ExportTrip trip={trip}/>)}
   </section>;

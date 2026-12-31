@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {locale,t} from './i18n';
 import {installedAreas,type AreaPack,type Pin} from './areas/install';
@@ -5,7 +6,6 @@ import {categories,issueUrl} from './areas/issue';
 
 export type ReportSelection={area:AreaPack;pin:Pin};
 const label=(th:string,en:string)=>locale==='th'?th:en;
-const selectStyle={width:'100%',minHeight:44,borderRadius:8};
 
 function Proposal({selected,online,cancel}:{selected?:ReportSelection;online:boolean;cancel:()=>void}) {
   const [preview,setPreview]=useState<URL>();
@@ -40,7 +40,7 @@ function Proposal({selected,online,cancel}:{selected?:ReportSelection;online:boo
         <p>{label('ค่าเดิม','Current')} · {old.name} · {t(old.category)} · {old.lat}, {old.lng}
           {' · '}{old.source} {old.details} {old.closed && label('ปิดแล้ว','Closed')}</p>
         <label>{label('คำขอ','Change')}
-          <select name="action" style={selectStyle} onChange={e=>setClosing(e.target.value==='close')}>
+          <select name="action" onChange={e=>setClosing(e.target.value==='close')}>
             <option value="edit">{label('แก้ไข','Edit')}</option>
             <option value="close">{label('แจ้งปิดจุด','Report closed')}</option>
           </select>
@@ -48,13 +48,15 @@ function Proposal({selected,online,cancel}:{selected?:ReportSelection;online:boo
       </>}
       <label>{label('ชื่อจุด','Point name')}<input name="name" required maxLength={100} defaultValue={old?.name}/></label>
       <label>{label('หมวด','Category')}
-        <select name="category" required defaultValue={old?.category??''} style={selectStyle}>
+        <select name="category" required defaultValue={old?.category??''}>
           <option value="" disabled>—</option>
           {categories.map(c=><option key={c} value={c}>{t(c)}</option>)}
         </select>
       </label>
+      <div className="coordinates">
       <label>{label('ละติจูด','Latitude')}<input name="lat" type="number" step="any" required min={-90} max={90} defaultValue={old?.lat}/></label>
       <label>{label('ลองจิจูด','Longitude')}<input name="lng" type="number" step="any" required min={-180} max={180} defaultValue={old?.lng}/></label>
+      </div>
       <label>{label('รายละเอียด เช่น ทางเข้า เวลา ค่าเข้า','Details such as entrance, hours, fee')}
         <input name="details" maxLength={180} defaultValue={old?.details}/></label>
       <label>{label('ที่มาของข้อมูลใหม่','Source of new information')}<input name="source" required maxLength={250}/></label>
@@ -99,14 +101,14 @@ export function Report({online,selected}:{online:boolean;selected?:ReportSelecti
     return ()=>{revision++;window.removeEventListener('areas-changed',refresh);};
   },[open,selected]);
   const target=selected??(choice?pins[Number(choice)]:undefined);
-  return <details id="report" ref={panel} className="panel" style={{padding:14,marginTop:12,overflowWrap:'anywhere'}}
+  return <details id="report" ref={panel} className="panel"
     open={open} onToggle={event=>{setOpen(event.currentTarget.open);if(!event.currentTarget.open)setChoice('');}}>
-    <summary style={{cursor:'pointer'}}>{label('เสนอหรือแก้ไขหมุด','Suggest or correct a pin')}</summary>
+    <summary><Icon name="pin"/>{label('เสนอหรือแก้ไขหมุด','Suggest or correct a pin')}</summary>
     {open && <>
       <p>{label('ข้อมูลเป็นสาธารณะ ต้องมีบัญชี GitHub ไม่แนบประวัติทริป ระบุเฉพาะจุดสาธารณะ',
         'Suggestions are public and require a GitHub account. No trip history is attached. Use public locations only.')}</p>
       {!selected && <label>{label('เลือกหมุด','Choose pin')}
-        <select name="pin" style={selectStyle} value={choice} onChange={e=>setChoice(e.target.value)}>
+        <select name="pin" value={choice} onChange={e=>setChoice(e.target.value)}>
           <option value="">{label('เพิ่มจุดใหม่','Add new point')}</option>
           {pins.map(({area,pin},index)=><option key={area.id+'/'+pin.id} value={index}>
             {area.name[locale]} · {pin.name[locale]} · {pin.id}

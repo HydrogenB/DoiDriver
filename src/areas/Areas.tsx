@@ -1,3 +1,4 @@
+import { Icon } from '../Icon';
 import {useEffect,useState} from 'react';
 import {locale,t} from '../i18n';
 import {areaSlots,download,rollback,type AreaVersion} from './install';
@@ -27,23 +28,23 @@ export function Areas({locked}:{locked:boolean}) {
     finally {setBusy('');}
   }
   const list=[...catalog,...slots.map(s=>s.current).filter(v=>!catalog.some(c=>c.id===v.id))];
-  return <section id="areas" className="panel" style={{padding:14,marginTop:12,overflowWrap:'anywhere'}}>
-    <h2>{t('areaHeading')}</h2>
+  return <section id="areas" tabIndex={-1} className="panel">
+    <h2><Icon name="download"/>{t('areaHeading')}</h2>
     <p>{t('areaContents')}</p>
     <small>{t('areaLimit')}</small>
     {list.map(item=>{
       const slot=slots.find(s=>s.current.id===item.id);
       const current=slot?.current;
       const installed=current?.sha256===item.sha256;
-      return <div key={item.id}>
-        <p><strong>{item.name[locale]}</strong><br/>{item.version} · {Math.ceil(item.bytes/1000)} KB
+      return <div className="pack" key={item.id}>
+        <h3><Icon name="mountain"/>{item.name[locale]}</h3><p>{item.version} · {Math.ceil(item.bytes/1000)} KB
           <br/>{item.source} · {item.license}
           {item.channel==='preview' && <><br/>{t('areaPreview')}</>}</p>
         {current && <p data-installed>{t('areaInstalled')} · {current.version}
           {current.channel==='preview' && ' · '+t('areaPreview')}</p>}
         <div className="actions">
-          {!installed && <button className="button secondary" disabled={locked || !!busy}
-            onClick={()=>change(item)}>{busy===item.id ? t('areaLoading') : t('areaDownload')}</button>}
+          {!installed && <button className="button primary" disabled={locked || !!busy}
+            onClick={()=>change(item)}><Icon name="download"/>{busy===item.id ? t('areaLoading') : t('areaDownload')}</button>}
           {slot?.previous && <button className="button secondary" disabled={locked || !!busy}
             onClick={()=>change(item,true)}>{t('areaRestore')} · {slot.previous.version}</button>}
         </div>

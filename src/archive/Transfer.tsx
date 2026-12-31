@@ -1,3 +1,4 @@
+import { Icon } from '../Icon';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import type {TripSnapshot} from '../recorder/web';
 import {t} from '../i18n';
@@ -39,8 +40,8 @@ export function ExportTrip({trip,video}:{trip:TripSnapshot;video?:File}) {
     } catch (e) {if (token===generation.current) setError(message(e));}
     finally {if (token===generation.current) setBusy(false);}
   }
-  return <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
-    <label>{t('export')} <select style={{maxWidth:'100%'}} value={mode} onChange={e=>{setReady(undefined);setMode(e.target.value);}}>
+  return <fieldset disabled={busy} className="transfer">
+    <label>{t('export')} <select value={mode} onChange={e=>{setReady(undefined);setMode(e.target.value);}}>
       <option value="raw">{t('raw')} · trip.json</option>
       <option value="zip">{t('archiveEdit')}</option>
       {video && <option value="video">{mediaLabel} · {video.name}</option>}
@@ -86,8 +87,11 @@ function Preview({data}:{data:TripSnapshot}) {
   const label=t(fixes.some(f=>seaLevel(f)!==null)?'elevation':'archiveAccuracy');
   return <section id="archive-preview">
     <strong>{t('archiveTemporary')} · {fixes.length} {t('archivePoints')}</strong>
-    <p>{new Date(fixes[0].utcMs).toISOString()} – {new Date(fixes[fixes.length-1].utcMs).toISOString()}</p>
-    {label}<canvas width="600" height="180" ref={canvas} aria-label={label} style={{width:'100%',display:'block',background:'#eff8f5'}}/>
+    <p className="timestamps">
+      <time>{new Date(fixes[0].utcMs).toISOString()}</time>
+      <time>{new Date(fixes[fixes.length-1].utcMs).toISOString()}</time>
+    </p>
+    {label}<canvas width="600" height="180" ref={canvas} aria-label={label}/>
   </section>;
 }
 
@@ -128,23 +132,25 @@ export function Transfer({trip,save,children}:{trip?:TripSnapshot;save:(snapshot
     finally {if (token===version.current) setBusy(false);}
   }
   const active=preview??trip;
-  return <fieldset ref={root} disabled={busy} style={{minWidth:0,border:0,padding:0}}
+  return <fieldset ref={root} disabled={busy} className="import"
     onDragOver={e=>e.preventDefault()} onDrop={e=>{
       e.preventDefault();
       if (e.dataTransfer.files.length===1) void change(e.dataTransfer.files[0]);
       else setError('archiveInvalid');
     }}>
-    <label style={{display:'block',border:'1px dashed currentColor',padding:10,marginBlock:12}}>
+    <label className="dropzone">
+      <Icon name="open"/>
       {t('archiveOpen')}
-      <input id="archive-file" style={{maxWidth:'100%'}} type="file" accept=".zip,.json,application/json,application/zip"
+      <input id="archive-file" type="file" accept=".zip,.json,application/json,application/zip"
         onChange={e=>{const f=e.target.files?.[0];e.target.value='';if (f) void change(f);}}/>
     </label>
     {busy && <p role="status">{t('libraryLoading')}</p>}
     {error && <p role="alert">{t(error)}</p>}
     {preview && <>
       <Preview data={preview}/>
+      <div className="actions">
       <button type="button" className="button primary" onClick={()=>change()}>{t('archiveSave')}</button>
-      <button type="button" className="button secondary" onClick={close}>{t('close')}</button>
+      <button type="button" className="button secondary" onClick={close}>{t('close')}</button></div>
     </>}
     {active && !!active.fixes.length && <>
       {children?.(active)??<ExportTrip trip={active}/>}

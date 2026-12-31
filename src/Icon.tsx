@@ -1,0 +1,21 @@
+const paths = {
+  route:'M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM9 6h8a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8',
+  mountain:'M2 19 9 5l5 9 3-6 5 11ZM7 9l2 2 2-2',
+  chat:'M4 4h16a1 1 0 0 1 1 1v12H9l-6 4V5a1 1 0 0 1 1-1ZM7 9h10M7 13h6',
+  layers:'m2 8 10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5',
+  open:'M3 7V5h7l2 2h8v4M3 7v12h16l3-8H6l-3 8',
+  download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
+  pin:'M19 10q0 5-7 12-7-7-7-12a7 7 0 0 1 14 0ZM9 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+  stats:'M5 20v-6m7 6V4m7 16V9',
+  close:'m6 6 12 12M6 18 18 6',
+  play:'M6 4v16l13-8Z',
+  pause:'M8 5v14m8-14v14',
+  target:'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0ZM12 2v5m0 10v5M2 12h5m10 0h5',
+};
+
+export function Icon({name}:{name:keyof typeof paths}) {
+  return <svg className="icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"
+    fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+    <path d={paths[name]}/>
+  </svg>;
+}

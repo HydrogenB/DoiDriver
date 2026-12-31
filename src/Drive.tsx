@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import {captureLive,liveScene} from './media/scene';
 import {share,canShare} from './archive/share';
 import {Replay} from './Replay';
@@ -156,14 +157,14 @@ function LivePhoto({snapshot:s}:{snapshot:Snapshot}){
   }
   return <>
     <button type="button" id="capture" aria-label={t('photo')} className="button secondary"
-      style={{position:'absolute',left:10,bottom:30,zIndex:1,padding:10}} disabled={!s.car} onClick={capture}>
+      disabled={!s.car} onClick={capture}>
       <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M2 5H7L9 2H15L17 5H22V18H2Z"/><circle cx="12" cy="11" r="4"/>
       </svg>
     </button>
     <dialog ref={preview} id="photo-preview" aria-label={t('photo')} onClose={()=>{generation.current++;setFile(undefined);}}>
       <p>{t('photoPreview')}</p>
-      <canvas ref={canvas} width="1920" height="1080" style={{height:'auto',maxWidth:'min(85vw,700px)'}}/>
+      <canvas ref={canvas} width="1920" height="1080"/>
       <div className="actions">
         <button className="button primary" disabled={!file} onClick={()=>file&&share(file).catch(()=>setError(true))}>
           {t(!file?'libraryLoading':canShare(file)?'archiveShare':'areaDownload')}
@@ -193,7 +194,7 @@ function RecordingReplay({snapshot,actions}:DriveProps){
   },[id,actions]);
   if(!choices.length)return null;
   return <section>
-    <label>{t('replay')} <select id="recording-replay" value={id} style={{maxWidth:'100%',minHeight:44}}
+    <label>{t('replay')} <select id="recording-replay" value={id}
       onChange={e=>{select(e.target.value);setTrip(undefined);setError(false);}}>
       <option value="">—</option>
       {choices.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
@@ -256,8 +257,8 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     </div>
     <canvas id="mini" aria-label={t('profile')}/>
     <div id="bar">
-      <button id="record" disabled={s.busy} onClick={actions.record}>{s.recording ? t('stop') : t('start')}</button>
-      <button id="follow" hidden={!s.mapVisible} disabled={!s.canFollow} onClick={actions.follow}>{t('follow')}</button>
+      <button id="record" data-active={s.recording} disabled={s.busy} onClick={actions.record}>{s.recording ? t('stop') : t('start')}</button>
+      <button id="follow" hidden={!s.mapVisible} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/>{t('follow')}</button>
       <span id="gps" role="status" className={s.good ? 'good' : ''}>{s.gps}</span>
       <button id="more" aria-label={t('more')} onClick={() => {
         details.current?.showModal();
@@ -265,18 +266,37 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       }}>•••</button>
     </div>
     <dialog id="details" ref={details} aria-label={t('details')}>
-      <div className="panel-head"><h2>DoiDriver-ขับดอย</h2><button id="close" className="button secondary" onClick={() => details.current?.close()}>{t('close')}</button></div>
+      <header className="masthead">
+        <img src="/icon.svg" width="36" height="36" alt=""/>
+        <h2>DoiDriver-ขับดอย</h2>
+        <button id="close" aria-label={t('close')} onClick={() => details.current?.close()}>
+          <Icon name="close"/>
+        </button>
+      </header>
+      <div className="sheet">
+      <nav className="shortcuts">
+        {([['profile','profileLink','mountain'],['chat','chat','chat'],['areas','areaLink','download']] as const).map(([id,key,icon])=>
+          <button key={id} onClick={()=>{
+            const section=document.getElementById(id);
+            section?.focus({preventScroll:true});
+            section?.scrollIntoView({block:'start'});
+          }}>
+            <Icon name={icon}/>{t(key)}
+          </button>)}
+      </nav>
+      <section className="panel overview">
+      <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
+        {s.mapVisible ? t('terrain') : t('noMap')}</span></p>
+      <p className="datum"><span id="datum">{s.datum}</span> <span id="source">{s.source}</span></p>
       <label>{t('language')} <select id="language" value={choice} onChange={e=>actions.language(e.target.value as Choice)}>
         <option value="auto">{t('auto')}</option><option lang="th" value="th">ไทย</option><option lang="en" value="en">English</option>
       </select></label>
-      <p><span id="datum">{s.datum}</span> <span id="source">{s.source}</span></p>
-      <p>{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
-        {s.mapVisible ? t('terrain') : t('noMap')}</span></p>
       <p id="cache-status">{s.offlineReady ? t('ready') : t('notReady')} · {t('cache')}</p>
+      </section>
       {s.recording && <RecordingReplay snapshot={s} actions={actions}/>}
       {!s.demo && !s.recording && <section>
         {s.history.length > 0 && <label>{t('history')} <select id="history" disabled={s.busy} value={s.selected}
-          style={{maxWidth:'100%',fontSize:'1rem'}} onChange={e => actions.select(e.target.value)}>
+          onChange={e => actions.select(e.target.value)}>
           {s.history.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select></label>}
         <History snapshot={s} actions={actions}/>
@@ -295,13 +315,13 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         }}>{s.demo ? t('exitDemo') : t('tryDemo')}</button>
         <button id="reset" disabled={s.busy} className="button secondary" hidden={s.recording || s.demo || !s.count} onClick={actions.reset}>{t('deleteTrip')}</button>
       </div>
-      <section id="profile" className="panel" aria-label={t('chart')}>
-        <div className="panel-head"><div><h2>{t('elevation')}</h2><p>{t('recorded')}</p></div></div>
+      <section id="profile" tabIndex={-1} className="panel" aria-label={t('chart')}>
+        <div className="panel-head"><Icon name="mountain"/><div><h2>{t('elevation')}</h2><p>{t('recorded')}</p></div></div>
         <div className="chart-wrap"><canvas id="chart" role="img" aria-label={t('profile')}/><p id="chart-empty">{t('empty')}</p></div>
         <div className="summary"><div>{t('low')} <strong id="low">{meters(s.low)}</strong></div><div>{t('high')} <strong id="high">{meters(s.high)}</strong></div></div>
       </section>
-      <section id="chat" className="panel" aria-label={t('chat')}>
-        <div className="panel-head"><div><h2>{t('ask')}</h2><p>{t('assistant')}</p></div></div>
+      <section id="chat" tabIndex={-1} className="panel" aria-label={t('chat')}>
+        <div className="panel-head"><Icon name="chat"/><div><h2>{t('ask')}</h2><p>{t('assistant')}</p></div></div>
         <div id="messages" ref={log} className="messages" role="log" aria-label={t('messages')}>
           <p className="bubble">{t('intro')}</p>
           {messages.map((message, i) => <p key={i} className={i % 2 ? 'bubble' : 'bubble mine'}>{message}</p>)}
@@ -324,6 +344,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       {!editing && <Report online={s.online}/>}
       <About/>
       <footer>{t('safety')}</footer>
+      </div>
     </dialog>
   </>;
 }

@@ -1,3 +1,4 @@
+import { Icon } from './Icon';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ExportTrip} from './archive/Transfer';
 import {share,canShare} from './archive/share';
@@ -8,19 +9,19 @@ import {frameCount} from './media/timeline';
 
 export const defaultLayers={speed:{x:.02,y:.04},altitude:{x:.24,y:.04},grade:{x:.46,y:.04},map:{x:.69,y:.04}};
 export function LayerControls({layers,setLayers}:{layers:Layers;setLayers:(value:Layers)=>void}){
-  return <div style={{marginBlock:10}}>
+  return <div className="layers">
     {(['speed','altitude','grade','map'] as const).map(key=>{
       const pos=layers[key];
       const label=t(key==='map'?'mapInset':key);
       return <div key={key}>
-        <label><input type="checkbox" checked={!!pos} style={{verticalAlign:'middle',width:20,height:20}}
+        <label><input type="checkbox" checked={!!pos}
           onChange={()=>setLayers({...layers,[key]:pos?undefined:defaultLayers[key]})}/> {label}</label>
-        {pos&&<div style={{display:'flex',gap:12}}>
-          {(['x','y'] as const).map(axis=><label key={axis} style={{display:'flex',alignItems:'center',minWidth:0}}>
+        {pos&&<div className="axes">
+          {(['x','y'] as const).map(axis=><label key={axis}>
             {axis.toUpperCase()}
             <input type="range" aria-label={label+' '+axis} min={0}
               max={axis==='x'?(key==='map'?71:79):(key==='map'?52:73)} step={1}
-              style={{minWidth:0,width:'100%',minHeight:40}} value={Math.round(pos[axis]*100)}
+              value={Math.round(pos[axis]*100)}
               onChange={e=>setLayers({...layers,[key]:{...pos,[axis]:e.target.valueAsNumber/100}})}/>
           </label>)}
         </div>}
@@ -68,17 +69,17 @@ export function ExportMedia({recipe,onStart}:{recipe:Recipe;onStart?:()=>void}){
       if(active.current===ctrl){active.current=null;setBusy(false);}
     }
   }
-  return <div style={{marginBlock:12}}>
-    {job.mode==='month'&&<canvas ref={preview} width={960} height={540} style={{height:'auto'}}/>}
-    <div className="actions">
+  return <div className="export-media">
+    {job.mode==='month'&&<canvas ref={preview} width={960} height={540}/>}
+    <div className="formats">
       <label>{t('mediaSize')}<br/>
-        <select style={{maxWidth:'100%',minHeight:44}} disabled={busy} value={width} onChange={e=>setWidth(Number(e.target.value))}>
+        <select disabled={busy} value={width} onChange={e=>setWidth(Number(e.target.value))}>
           <option value={1920}>1080p · 1920×1080</option>
           <option value={3840}>4K · 3840×2160</option>
         </select>
       </label>
       <label>{t('mediaFormat')}<br/>
-        <select style={{minHeight:44}} disabled={busy} value={format} onChange={e=>setFormat(e.target.value as Recipe['format'])}>
+        <select disabled={busy} value={format} onChange={e=>setFormat(e.target.value as Recipe['format'])}>
           <option value="video">{recipe.mode==='C'?'WebM α':recipe.mode==='month'?'MP4 · 5 s':'MP4'}</option>
           {recipe.mode==='month'?<option value="png">PNG</option>:recipe.mode!=='C'&&<option value="gif">GIF</option>}
         </select>
@@ -87,7 +88,7 @@ export function ExportMedia({recipe,onStart}:{recipe:Recipe;onStart?:()=>void}){
     {invalid&&<p role="alert">{t('gifLimit')}</p>}
     {busy?<><p role="status">{t('mediaBusy')}</p>
       <button type="button" className="button secondary" onClick={()=>active.current?.abort()}>{t('mediaCancel')}</button></>:
-      <button type="button" className="button primary" disabled={invalid} onClick={create}>{t('mediaCreate')}</button>}
+      <button type="button" className="button primary" disabled={invalid} onClick={create} ><Icon name="download"/>{t('mediaCreate')}</button>}
     {error&&<p role="alert">{t(error)}</p>}
     {recipe.mode!=='month'?<ExportTrip trip={recipe.trip} video={file}/>:file&&<>
       <p>{file.name} · {file.size.toLocaleString()} B</p>
