@@ -1,17 +1,24 @@
-import { demoTrip, elevation, emptyTrip, recentGrade, recordPoint, routeSegments, travelHeading } from './trip.js';
+import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints } from './trip.js';
 import { integer, meters, kilometers } from '../src/assistant.ts';
 
 const byId = id => document.getElementById(id);
-const key = 'doi-trip-v1';
+import { openStore } from '../src/storage/web.ts';
+import { migrate, legacyKey } from '../src/storage/legacy.ts';
+import { initialState, reduceFix } from '../src/core/fixes.ts';
+import { WebRecorder, fresh, gapTip } from '../src/recorder/web.ts';
 
+let db, recorder;
+let busy = true;
+let history = [];
+let selected = '';
 let trip = emptyTrip();
-try {
-  const saved = JSON.parse(localStorage.getItem(key));
-  if (saved?.version === 1 && Array.isArray(saved.points)) trip = saved;
-} catch {}
+let tip = false;
+let pendingGap = 0;
+let tipTimer;
+const appsPublished = false; // Enable only when the actual stores are available.
 let demo = null;
 let position = null;
-let watch = null;
+let live = initialState();
 let screenLock = null;
 let following = true;
 
@@ -25,27 +32,17 @@ let mapFailed = false;
 let tileFailures = 0;
 let mapTimer;
 let connectionLost = false;
-let lastFixAt = 0;
-let lastAcceptedAt = 0;
-let recentFixes = [];
+let lastFixAt = null;
 
 const currentTrip = () => demo ?? trip;
 const currentPoint = () => demo ? demo.points.at(-1) : position ?? trip.points.at(-1);
 const onlineMap = () => navigator.onLine && !mapFailed && !connectionLost;
-const goodFix = () => watch !== null && position && Date.now() - lastFixAt < 16000 && position.accuracy <= 50;
-const gradeValue = () => demo || goodFix() ? recentGrade(currentTrip()) : null;
+const goodFix = () => recorder?.recording && position && fresh(lastFixAt, performance.now());
+const gradeValue = () => demo ? recentGrade(demo) : goodFix() ? live.metrics.grade : null;
 function setNotice(message) {
   notice = message;
   render();
 }
-function saveTrip() {
-  try {
-    localStorage.setItem(key, JSON.stringify(trip));
-  } catch {
-    setNotice('บันทึกลงเครื่องไม่ได้ ข้อมูลทริปจะอยู่จนกว่าจะปิดหน้านี้');
-  }
-}
-
 function render() {
   const map = mapRef.current;
   const active = currentTrip();
@@ -67,7 +64,8 @@ function render() {
     distance: active.distance, count: active.points.length, low: active.low, high: active.high,
     datum: terrain ? 'ความสูงพื้นดินเหนือระดับน้ำทะเลโดยประมาณ' : 'เหนือระดับน้ำทะเลโดยประมาณ',
     source, notice, good, gps: demo ? 'GPS จำลอง' : gpsState,
-    recording: watch !== null, demo: Boolean(demo), online: navigator.onLine,
+    busy, tip, selected, history, interrupted: history.find(h => h.id === selected)?.interrupted ?? false,
+    recording: Boolean(recorder?.recording), demo: Boolean(demo), online: navigator.onLine,
     mapVisible: onlineMap(), canFollow: Boolean(onlineMap() && point && map),
     retry: navigator.onLine && connectionLost
   });
@@ -153,7 +151,7 @@ function updateMap() {
   if (!map || !marker) return;
   const points = currentTrip().points;
   const point = currentPoint() ?? points.at(-1);
-  const lines = routeSegments(points).filter(segment => segment.length > 1)
+  const lines = routeSegments(drawingPoints(points)).filter(segment => segment.length > 1)
     .map(segment => segment.map(sample => [sample.lon, sample.lat]));
   map.getSource('trail')?.setData({
     type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines }
@@ -214,7 +212,7 @@ function drawTrace(active) {
   const y = point => height / 2 - (point.lat - (minY + maxY) / 2) * scale;
   ctx.strokeStyle = '#08644f';
   ctx.lineWidth = 4;
-  for (const segment of routeSegments(points)) {
+  for (const segment of routeSegments(drawingPoints(points))) {
     ctx.beginPath();
     segment.forEach((point, i) => i ? ctx.lineTo(x(point), y(point)) : ctx.moveTo(x(point), y(point)));
     ctx.stroke();
@@ -299,85 +297,13 @@ function drawProfile(active) {
 }
 
 async function keepScreenOn() {
-  if (watch === null || document.hidden || !navigator.wakeLock || screenLock) return;
+  if (!recorder?.recording || document.hidden || !navigator.wakeLock || screenLock) return;
   try {
     const lock = await navigator.wakeLock.request('screen');
-    if (watch === null || screenLock) { await lock.release(); return; }
+    if (!recorder?.recording || screenLock) { await lock.release(); return; }
     screenLock = lock;
     lock.addEventListener('release', () => { if (screenLock === lock) screenLock = null; });
   } catch {}
-}
-function stopRecording(status) {
-  if (watch !== null) navigator.geolocation.clearWatch(watch);
-  watch = null;
-  screenLock?.release().catch(() => {});
-  gpsState = status;
-  render();
-}
-function onFix({ coords, timestamp }) {
-  if (watch === null) return;
-  if (!Number.isFinite(coords.accuracy) || coords.accuracy > 50) {
-    gpsState = 'GPS ยังไม่นิ่ง';
-    lastFixAt = 0;
-    render();
-    return;
-  }
-  const previous = trip.points.at(-1);
-  if (previous?.segment === trip.segment && lastAcceptedAt && timestamp - lastAcceptedAt > 30000) trip.segment++;
-  lastAcceptedAt = timestamp;
-  lastFixAt = timestamp;
-  recentFixes = recentFixes.filter(fix => timestamp - fix.time <= 15000);
-  let heading = travelHeading(coords);
-  if (heading === null && coords.speed !== 0) {
-    for (const fix of recentFixes) {
-      heading = travelHeading(coords, fix);
-      if (heading !== null) break;
-    }
-  }
-  position = {
-    lat: coords.latitude, lon: coords.longitude,
-    accuracy: coords.accuracy, verticalAccuracy: coords.altitudeAccuracy,
-    altitude: elevation(coords.latitude, coords.longitude, coords.altitude),
-    heading,
-    speed: coords.speed
-  };
-  if (coords.speed === 0) recentFixes = [];
-  recentFixes.unshift({ ...position, time: timestamp });
-  if (recordPoint(trip, position)) saveTrip();
-  gpsState = 'GPS ±' + meters(coords.accuracy);
-  render();
-  if (following) centerMap(position, 600);
-}
-function onGpsError(error) {
-  lastFixAt = 0;
-  if (error.code === 1) {
-    stopRecording('GPS ถูกปิดกั้น');
-    setNotice('อนุญาตตำแหน่งที่การตั้งค่าเว็บไซต์ แล้วกดเริ่มอีกครั้ง');
-    return;
-  }
-  gpsState = 'กำลังหา GPS อีกครั้ง';
-  render();
-}
-
-function record() {
-  if (watch !== null) { stopRecording('พักการบันทึก'); return; }
-  if (!navigator.geolocation || !isSecureContext) {
-    setNotice('เปิดเว็บด้วย HTTPS บนเบราว์เซอร์ที่รองรับ GPS');
-    return;
-  }
-  demo = null;
-  trip.segment++;
-  gpsState = 'กำลังหา GPS…';
-  following = true;
-  lastFixAt = 0;
-  lastAcceptedAt = 0;
-  recentFixes = [];
-  setNotice('');
-  watch = navigator.geolocation.watchPosition(onFix, onGpsError, {
-    enableHighAccuracy: true, maximumAge: 0, timeout: 18000
-  });
-  keepScreenOn();
-  render();
 }
 function toggleDemo() {
   demo = demo ? null : demoTrip();
@@ -385,40 +311,182 @@ function toggleDemo() {
   render();
   centerMap(currentPoint() ?? trip.points.at(-1), 0);
 }
-function reset() {
-  if (!confirm('เริ่มทริปใหม่และล้างเส้นทางที่บันทึกในเครื่องนี้?')) return;
-  trip = emptyTrip();
-  position = null;
-  gpsState = 'ยังไม่เปิด GPS';
-  saveTrip();
-  render();
-}
 function follow() {
   following = true;
   centerMap(currentPoint() ?? currentTrip().points.at(-1), 400);
 }
 
+function project(state) {
+  live = state;
+  const fix = state.accepted;
+  const m = state.metrics;
+  if (!fix) return;
+  position = {lat:fix.lat,lon:fix.lon,altitude:m.altitude,verticalAccuracy:fix.verticalAccuracyM,
+    heading:m.heading,speed:m.kmh === null ? null : m.kmh/3.6,accuracy:fix.accuracyM,
+    segment:fix.segmentId,distance:m.distance};
+  trip.points.push(position);
+  Object.assign(trip,{distance:m.distance,low:m.low,high:m.high,segment:fix.segmentId});
+}
+
+function clearTrip() {
+  trip = emptyTrip();
+  live = initialState();
+  position = null;
+  lastFixAt = null;
+  pendingGap = 0;
+  clearTimeout(tipTimer);
+  tip = false;
+}
+
+async function load(id) {
+  const data = id && await recorder.readTrip(id);
+  clearTrip();
+  selected = id;
+  if (data?.legacy) {
+    trip.points = data.legacy.points;
+    trip.distance = trip.points.at(-1).distance;
+    for (const {altitude} of trip.points) if (Number.isFinite(altitude)) {
+      trip.low = Math.min(trip.low ?? altitude,altitude);
+      trip.high = Math.max(trip.high ?? altitude,altitude);
+    }
+  } else if (data) {
+    for (const fix of data.fixes) project(reduceFix(live,fix));
+  }
+  gpsState = !data ? 'ยังไม่เปิด GPS' : data.trip.state === 'interrupted'
+    ? 'ทริปขาดช่วง · ดูเมนู' : 'ทริปที่บันทึกไว้';
+  centerMap(currentPoint(),0);
+}
+
+let observing = false;
+async function refresh(id) {
+  const status = await recorder.status();
+  observing = Boolean(status.tripId);
+  history = (await recorder.list()).filter(t => t.state !== 'recording').map(t => ({
+    id:t.id, interrupted:t.state === 'interrupted',
+    label:t.source === 'legacy' ? 'ทริปเดิม · ไม่มีเวลา เล่นย้อนหลังไม่ได้' :
+      new Date(t.startedUTC).toLocaleString('th-TH') + ' · ' + t.id.slice(0,6) +
+      (t.state === 'interrupted' ? ' · ขาดช่วง' : '')
+  }));
+  await load(history.find(h => h.id === id)?.id ?? history[0]?.id ?? '');
+  if (observing) gpsState = 'อีกแท็บกำลังบันทึก';
+}
+
+async function control(work) {
+  if (busy) return;
+  busy = true;
+  notice = '';
+  render();
+  try { await work(); }
+  catch (error) {
+    notice = error.message === 'active' ? 'อีกแท็บกำลังบันทึก กรุณาหยุดที่แท็บนั้น' :
+      'บันทึกไม่ได้ โปรดตรวจพื้นที่ว่างและสิทธิ์ของเว็บไซต์';
+  } finally { busy = false; render(); }
+}
+
+function onEvent({state,received,error}) {
+  if (state) {
+    project(state);
+    lastFixAt = received;
+    gpsState = 'GPS ±' + meters(position.accuracy);
+    if (following) centerMap(position,600);
+  } else if (error === 'signal') {
+    gpsState = 'กำลังหา GPS อีกครั้ง';
+  } else {
+    screenLock?.release().catch(() => {});
+    const message = error === 'permission' ? 'อนุญาตตำแหน่งที่การตั้งค่าเว็บไซต์ แล้วกดเริ่มอีกครั้ง'
+      : error === 'lost' ? 'สิทธิ์บันทึกเปลี่ยนแท็บแล้ว' : 'บันทึกไม่ได้ โปรดตรวจพื้นที่ว่างในเครื่อง';
+    setNotice(message);
+    refresh(selected).then(render).catch(() => setNotice(message));
+  }
+  render();
+}
+
+function record(resume = false) {
+  return control(async () => {
+    if (recorder?.recording) {
+      await recorder.stop(selected);
+      screenLock?.release().catch(() => {});
+      await refresh(selected);
+      return;
+    }
+    if (!navigator.geolocation || !isSecureContext) {
+      notice = 'เปิดเว็บด้วย HTTPS บนเบราว์เซอร์ที่รองรับ GPS';
+      return;
+    }
+    const id = resume ? await recorder.resume(selected) : await recorder.start(crypto.randomUUID());
+    demo = null;
+    if (!resume) clearTrip();
+    selected = id;
+    gpsState = 'กำลังหา GPS…';
+    following = true;
+    keepScreenOn();
+  });
+}
+
+function reset() {
+  if (!confirm('ลบเฉพาะทริปที่เลือกออกจากคลังในเครื่องนี้?')) return;
+  return control(async () => {
+    await recorder.remove(selected,true);
+    await refresh();
+  });
+}
+
 export const actions = {
-  record, demo: toggleDemo, reset, follow, retry: recoverMap, paint,
+  record: () => record(), resume: () => record(true),
+  select: id => control(() => load(id)),
+  finish: () => control(async () => { await recorder.closeInterrupted(selected); await refresh(selected); }),
+  demo: toggleDemo, reset, follow, retry: recoverMap, paint,
   profile: () => drawProfile(currentTrip())
 };
 
 export function start(ref, onSnapshot) {
   mapRef = ref;
   publish = onSnapshot;
+  let hiddenAt = null;
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) { keepScreenOn(); render(); }
+    if (document.hidden) { hiddenAt = performance.now(); return; }
+    if (hiddenAt !== null && recorder?.recording) {
+      pendingGap = performance.now() - (lastFixAt ?? hiddenAt);
+      showTip();
+    }
+    hiddenAt = null;
+    keepScreenOn();
+    render();
   });
+  async function showTip() {
+    if (!pendingGap || notice || !recorder?.recording || document.hidden) return;
+    const id = recorder.recording;
+    const gap = pendingGap;
+    pendingGap = 0;
+    const duration = await gapTip(db,id,gap,appsPublished,Boolean(notice)).catch(() => 0);
+    if (duration && recorder.recording === id) {
+      tip = true;
+      render();
+      tipTimer = setTimeout(() => { tip = false; render(); }, duration);
+    }
+  }
   window.addEventListener('online', recoverMap);
   window.addEventListener('offline', render);
   window.addEventListener('resize', render);
   setInterval(() => {
-    if (watch !== null && lastFixAt && Date.now() - lastFixAt >= 16000) {
-      lastFixAt = 0;
+    showTip();
+    if (recorder?.recording && lastFixAt !== null && !goodFix() && gpsState !== 'สัญญาณ GPS ขาดช่วง') {
       gpsState = 'สัญญาณ GPS ขาดช่วง';
       render();
     }
-  }, 3000);
+  }, 1000);
+  setInterval(async () => {
+    if (recorder?.recording) await recorder.heartbeat();
+    else if (observing && !busy && !(await recorder.status()).tripId) await control(() => refresh());
+  },10000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   render();
+  openStore().then(async store => {
+    db = store;
+    recorder = new WebRecorder(db,navigator.geolocation,onEvent);
+    try { await migrate(db,localStorage.getItem(legacyKey)); }
+    catch { notice = 'กู้ทริปเดิมไม่ได้ ยังเก็บต้นฉบับไว้'; }
+    await refresh();
+  }).catch(() => { notice = 'เปิดคลังไม่ได้ ตรวจพื้นที่ว่างและสิทธิ์ของเว็บไซต์'; })
+    .finally(() => { busy = false; render(); });
 }

@@ -22,6 +22,11 @@ export type Snapshot = Readonly<{
   canFollow: boolean;
   retry: boolean;
   notice: string;
+  busy: boolean;
+  tip: boolean;
+  selected: string;
+  history: {id:string; label:string}[];
+  interrupted: boolean;
 }>;
 
 export type DriveProps = {
@@ -31,6 +36,9 @@ export type DriveProps = {
     follow(): void;
     demo(): void;
     reset(): void;
+    select(id:string): void;
+    resume(): void;
+    finish(): void;
     retry(): void;
     paint(): void;
     profile(): void;
@@ -91,6 +99,9 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         <button id="map-retry" hidden={!s.retry} onClick={actions.retry}>โหลดแผนที่อีกครั้ง</button>
       </div>
     </div>
+    {s.tip && !s.notice && <small role="status" style={{position:'fixed',bottom:'4.5rem',left:'50%',
+      transform:'translateX(-50%)',whiteSpace:'nowrap',background:'#14352e',color:'white',padding:'4px 8px',zIndex:5}}>
+      บันทึกขาดช่วง? ลองแอป iOS หรือ Android</small>}
     <div id="hud">
       <div><b id="altitude">{s.altitude == null ? '—' : integer.format(s.altitude)}</b><span>ความสูง (เมตร)</span></div>
       <div><b id="grade">{s.grade === null ? '—' : percent.format(Math.round(s.grade))}</b>
@@ -99,7 +110,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     </div>
     <canvas id="mini" aria-label="กราฟความสูงตามระยะทาง"/>
     <div id="bar">
-      <button id="record" onClick={actions.record}>{s.recording ? 'หยุด' : 'เริ่ม'}</button>
+      <button id="record" disabled={s.busy} onClick={actions.record}>{s.recording ? 'หยุด' : 'เริ่ม'}</button>
       <button id="follow" hidden={!s.mapVisible} disabled={!s.canFollow} onClick={actions.follow}>ตามรถ</button>
       <span id="gps" role="status" className={s.good ? 'good' : ''}>{s.gps}</span>
       <button id="more" aria-label="รายละเอียดทริปและแชท" onClick={() => {
@@ -112,12 +123,25 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <p><span id="datum">{s.datum}</span> <span id="source">{s.source}</span></p>
       <p>ระยะทาง <strong id="distance">{kilometers(s.distance)}</strong> กม. · <span id="map-subtitle">
         {s.mapVisible ? 'แผนที่ภูมิประเทศ 3D' : 'แสดงเฉพาะเส้นทาง GPS · แผนที่พื้นหลังใช้งานไม่ได้'}</span></p>
+      {!s.demo && !s.recording && s.history.length > 0 && <section>
+        <label>ทริปในเครื่อง <select id="history" disabled={s.busy} value={s.selected}
+          style={{maxWidth:'100%',fontSize:'1rem'}} onChange={e => actions.select(e.target.value)}>
+          {s.history.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select></label>
+        {s.interrupted && <div className="actions">
+          <button className="button primary" disabled={s.busy} onClick={() => {
+            details.current?.close();
+            actions.resume();
+          }}>บันทึกต่อ</button>
+          <button className="button secondary" disabled={s.busy} onClick={actions.finish}>ปิดที่จุดสุดท้าย</button>
+        </div>}
+      </section>}
       <div className="actions">
-        <button id="demo" className="button secondary" hidden={s.recording} onClick={() => {
+        <button id="demo" disabled={s.busy} className="button secondary" hidden={s.recording} onClick={() => {
           details.current?.close();
           actions.demo();
         }}>{s.demo ? 'ออกจากทริปจำลอง' : 'ลองทริปจำลอง'}</button>
-        <button id="reset" className="button secondary" hidden={s.recording || s.demo || !s.count} onClick={actions.reset}>เริ่มทริปใหม่</button>
+        <button id="reset" disabled={s.busy} className="button secondary" hidden={s.recording || s.demo || !s.count} onClick={actions.reset}>ลบทริปนี้</button>
       </div>
       <section id="profile" className="panel" aria-label="กราฟความสูง">
         <div className="panel-head"><div><h2>ขึ้นลงตลอดทริป</h2><p>ความสูงตามระยะทางที่บันทึก</p></div></div>

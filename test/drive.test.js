@@ -127,14 +127,27 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     await page.waitForFunction(x => Math.abs(document.querySelector('.car').getBoundingClientRect().x - x) < 2, start.x);
     await checkOfflineSummary(page);
     await page.click('#record');
+    await page.waitForFunction(() => typeof window.fix === 'function');
     await page.evaluate(() => window.fix(98.478));
     await page.waitForSelector('#gps.good');
     await page.click('#more');
     await page.click('#close');
     await page.evaluate(() => window.fix(98.479));
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('doi-trip-v1')).points.length), 2);
+    await page.waitForFunction(() => new Promise(resolve => {
+      const open = indexedDB.open('doidriver');
+      open.onsuccess = () => {
+        const db = open.result;
+        const read = db.transaction('fixes').objectStore('fixes').getAll();
+        read.onsuccess = () => {
+          db.close();
+          resolve(read.result.length === 2 && read.result[0].seq === 1 && read.result[1].seq === 2);
+        };
+      };
+    }));
+    assert.equal(await page.evaluate(() => localStorage.getItem('doi-trip-v1')),null);
     assert.equal(await page.textContent('#record'), 'หยุด');
     await page.click('#record');
+    await page.waitForFunction(() => document.querySelector('#record').textContent === 'เริ่ม');
     assert.equal(await page.textContent('#record'), 'เริ่ม');
     assert.deepEqual(errors, []);
     await page.close();
