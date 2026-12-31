@@ -60,6 +60,17 @@ async function checkDrive(page) {
   assert.ok(red > 400, 'red route pixels ' + red);
 }
 
+async function checkOfflineSummary(page) {
+  await page.context().setOffline(true);
+  await page.waitForSelector('#network');
+  await page.click('#more');
+  const messages = page.locator('#messages p');
+  const previous = await messages.count();
+  await page.click('.suggestions button:last-child');
+  assert.match(await messages.nth(previous + 1).innerText(), /เดินทาง .* กม. · ต่ำสุด 845 ม. · สูงสุด 1,201 ม./);
+  await page.click('#close');
+}
+
 test('drive fits mobile screens, drag and follow, offline summary and recording', async t => {
   const { browser, url } = await launch(t);
   const viewports = [];
@@ -98,6 +109,13 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
       scrollOverflow: document.documentElement.scrollHeight - innerHeight + document.documentElement.scrollWidth - innerWidth
     })));
     await checkDrive(page);
+    await checkOfflineSummary(page);
+    await page.context().setOffline(false);
+    await page.locator('#network').waitFor({ state: 'hidden' });
+    await page.locator('#map canvas').waitFor();
+    await car.waitFor();
+    await page.click('#follow');
+    await page.waitForFunction(() => document.querySelector('.car').getBoundingClientRect().width > 10);
     const start = await car.boundingBox();
     await page.mouse.move(140, 250);
     await page.mouse.down();
@@ -107,12 +125,7 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     await checkDrive(page);
     await page.click('#follow');
     await page.waitForFunction(x => Math.abs(document.querySelector('.car').getBoundingClientRect().x - x) < 2, start.x);
-    await page.context().setOffline(true);
-    await page.waitForSelector('#network');
-    await page.click('#more');
-    await page.click('.suggestions button:last-child');
-    assert.match(await page.locator('#messages p:last-child').innerText(), /เดินทาง .* กม. · ต่ำสุด 845 ม. · สูงสุด 1,201 ม./);
-    await page.click('#close');
+    await checkOfflineSummary(page);
     await page.click('#record');
     await page.evaluate(() => window.fix(98.478));
     await page.waitForSelector('#gps.good');
