@@ -1,0 +1,631 @@
+ac,platform,build,device,os,browser,dataVersion,network,status,evidence,reason
+01A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+01A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+01A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+01A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+01A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+01B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+01B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+01B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+01B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+01B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+01C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+01C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+01C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+01C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+01C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+02A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+02A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+02A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+02A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+02A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+02B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+02B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+02B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+02B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+02B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+02C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+02C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+02C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+02C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+02C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+03A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+03A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+03A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+03A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+03A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+03B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+03B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+03B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+03B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+03B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+03C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+03C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+03C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+03C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+03C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+04A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+04A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+04A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+04A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+04A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+04B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+04B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+04B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+04B,ios,,,,,,,NA,,Web only
+04B,android,,,,,,,NA,,Web only
+04C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+04C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+04C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+04C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+04C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+05A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+05A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+05A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+05A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+05A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+05B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+05B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+05B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+05B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+05B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+05C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+05C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+05C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+05C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+05C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+06A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+06A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+06A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+06A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+06A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+06B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+06B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+06B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+06B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+06B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+06C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+06C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+06C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+06C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+06C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+07A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+07A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+07A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+07A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+07A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+07B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+07B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+07B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+07B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+07B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+07C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+07C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+07C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+07C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+07C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+08A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+08A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+08A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+08A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+08A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+08B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+08B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+08B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+08B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+08B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+08C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+08C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+08C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+08C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+08C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+09A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+09A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+09A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+09A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+09A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+09B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+09B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+09B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+09B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+09B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+09C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+09C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+09C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+09C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+09C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+10A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+10A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+10A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+10A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+10A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+10B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+10B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+10B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+10B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+10B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+10C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+10C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+10C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+10C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+10C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+11A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+11A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+11A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+11A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+11A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+11B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+11B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+11B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+11B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+11B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+11C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+11C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+11C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+11C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+11C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+12A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+12A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+12A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+12A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+12A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+12B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+12B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+12B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+12B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+12B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+12C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+12C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+12C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+12C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+12C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+13A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+13A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+13A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+13A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+13A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+13B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+13B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+13B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+13B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+13B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+13C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+13C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+13C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+13C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+13C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+14A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+14A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+14A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+14A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+14A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+14B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+14B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+14B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+14B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+14B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+14C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+14C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+14C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+14C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+14C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+15A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+15A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+15A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+15A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+15A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+15B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+15B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+15B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+15B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+15B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+15C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+15C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+15C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+15C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+15C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+16A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+16A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+16A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+16A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+16A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+16B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+16B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+16B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+16B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+16B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+16C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+16C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+16C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+16C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+16C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+17A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+17A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+17A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+17A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+17A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+17B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+17B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+17B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+17B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+17B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+17C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+17C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+17C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+17C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+17C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+18A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+18A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+18A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+18A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+18A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+18B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+18B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+18B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+18B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+18B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+18C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+18C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+18C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+18C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+18C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+24A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+24A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+24A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+24A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+24A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+24B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+24B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+24B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+24B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+24B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+24C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+24C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+24C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+24C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+24C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+25A,safari-ios,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+25A,chrome-android,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+25A,desktop-web,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+25A,ios,,,,,,,NA,,Web only
+25A,android,,,,,,,NA,,Web only
+25B,safari-ios,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+25B,chrome-android,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+25B,desktop-web,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+25B,ios,,,,,,,NA,,Web only
+25B,android,,,,,,,NA,,Web only
+25C,safari-ios,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+25C,chrome-android,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+25C,desktop-web,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+25C,ios,,,,,,,NA,,Web only
+25C,android,,,,,,,NA,,Web only
+26A,safari-ios,,,,,,,NA,,iOS app only
+26A,chrome-android,,,,,,,NA,,iOS app only
+26A,desktop-web,,,,,,,NA,,iOS app only
+26A,ios,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+26A,android,,,,,,,NA,,iOS app only
+26B,safari-ios,,,,,,,NA,,iOS app only
+26B,chrome-android,,,,,,,NA,,iOS app only
+26B,desktop-web,,,,,,,NA,,iOS app only
+26B,ios,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+26B,android,,,,,,,NA,,iOS app only
+26C,safari-ios,,,,,,,NA,,iOS app only
+26C,chrome-android,,,,,,,NA,,iOS app only
+26C,desktop-web,,,,,,,NA,,iOS app only
+26C,ios,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+26C,android,,,,,,,NA,,iOS app only
+27A,safari-ios,,,,,,,NA,,Android app only
+27A,chrome-android,,,,,,,NA,,Android app only
+27A,desktop-web,,,,,,,NA,,Android app only
+27A,ios,,,,,,,NA,,Android app only
+27A,android,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+27B,safari-ios,,,,,,,NA,,Android app only
+27B,chrome-android,,,,,,,NA,,Android app only
+27B,desktop-web,,,,,,,NA,,Android app only
+27B,ios,,,,,,,NA,,Android app only
+27B,android,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+27C,safari-ios,,,,,,,NA,,Android app only
+27C,chrome-android,,,,,,,NA,,Android app only
+27C,desktop-web,,,,,,,NA,,Android app only
+27C,ios,,,,,,,NA,,Android app only
+27C,android,,,,,,,BLOCKED,,G1 physical recording run and G3 verification pending
+29A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+29A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+29A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+29A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+29A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+29B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+29B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+29B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+29B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+29B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+29C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+29C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+29C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+29C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+29C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+30A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+30A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+30A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+30A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+30A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+30B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+30B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+30B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+30B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+30B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+30C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+30C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+30C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+30C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+30C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+31A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+31A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+31A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+31A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+31A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+31B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+31B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+31B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+31B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+31B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+31C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+31C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+31C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+31C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+31C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+32A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+32A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+32A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+32A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+32A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+32B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+32B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+32B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+32B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+32B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+32C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+32C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+32C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+32C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+32C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+33A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+33A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+33A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+33A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+33A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+33B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+33B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+33B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+33B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+33B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+33C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+33C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+33C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+33C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+33C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+34A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+34A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+34A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+34A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+34A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+34B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+34B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+34B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+34B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+34B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+34C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+34C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+34C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+34C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+34C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+35A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+35A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+35A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+35A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+35A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+35B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+35B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+35B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+35B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+35B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+35C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+35C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+35C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+35C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+35C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+36A,safari-ios,,,,,,,BLOCKED,,Public source at candidate revision unverified
+36A,chrome-android,,,,,,,BLOCKED,,Public source at candidate revision unverified
+36A,desktop-web,,,,,,,BLOCKED,,Public source at candidate revision unverified
+36A,ios,,,,,,,BLOCKED,,Public source at candidate revision unverified
+36A,android,,,,,,,BLOCKED,,Public source at candidate revision unverified
+36B,safari-ios,,,,,,,BLOCKED,,Clean device build and sample run unverified
+36B,chrome-android,,,,,,,BLOCKED,,Clean device build and sample run unverified
+36B,desktop-web,,,,,,,BLOCKED,,Clean device build and sample run unverified
+36B,ios,,,,,,,BLOCKED,,Clean device build and sample run unverified
+36B,android,,,,,,,BLOCKED,,Clean device build and sample run unverified
+36C,safari-ios,,,,,,,BLOCKED,,Independent license and contribution review pending
+36C,chrome-android,,,,,,,BLOCKED,,Independent license and contribution review pending
+36C,desktop-web,,,,,,,BLOCKED,,Independent license and contribution review pending
+36C,ios,,,,,,,BLOCKED,,Independent license and contribution review pending
+36C,android,,,,,,,BLOCKED,,Independent license and contribution review pending
+37A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+37A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+37A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+37A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+37A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+37B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+37B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+37B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+37B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+37B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+37C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+37C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+37C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+37C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+37C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+38A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+38A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+38A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+38A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+38A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+38B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+38B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+38B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+38B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+38B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+38C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+38C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+38C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+38C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+38C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+39A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+39A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+39A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+39A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+39A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+39B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+39B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+39B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+39B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+39B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+39C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+39C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+39C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+39C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+39C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+40A,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40A,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40A,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40A,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40A,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40B,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40B,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40B,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40B,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40B,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40C,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40C,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40C,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40C,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+40C,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41A,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41A,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41A,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41A,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41A,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41B,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41B,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41B,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41B,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41B,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41C,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41C,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41C,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41C,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+41C,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42A,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42A,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42A,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42A,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42A,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42B,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42B,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42B,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42B,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42B,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42C,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42C,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42C,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42C,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+42C,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43A,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43A,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43A,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43A,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43A,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43B,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43B,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43B,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43B,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43B,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43C,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43C,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43C,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43C,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+43C,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44A,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44A,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44A,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44A,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44A,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44B,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44B,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44B,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44B,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44B,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44C,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44C,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44C,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44C,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+44C,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+45A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+45A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+45A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+45A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+45A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+45B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+45B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+45B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+45B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+45B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+45C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+45C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+45C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+45C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+45C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+46A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+46A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+46A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+46A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+46A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+46B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+46B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+46B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+46B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+46B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+46C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+46C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+46C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+46C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+46C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+48A,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+48A,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+48A,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+48A,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+48A,android,,,,,,,BLOCKED,,G3 physical evidence pending
+48B,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+48B,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+48B,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+48B,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+48B,android,,,,,,,BLOCKED,,G3 physical evidence pending
+48C,safari-ios,,,,,,,BLOCKED,,G3 physical evidence pending
+48C,chrome-android,,,,,,,BLOCKED,,G3 physical evidence pending
+48C,desktop-web,,,,,,,BLOCKED,,G3 physical evidence pending
+48C,ios,,,,,,,BLOCKED,,G3 physical evidence pending
+48C,android,,,,,,,BLOCKED,,G3 physical evidence pending
+49A,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49A,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49A,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49A,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49A,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49B,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49B,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49B,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49B,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49B,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49C,safari-ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49C,chrome-android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49C,desktop-web,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49C,ios,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending
+49C,android,,,,,,,BLOCKED,,G2 physical media run and G3 verification pending

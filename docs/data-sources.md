@@ -99,3 +99,28 @@ trip row. Foreground map code uses `installedAreas(tripId)` while recording
 and `installedAreas()` otherwise. Refresh on `areas-changed`. Older pack
 bytes remain available for pinned trips until browser storage is cleared
 or evicted. No network request includes trip data.
+
+## Source licenses and point proposals
+
+The [MIT license](../LICENSE) covers DoiDriver application source. Third-party
+software retains its own terms. The build copies MapLibre GL JS (BSD-3-Clause)
+and both Noto font notices to `dist/vendor/`. The language boundary uses
+[Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) public
+domain data. The [NGA EGM96 grid](https://github.com/OSGeo/PROJ-data/blob/master/us_nga/us_nga_README.txt)
+is public domain. See the [README](../README.md) for extraction and precision.
+Pilot databases use ODbL as described above. Interactive tile policies apply
+separately.
+
+Use the [public point change form](../.github/ISSUE_TEMPLATE/poi.yml) in
+GitHub Issues to propose an addition, correction or closure. Include the
+public point name, category, coordinates, proposed change, source and date.
+Include entrance, fee or hours evidence where relevant. Remove private GPS
+tracks and account information. Link the issue in the data PR and identify
+the base version. A submission does not update installed packs.
+
+After `npm run build`, inspect `dist/areas/manifest.json`. Compare each
+pack's id, version, channel, checked date, bytes and sha256 against the
+reviewed release record. On Windows use `Get-FileHash -Algorithm SHA256`
+on the file under dist named by the manifest path. Compare the hex digest
+case-insensitively. Check the version in the area selection UI before
+downloading. A matching digest alone cannot establish field accuracy.

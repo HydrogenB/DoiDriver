@@ -10,24 +10,47 @@ Use **••• → Language** to override automatic selection offline. Automati
 
 The approximate border in `src/thailand.json` is for language selection only. Small islands and points near borders may be misclassified. Source [Natural Earth 1:10m Admin 0 v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_admin_0_countries.geojson) ([public domain](https://www.naturalearthdata.com/about/terms-of-use/)). Extract the THA feature by ADM0_A3 and save its MultiPolygon coordinates rounded to five decimal places. Noto Sans and Noto Sans Thai ship with their OFL licenses in `vendor/`.
 
-เว็บสำหรับบันทึกเส้นทางเที่ยวดอยบนมือถือ ดูความสูง ความชัน ความเร็ว และกราฟตามระยะทาง
+## ทดลองใช้งาน
 
-- เริ่มบันทึกก่อนออกเดินทาง แล้วอนุญาตให้เบราว์เซอร์เข้าถึงตำแหน่ง ใช้ปุ่ม **ลองทริปจำลอง** เพื่อดูตัวอย่างโดยไม่เปิด GPS
-- เปิดเว็บออนไลน์ครั้งแรกเพื่อดาวน์โหลดแอป เมื่อเน็ตขาด หน้าปัด เส้นทางจาก GPS กราฟ และผู้ช่วยถามข้อมูลทริปยังใช้จากเครื่องได้ แผนที่พื้นหลังและภูมิประเทศ 3D ต้องใช้เน็ต
-- แชทคือผู้ช่วยตอบจากข้อมูลทริปในเครื่อง เช่น ความสูงและความชัน ไม่มีบัญชี ระบบส่งข้อความระหว่างผู้ใช้ หรือบริการ AI ภายนอก
-- เส้นทางทริปล่าสุดเก็บในเบราว์เซอร์ของเครื่องนั้น ผู้ให้บริการแผนที่ได้รับคำขอไทล์ตามพื้นที่ที่เปิดดู ทริปจำลองไม่ทับข้อมูล GPS
-- เปิดเว็บไว้ด้านหน้าเพื่อบันทึกอย่างต่อเนื่อง ระบบปฏิบัติการอาจพัก GPS เมื่อสลับแอปหรือล็อกหน้าจอ
+รุ่นพัฒนา Phase 1 ยังไม่ผ่านการตรวจรับบนเครื่องจริง ใช้เว็บหรือแอปทดสอบสำหรับบันทึกและเล่นทริปในเครื่อง ขณะหยุดบันทึก เปิด **••• → ลองทริปจำลอง** เพื่อดูกราฟและเส้นทางโดยไม่ขอ GPS กดปุ่มเดิมเพื่อออก ตัวอย่างแยกจากทริปจริง ผู้ช่วยตอบจากข้อมูลในเครื่อง
 
-## พัฒนา
+- กดเริ่มแล้วจึงให้สิทธิ์ตำแหน่ง กดหยุดเมื่อสิ้นสุดทริป เปิดเว็บไว้ด้านหน้า ระบบอาจพัก GPS เมื่อล็อกจอหรือสลับแอป แอปมือถือยังรอทดสอบการบันทึกเบื้องหลัง 30 นาที
+- เปิดเว็บออนไลน์จนสถานะพร้อมออฟไลน์ เลือกโหลดชุดข้อมูลเขาใหญ่หรือดอยอินทนนท์ต่างหาก ทั้งสองชุดเป็นตัวอย่างที่ยังไม่ได้ตรวจภาคสนาม แผนที่พื้นหลัง OSM ต้องออนไลน์ ภูมิประเทศออฟไลน์ขึ้นกับไทล์ที่เก็บไว้ ผู้ให้บริการไทล์เห็นบริเวณที่เปิดดู ระบบอาจล้างแคชและข้อมูลเว็บ ควรสำรองทริปก่อนล้างพื้นที่
+- ส่งออกจากหน้าเล่นย้อนหลังในเครื่อง แบบ A ใช้ภูมิประเทศที่มี หากขาดให้เลือกดูตัวอย่างแบบ B เอง แบบ A/B ใช้ MP4 หรือ GIF (ไม่เกิน 15 วินาทีหลังปรับความเร็ว) แบบ C ใช้ WebM VP9 โปร่งใสไฟล์เดียว เลือกข้อมูลดิบร่วมด้วยจึงรวมวิดีโอใน ZIP ตรวจผู้รับก่อนแชร์เพราะข้อมูลดิบมีพิกัด
+- การเข้ารหัสขึ้นกับเบราว์เซอร์ หน่วยความจำ และพื้นที่ว่าง การทดสอบคลิปสั้นใน Chromium ยังยืนยันการส่งออก 4K ทริปยาวและความโปร่งใสบนโทรศัพท์ไม่ได้
 
-ต้องใช้ Node.js 22 ขึ้นไป
+## Build from a clean checkout
 
-    npm ci
-    npm test
-    npm run build
-    python -m http.server 8762 --directory dist
+Use Node.js 26 with npm (tested with 26.12.1), Python 3 for this static server and the locked dependencies. Run at the repository root. The checked-in preview data and demo require no project backend or separate map extract.
 
-เปิด http://localhost:8762 ในเบราว์เซอร์ สำหรับมือถือที่เข้าผ่านเครือข่ายต้องใช้ HTTPS เพื่อเปิด GPS และ Service Worker ค่า build สำหรับ Vercel อยู่ใน vercel.json
+```sh
+npm ci
+npm run build
+python -m http.server 8762 --directory dist
+```
+
+Open http://localhost:8762 and select **••• → Try demo** while stopped. Use HTTPS for GPS and service workers on remote devices. For tests, install FFmpeg and ffprobe with libvpx-vp9 on PATH, then run the following in a separate terminal after stopping the server. The test command rebuilds dist.
+
+```sh
+npx playwright install chromium
+npx tsc --noEmit
+npm test
+```
+
+### Native test builds
+
+After each web build run `npx cap sync` to copy dist into the tracked Capacitor projects. The test identifier is `org.doidriver.app`. Keep credentials and local SDK paths out of Git.
+
+- Android uses [android/](android/) with JDK 21, Android Studio and SDK 36. Run `npx cap open android`, sync Gradle and run the app debug target on a connected device with API 24 or later. For a debug APK run `./gradlew assembleDebug` in android (Windows PowerShell uses `.\gradlew.bat assembleDebug`).
+- iOS uses [ios/](ios/) with macOS, Xcode and Swift Package Manager. Run `npx cap open ios`, resolve packages, select a signing team and run the App scheme on a provisioned iPhone with iOS 15 or later.
+
+## Phase 1 evidence
+
+[Coverage](docs/superpowers/plans/2026-12-31-doidriver-coverage.csv) maps 42 stories to 126 criteria. [G3 evidence](docs/qa/phase-1.csv) starts blocked. Run `node scripts/check-acceptance.mjs` or pass a candidate CSV path. A nonzero exit means unresolved results or invalid input. Keep one line per AC and platform. Use safari-ios, chrome-android, desktop-web, ios and android. Only 04B and 25 are web-specific, 26 requires the iOS app and 27 the Android app. Mark excluded pairs NA with a reason.
+
+Record PASS or FAIL with the exact build, device as `physical:<model>`, OS, browser or WebView version, data version, network condition and a redacted evidence reference. Explain failures and BLOCKED rows. Keep private tracks out of Git. The checker validates declarations only. Reviewers must open the evidence and verify the build, physical hardware and results under [G1–G3](docs/superpowers/plans/2026-12-31-doidriver-implementation.md). Automated desktop and simulated GPS tests confer no approval. For 36A verify anonymous public access to the same revision of [web](src/), [static assets](public/), Android, iOS, build files and [MIT license](LICENSE). Publication of this revision remains unverified.
+
+See [data sources and community review](docs/data-sources.md) for map and font credits, pilot licenses, point proposals and version checks.
 
 ## ข้อมูลความสูง
 
