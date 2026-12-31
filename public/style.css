@@ -285,7 +285,8 @@ dialog::backdrop{background:#071c17a8}
 #report .secondary,#report form+div,#report a,#edit-pin #report{margin-top:10px}
 #report a{display:inline-flex;align-items:center;min-height:44px}
 #replay [role=alert] .button{display:inline-flex;margin:8px 8px 0 0}
-:is(dialog,#details) canvas:not(#chart){height:auto;border-radius:10px}
+:is(dialog,#details) canvas:not(#chart):not(#vehicles canvas){height:auto;border-radius:10px}
+#vehicles canvas{width:min(100%,42px);height:100%;margin:auto;object-fit:contain}
 #archive-preview canvas{background:var(--soft)}
 /* Replay and output */
 .modes{display:flex;background:var(--soft);padding:4px;border-radius:12px;gap:3px}
