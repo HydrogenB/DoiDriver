@@ -145,6 +145,8 @@ test('web tip requires real availability, waits for alerts and appears once per 
 
 async function driveHarness(t) {
   const doc = new EventTarget();
+  doc.documentElement={dataset:{}};
+  doc.querySelector=()=>null;
   const calls = [];
   let now = 0, snapshot;
   const geo = {
@@ -161,7 +163,7 @@ async function driveHarness(t) {
   const pilots=await Promise.all(catalog.map(async version=>({
     version,json:await readFile('dist'+version.path,'utf8')
   })));
-  const globals = {__AREA_BUNDLE__:pilots,document:doc,window:new EventTarget(),navigator:{geolocation:geo,onLine:false},
+  const globals = {matchMedia:()=>Object.assign(new EventTarget(),{matches:false}),__AREA_BUNDLE__:pilots,document:doc,window:new EventTarget(),navigator:{geolocation:geo,onLine:false},
     indexedDB:new IDBFactory(), isSecureContext:true,localStorage:{getItem:()=>null},
     performance:{now:()=>now},setInterval:()=>0};
   for (const [key,value] of Object.entries(globals)) {
@@ -197,6 +199,10 @@ test('web visibility return retains a hidden gap even after a fresh fix',async t
   h.visible(true);
   await h.wait(s => s.tip);
   await h.actions.record();
+  // Stopping starts an asynchronous area refresh. Keep the browser harness
+  // alive until its post-stop render has been published.
+  const stopped=h.current();
+  await h.wait(s=>s!==stopped && !s.recording);
   assert.equal(h.current().tip,false);
 });
 
@@ -224,6 +230,10 @@ test('web failure recovery blocks retry while reading history, then stops the ne
   h.calls[1].fix();
   await h.wait(s => s.count === 1 && s.good);
   await h.actions.record();
+  // Stopping starts an asynchronous area refresh. Keep the browser harness
+  // alive until its post-stop render has been published.
+  const stopped=h.current();
+  await h.wait(s=>s!==stopped && !s.recording);
   assert.ok(h.calls[1].closed);
   assert.equal(h.current().recording,false);
 });
