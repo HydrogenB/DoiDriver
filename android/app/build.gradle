@@ -11,7 +11,7 @@ android {
         applicationId "org.doidriver.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 12
+        versionCode 13
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -24,7 +24,7 @@ android {
         debug {
             // Keep alpha 1 and its local recordings accessible on the same phone.
             applicationIdSuffix ".preview"
-            versionNameSuffix "-alpha.12"
+            versionNameSuffix "-alpha.13"
         }
         release {
             minifyEnabled false

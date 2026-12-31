@@ -122,31 +122,41 @@ test('history UI groups open the original trip, survive reload and reflect confi
   async function open() {
     await page.reload();
     await page.click('#myTrip');
-    await page.click('#library summary');
+    await page.waitForSelector('.trip-row .row-copy span');
+    assert.equal(await page.locator('.trip-row').count(),3);
+    assert.equal(await page.isVisible('#profile'),false);
+    await page.locator('.trip-row').first().click();
+    await page.waitForSelector('#history');
+    assert.equal(await page.inputValue('#history'),'c');
+    await page.click('#close');
+    await page.click('#trips-stats');
     await page.waitForSelector('#library canvas');
-    assert.equal(await page.locator('#history option').count(),3);
+    await page.click('#trips-groups');
     assert.ok(await page.locator('#library').evaluate(e=>e.scrollWidth<=e.clientWidth));
   }
   await open();
   await page.fill('#library form input[required]','Mountain');
   for (const box of await page.locator('#library input[type=checkbox]').all()) await box.check();
   await page.click('#library form button');
-  await page.waitForSelector('#library [aria-pressed]');
+  await page.waitForSelector('#library .groups [aria-pressed]');
   await open();
-  assert.equal(await page.locator('#library [aria-pressed]').count(),3);
-  await page.locator('#library [aria-pressed]').last().click();
-  await page.waitForFunction(()=>document.querySelector('#history').value==='b');
+  await page.waitForSelector('#library .groups [aria-pressed]');
+  assert.equal(await page.locator('#library .groups [aria-pressed]').count(),3);
+  await page.locator('#library .groups [aria-pressed]').last().click();
+  await page.waitForFunction(()=>document.querySelector('#history')?.value==='b');
   page.once('dialog',d=>d.dismiss());
   await page.click('#reset');
   assert.equal(await page.locator('#history option').count(),3);
   page.once('dialog',d=>d.accept());
   await page.click('#reset');
-  await page.waitForFunction(()=>document.querySelectorAll('#library [aria-pressed]').length===2);
+  await page.waitForFunction(()=>document.querySelectorAll('#history option').length===2);
+  await page.click('#close');
+  await page.waitForFunction(()=>document.querySelectorAll('#library .groups [aria-pressed]').length===2);
   await page.click('#more');
   if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','th');
   await page.click('#myTrip');
-  assert.match(await page.textContent('#library summary'),/กลุ่มทริป/);
+  assert.match(await page.textContent('#trips-groups'),/กลุ่ม/);
 });
 
 test('history 46B legacy grade uses 90–250 m within a segment and competes with timed trips',()=>{

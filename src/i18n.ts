@@ -3,6 +3,16 @@ import thailand from './thailand.json';
 export type Locale = 'th' | 'en';
 export type Choice = Locale | 'auto';
 export const messages = {
+  portrait:{th:'แนวตั้ง 9:16',en:'Portrait 9:16'},
+  landscape:{th:'แนวนอน 16:9',en:'Landscape 16:9'},
+  firstTrip:{th:'ยังไม่มีทริปในเครื่อง',en:'No saved trips yet'},
+  firstTripHint:{th:'แตะปุ่มแดงตรงกลางเพื่อเริ่มบันทึก เมื่อหยุดบันทึก ทริปจะปรากฏที่นี่',en:'Tap the red button to record. Your trip will appear here when you stop.'},
+  oldTrip:{th:'ทริปเดิม',en:'Undated trips'},
+  tripUnit:{th:'ทริป',en:'trips'},
+  listTrips:{th:'ทริป',en:'Trips'},
+  listGroups:{th:'กลุ่ม',en:'Groups'},
+  listStats:{th:'สถิติ',en:'Stats'},
+  noSavedStats:{th:'บันทึกหรือนำเข้าทริปเพื่อดูสถิติและจัดกลุ่ม',en:'Record or import a trip to see statistics and create groups.'},
   markerStyle:{th:'หมุดตำแหน่ง',en:'Map marker'},
   markerPaint:{th:'สีหมุด',en:'Marker color'},
   arrow:{th:'ลูกศร',en:'Arrow'},

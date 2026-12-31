@@ -4,7 +4,7 @@ import {locale,t} from './i18n';
 import type {TripSnapshot} from './recorder/web';
 import {duration,sample,frameCount,frameTime} from './media/timeline';
 import {loadTerrain,type Camera,type Terrain} from './media/terrain';
-import {ExportMedia,LayerControls,defaultLayers} from './Export';
+import {ExportMedia,LayerControls,defaultLayers,verticalLayers} from './Export';
 import {ExportTrip} from './archive/Transfer';
 import {paintScene,type ReplayRecipe,type Layers} from './media/scene';
 
@@ -23,7 +23,10 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
   // Completion holds the final frame. A manual seek to the out point remains exact.
   const [ms,seek]=useState<number|'finished'>(0);
   const [mode,setMode]=useState<ReplayRecipe['mode']>('B');
-  const [layers,setLayers]=useState<Layers>(defaultLayers);
+  const [vertical,orient]=useState(true);
+  const [wide,setWide]=useState<Layers>(defaultLayers);
+  const [tall,setTall]=useState<Layers>(verticalLayers);
+  const layers=vertical?tall:wide;
   const [camera,setCamera]=useState<Camera>({bearing:0,pitch:42,distance:400});
   const [attempt,retry]=useState(0);
   const startMs=Math.round(Number(start)*1000),endMs=Math.round(Number(end)*1000);
@@ -35,8 +38,8 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
   const terrain=ready?.terrain;
   const language=locale;
   const recipe=useMemo<ReplayRecipe|undefined>(()=>valid&&(mode!=='A'||terrain)?
-    {...cut,camera,mode,terrain,layers,language,width:960,height:540}:undefined,
-    [valid,mode,terrain,cut,camera,layers,language]);
+    {...cut,camera,mode,terrain,layers,language,width:vertical?540:960,height:vertical?960:540}:undefined,
+    [valid,mode,terrain,cut,camera,layers,language,vertical]);
   const canvas=useRef<HTMLCanvasElement>(null);
   const current=ms==='finished'?endMs:Math.max(startMs,Math.min(ms,endMs));
   const frame=(playing||ms==='finished')&&valid
@@ -86,7 +89,13 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
     </label>;
   }
   return <section id="replay" className="panel" data-readonly={readOnly}>
-    <h3>{t('replay')}</h3>
+    <div className="frame-picker">
+      <h3>{t('replay')}</h3>
+      {[true,false].map(tall=><button key={String(tall)} type="button" aria-label={t(tall?'portrait':'landscape')}
+        aria-pressed={vertical===tall} onClick={()=>orient(tall)}>
+        <span aria-hidden="true"/>{tall?'9:16':'16:9'}
+      </button>)}
+    </div>
     <div className="modes">{modeButton('B',t('flatReplay'),true)}{modeButton('A',t('terrain'),true)}
       {!readOnly&&modeButton('C',t('overlayMode'),true)}</div>
     {mode==='A'&&<div className="camera">{control('bearing',0,360,1)}{control('pitch',10,65,1)}{control('distance',100,1200,25)}</div>}
@@ -96,8 +105,8 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
         <button type="button" className="button secondary" onClick={()=>retry(attempt+1)}>{t('retry')}</button></div>
       :<p role="status">{t('libraryLoading')}</p>
       :<>
-        <div className="player">
-        <canvas width="960" height="540" ref={canvas} aria-label={t('replay')} className={mode==='C'?'alpha':''}/>
+        <div className="player" data-portrait={vertical}>
+        <canvas width={recipe.width} height={recipe.height} ref={canvas} aria-label={t('replay')} className={mode==='C'?'alpha':''}/>
         <input type="range" aria-label={t('replay')} min={startMs} max={endMs} step={1} value={Math.round(frame)}
           onChange={e=>{setPlaying(false);seek(e.target.valueAsNumber);}}/>
         <div className="transport"><button type="button" className="button primary" onClick={()=>{
@@ -115,7 +124,7 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
         {[.25,.5,1,2,4,6,8,16,32].map(v=><option key={v} value={v}>{v}×</option>)}
       </select></label>
     </div>
-    {!readOnly&&mode==='C'&&<LayerControls layers={layers} setLayers={setLayers}/>}
+    {!readOnly&&mode==='C'&&<LayerControls layers={layers} vertical={vertical} setLayers={vertical?setTall:setWide}/>}
     {!readOnly&&(recipe?<ExportMedia key={mode} recipe={recipe} onStart={()=>setPlaying(false)}/>:<ExportTrip trip={trip}/>)}
   </section>;
 }

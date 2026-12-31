@@ -62,7 +62,7 @@ async function verifyVideo(file:File,r:Recipe,count:number,signal:AbortSignal){
 export async function render(r:Recipe,signal:AbortSignal):Promise<File>{
   signal.throwIfAborted();
   const {width,height,fps,mode,format='video'}=r;
-  if(![width,height,fps].every(Number.isInteger)||width<2||height<2||width>3840||height>2160||
+  if(![width,height,fps].every(Number.isInteger)||width<2||height<2||Math.max(width,height)>3840||Math.min(width,height)>2160||
     fps<1||fps>30)throw RangeError('mediaSettings');
   if(r.mode==='month'&&(!r.summary.month||!r.summary.tripCount))throw Error('noMonthTrips');
   if(r.mode==='A'&&!r.terrain)throw Error('terrainMissing');

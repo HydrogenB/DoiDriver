@@ -72,7 +72,7 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   await page.goto('http://localhost/');
   await page.click('#welcome-skip');
   await page.click('#myTrip');
-  await page.click('#library summary');
+  await page.waitForSelector('#trips-list[aria-pressed=true]');
   await page.waitForSelector('#archive-file:enabled');
   const data={trip:{id:'test',state:'stopped',startedUTC:500,endedUTC:40500,source:'web',schemaVersion:1},
     segments:[{tripId:'test',id:1,reason:'start'},{tripId:'test',id:2,reason:'resume'}],
@@ -80,6 +80,12 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   requests.length=0;
   await page.setInputFiles('#archive-file',{name:'trip.json',mimeType:'application/json',buffer:Buffer.from(await tripFile(data).bytes())});
   const replay=page.locator('#replay');
+  const frameSize=()=>replay.locator('canvas').first().evaluate(c=>[c.width,c.height]);
+  assert.deepEqual(await frameSize(),[540,960]);
+  await replay.getByRole('button',{name:'Landscape 16:9'}).click();
+  assert.deepEqual(await frameSize(),[960,540]);
+  await replay.getByRole('button',{name:'Portrait 9:16'}).click();
+  assert.deepEqual(await frameSize(),[540,960]);
   await replay.getByLabel('Playback rate').selectOption('32');
   const painted=await replay.getByRole('slider',{name:'Replay',exact:true}).evaluate(async slider=>{
     const ctx=document.querySelector('#replay canvas').getContext('2d');
@@ -116,7 +122,7 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
     const final=window.finalFrame(recipe);
     const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
     return pixels.every((v,i)=>v===final.rgba[i]);
-  },{...cut,trip:data,mode:'B',width:960,height:540,language:'en'});
+  },{...cut,trip:data,mode:'B',width:540,height:960,language:'en'});
   assert.equal(matches,true,'natural completion must display the final exported frame');
   assert.match(await replay.locator('output').first().textContent(),/29[.]97 s/);
   await replay.getByRole('button',{name:'Play',exact:true}).click();

@@ -46,7 +46,7 @@ function marker(c:Ctx,x:number,y:number){
   c.fillStyle=sun;c.strokeStyle=pine;c.lineWidth=5;
   c.beginPath();c.arc(x,y,11,0,Math.PI*2);c.fill();c.stroke();
 }
-function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number|null})|null,x:number,y:number,w:number,h:number){
+function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number|null})|null,x:number,y:number,w:number,h:number,progress?:SceneState){
   let west=Infinity,east=-Infinity,north=-Infinity,south=Infinity;
   for(const route of [...routes,car?[car]:[]])for(const p of route){
     west=Math.min(west,p.lon);east=Math.max(east,p.lon);
@@ -63,7 +63,24 @@ function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number|null})
     c.stroke();
     if(route.length===1)marker(c,px(route[0]),py(route[0]));
   }
-  if(car)drawVehicle(c,px(car),py(car),38,car.heading??0);
+  if(progress){
+    c.strokeStyle=sun;c.lineWidth=7;
+    for(const route of progress.routes){
+      if(!route.length||route[0].ms>progress.ms)continue;
+      c.beginPath();
+      for(const point of route){
+        if(point.ms>progress.ms)break;
+        c.lineTo(px(point),py(point));
+      }
+      if(progress.point?.segment===route[0].segment&&progress.ms<=route[route.length-1].ms)
+        c.lineTo(px(progress.point),py(progress.point));
+      c.stroke();
+    }
+    const start=progress.points[0],finish=progress.points.at(-1);
+    if(start)marker(c,px(start),py(start));
+    if(finish)marker(c,px(finish),py(finish));
+  }
+  if(car)drawVehicle(c,px(car),py(car),progress?48:38,car.heading??0);
 }
 const rounded=(n?:number|null)=>n==null?'—':integer.format(n);
 function gauges(c:Ctx,v:Values,lang:Locale,layers:Layers){
@@ -121,8 +138,58 @@ function month(c:Ctx,s:Summary,lang:Locale){
   });
 }
 
-// Render at a fixed design aspect ratio for preview, HD and UHD. No DOM capture.
+function portrait(c:Ctx,state:SceneState,r:ReplayRecipe){
+  const p=state.point;
+  if(r.mode==='A'){
+    if(!r.terrain)throw Error('Missing terrain');
+    if(p){
+      c.save();
+      c.beginPath();c.rect(0,0,540,725);c.clip();
+      c.translate(-210,105);
+      relief(c,r.terrain,r.camera,p,state.routes);
+      drawVehicle(c,480,245,64,(p.heading??r.camera.bearing)-r.camera.bearing,r.camera.pitch);
+      c.restore();
+    }
+  }else if(r.mode==='B'){
+    const sky=c.createLinearGradient(0,0,0,960);
+    sky.addColorStop(0,'#173c35');sky.addColorStop(.6,'#24574c');sky.addColorStop(1,'#112f29');
+    c.fillStyle=sky;c.fillRect(0,0,540,960);
+    c.fillStyle='#cbffeb29';
+    for(let y=24;y<660;y+=30)for(let x=15;x<540;x+=30)c.fillRect(x,y,2,2);
+    trace(c,state.routes,p,26,98,488,526,state);
+  }else if(r.layers?.map){
+    const {x,y}=r.layers.map;
+    const left=Math.max(0,Math.min(260,x*540)),top=Math.max(0,Math.min(696,y*960));
+    box(c,left,top,280,200);trace(c,state.routes,p,left,top,280,200);
+  }
+  if(r.mode!=='C'){
+    box(c,18,20,210,55);
+    text(c,(state.ms/1000).toFixed(2)+' s',34,57,29,sun,180);
+    if(!p)text(c,t('replayGap',r.language),32,356,28,sun,470);
+    c.save();c.translate(18,765);c.scale(504/758,1.25);c.translate(-188,-393);chart(c,state);c.restore();
+  }
+  const values={speed:rounded(p?.kmh)+' km/h',altitude:rounded(p?.altitude)+' m',grade:(p?.grade==null?'—':percent.format(Math.round(p.grade)))+' %'};
+  (['speed','altitude','grade'] as const).forEach((key,i)=>{
+    const pos=r.mode==='C'?r.layers?.[key]:{x:(18+i*170)/540,y:652/960};
+    if(!pos)return;
+    const x=Math.max(0,Math.min(376,pos.x*540)),y=Math.max(0,Math.min(800,pos.y*960));
+    box(c,x,y,164,96);
+    text(c,t(key,r.language),x+11,y+31,20,'#a1ddc5',142);
+    text(c,values[key],x+11,y+73,31,paper,142);
+  });
+  c.save();c.translate(8,414);brand(c);c.restore();
+  if(r.mode==='A')text(c,terrainAttribution,189,931,15,paper,333);
+}
+
 export function paintScene(c:Ctx,state:SceneState|null,r:Recipe){
+  if(r.mode!=='month'&&r.height>r.width){
+    if(!state)throw Error('Missing replay state');
+    c.setTransform(r.width/540,0,0,r.height/960,0,0);
+    c.clearRect(0,0,540,960);
+    if(r.mode!=='C'){c.fillStyle='#173c35';c.fillRect(0,0,540,960);}
+    portrait(c,state,r);
+    return;
+  }
   c.setTransform(r.width/960,0,0,r.height/540,0,0);
   c.clearRect(0,0,960,540);
   if(r.mode!=='C'){c.fillStyle='#24443e';c.fillRect(0,0,960,540);}
@@ -133,7 +200,7 @@ export function paintScene(c:Ctx,state:SceneState|null,r:Recipe){
     if(r.mode==='A'){
       if(!r.terrain)throw Error('Missing terrain');
       if(p){relief(c,r.terrain,r.camera,p,state.routes);drawVehicle(c,480,245,68,(p.heading??r.camera.bearing)-r.camera.bearing,r.camera.pitch);}
-    }else if(r.mode==='B')trace(c,state.routes,p,10,107,940,280);
+    }else if(r.mode==='B')trace(c,state.routes,p,10,107,940,280,state);
     else if(r.layers?.map){
       const x=Math.max(0,Math.min(680,r.layers.map.x*960)),y=Math.max(0,Math.min(280,r.layers.map.y*540));
       box(c,x,y,280,200);trace(c,state.routes,p,x,y,280,200);

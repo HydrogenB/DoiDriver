@@ -50,7 +50,7 @@ export type Snapshot = Readonly<{
   busy: boolean;
   tip: boolean;
   selected: string;
-  history: {id:string; label:string; replayable:boolean}[];
+  history: {id:string; label:string; started:number|null; interrupted:boolean; replayable:boolean}[];
   interrupted: boolean;
 }>;
 
@@ -210,22 +210,26 @@ function RecordingReplay({snapshot,actions}:DriveProps){
 export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const details = useRef<HTMLElement>(null);
   const [page,setPage]=useState<'map'|'details'|'myTrip'|'more'>('map');
+  const [tripDetail,setTripDetail]=useState(false);
   const [level,setLevel]=useState(0);
   const drag=useRef<{id:number;y:number;height:number}|null>(null);
   const moved=useRef(false);
   const onMap=page==='map';
   const expanded=!onMap||level>0;
-  const title=t(onMap?'details':page==='details'?'profileTab':page);
+  const inTrip=page==='myTrip'&&tripDetail&&!s.recording&&!s.demo&&!!s.history.length;
+  const title=t(onMap||inTrip?'details':page==='details'?'profileTab':page);
   function go(next:typeof page){
     drag.current=null;
     const panel=details.current!;
     panel.style.removeProperty('--drag-height');
     delete panel.dataset.dragging;
     delete panel.dataset.snap;
+    setTripDetail(false);
     setLevel(0);
     setPage(next);
   }
   const close=()=>go('map');
+  const back=()=>inTrip?setTripDetail(false):close();
   const step=(up:boolean)=>{
     if(!onMap)return;
     details.current!.dataset.snap='true';
@@ -237,13 +241,13 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     panel.scrollTop=0;
     panel.querySelector('.sheet')!.scrollTop=0;
 
-  },[page,level,actions]);
+  },[page,level,actions,inTrip]);
   useLayoutEffect(()=>{
     if(!expanded)return;
-    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal')){if(onMap)step(false);else close();}};
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal')){if(onMap)step(false);else back();}};
     window.addEventListener('keydown',escape);
     return ()=>window.removeEventListener('keydown',escape);
-  },[page,level]);
+  },[page,level,inTrip]);
   function release(e:PointerEvent<HTMLElement>){
     const start=drag.current;
     if(start?.id!==e.pointerId)return;
@@ -274,9 +278,9 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     onPointerUp:release,onPointerCancel:release
   };
   useLayoutEffect(() => {
-    if(expanded&&page!=='more')actions.profile();
+    if(expanded&&page!=='more'&&(page!=='myTrip'||inTrip||s.demo||s.recording))actions.profile();
     if(onMap&&level<2)actions.paint();
-  }, [actions, s, page, level]);
+  }, [actions, s, page, level, inTrip]);
 
   return <>
     <svg width="0" height="0" aria-hidden="true" style={{position:'absolute'}}>
@@ -335,13 +339,17 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     </div>
       </section>
       {!onMap&&<header className="masthead">
-        <button id="close" aria-label={t('mapTab')} onClick={close}>
+        <button id="close" aria-label={t(inTrip?'myTrip':'mapTab')} onClick={back}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
         </button>
-        <h2>{title}</h2>
+        {inTrip?<select id="history" aria-label={t('history')} disabled={s.busy} value={s.selected}
+          onChange={e=>actions.select(e.target.value)}>
+          {s.history.map(item=><option key={item.id} value={item.id}>{item.started==null?item.label:
+            new Date(item.started).toLocaleString(locale==='th'?'th-TH':'en-GB',{dateStyle:'medium',timeStyle:'medium',hourCycle:'h23'})}</option>)}
+        </select>:<h2>{title}</h2>}
       </header>}
       <div className="sheet" id="trip-content" hidden={!expanded}>
-      <div className="page-group" hidden={page==='more'}>
+      <div className="page-group" hidden={page==='more'||(page==='myTrip'&&!inTrip&&!s.demo&&!s.recording)}>
       <section className="panel overview">
       <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
         {s.mapVisible ? t('terrain') : t('noMap')}</span></p>
@@ -358,20 +366,16 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <div className="page-group" hidden={page!=='myTrip'}>
       {s.recording && <RecordingReplay snapshot={s} actions={actions}/>}
       {!s.demo && !s.recording && <section>
-        {s.history.length > 0 && <label>{t('history')} <select id="history" disabled={s.busy} value={s.selected}
-          onChange={e => actions.select(e.target.value)}>
-          {s.history.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select></label>}
-        <History visible={page==='myTrip'} snapshot={s} actions={actions}/>
-        {s.interrupted && <div className="actions">
+        {inTrip&&s.interrupted && <div className="actions">
           <button className="button primary" disabled={s.busy} onClick={() => {
             close();
             actions.resume();
           }}>{t('resume')}</button>
           <button className="button secondary" disabled={s.busy} onClick={actions.finish}>{t('finish')}</button>
         </div>}
+        <History visible={page==='myTrip'} snapshot={s} actions={actions} detail={inTrip} showDetail={setTripDetail}/>
       </section>}
-      <div className="actions">
+      <div className="actions" hidden={!inTrip}>
         <button id="reset" disabled={s.busy} className="button secondary" hidden={s.recording || s.demo || !s.count} onClick={actions.reset}>{t('deleteTrip')}</button>
       </div>
       </div>
@@ -396,7 +400,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
 
       <About/>
       </div>
-      <footer>{t('safety')}</footer>
+      <footer hidden={page==='myTrip'&&!inTrip&&!s.recording&&!s.demo}>{t('safety')}</footer>
       </div>
     </main>
   </>;

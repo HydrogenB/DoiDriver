@@ -1,3 +1,4 @@
+import {TripList} from './TripList';
 import { Icon } from './Icon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Replay } from './Replay';
@@ -112,16 +113,47 @@ function Stats({trips}:{trips:TripSnapshot[]}) {
   </section>;
 }
 
-export function History({snapshot,actions,visible}:DriveProps & {visible:boolean}) {
-  const [open,setOpen] = useState(false);
-  const key = JSON.stringify(snapshot.history.map(h=>[h.id,h.replayable]));
-  return <details id="library" onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary><Icon name="route"/>{t('tripLibrary')}</summary>
-    {open && <Library visible={visible} key={key} snapshot={snapshot} actions={actions}/>}
-  </details>;
+type HistoryProps=DriveProps & {visible:boolean;detail:boolean;showDetail:(open:boolean)=>void};
+export function History({snapshot,actions,visible,detail,showDetail}:HistoryProps) {
+  const [view,change]=useState<'list'|'stats'|'groups'>('list');
+  const key=JSON.stringify(snapshot.history.map(h=>[h.id,h.replayable]));
+  function open(id:string){
+    actions.select(id);
+    showDetail(true);
+  }
+  return <section id="library">
+    {!detail&&<div className="trip-tabs" role="group" aria-label={t('myTrip')}>
+      {([['list','listTrips','route'],['stats','listStats','stats'],['groups','listGroups','layers']] as const).map(([id,label,icon])=>
+        <button key={id} id={'trips-'+id} aria-pressed={view===id} onClick={()=>change(id)}>
+          <Icon name={icon}/>{t(label)}
+        </button>)}
+    </div>}
+    {!detail&&view==='list'&&<>
+      <Transfer visible={visible} save={async data=>{await actions.saveTrip(data);showDetail(true);}}>
+        {active=><Replay trip={active}/>}
+      </Transfer>
+      {visible&&<TripList snapshot={snapshot} actions={actions} open={open}/>}
+    </>}
+    {detail&&<Selected key={snapshot.selected+key} snapshot={snapshot} actions={actions}/>}
+    {!detail&&view!=='list'&&(snapshot.history.length?
+      <Library key={key+view} snapshot={snapshot} actions={actions} view={view} open={open}/>:
+      <p className="empty-trips">{t('noSavedStats')}</p>)}
+  </section>;
 }
 
-function Library({snapshot,actions,visible}:DriveProps & {visible:boolean}) {
+function Selected({snapshot,actions}:DriveProps){
+  const [trip,set]=useState<TripSnapshot|null>();
+  useEffect(()=>{
+    let live=true;
+    actions.readTrip(snapshot.selected).then(data=>{if(live)set(data);}).catch(()=>{if(live)set(null);});
+    return ()=>{live=false;};
+  },[snapshot.selected,actions]);
+  if(snapshot.busy||trip===undefined)return <p role="status">{t('libraryLoading')}</p>;
+  if(!trip)return <p role="alert">{t('libraryError')}</p>;
+  return trip.fixes.length?<Replay trip={trip}/>:<p>{trip.legacy?t('legacy'):t('empty')}</p>;
+}
+
+function Library({snapshot,actions,view,open}:DriveProps & {view:'stats'|'groups';open:(id:string)=>void}) {
   const [trips,setTrips] = useState<TripSnapshot[]>([]);
   const [rows,setRows] = useState<Group[]>([]);
   const [error,setError] = useState(false);
@@ -133,16 +165,16 @@ function Library({snapshot,actions,visible}:DriveProps & {visible:boolean}) {
     let cancelled = false;
     async function load() {
       const data:TripSnapshot[]=[];
-      for (const id of JSON.parse(key) as string[]) {
+      if(view==='stats')for (const id of JSON.parse(key) as string[]) {
         if (cancelled) return;
         data.push(await actions.readTrip(id));
       }
-      const saved = await groups();
+      const saved = view==='groups'?await groups():[];
       if (!cancelled) { setTrips(data); setRows(saved); }
     }
     load().catch(()=>{if (!cancelled) setError(true);}).finally(()=>{if (!cancelled) setWaiting(false);});
     return ()=>{cancelled=true;};
-  },[key,actions]);
+  },[key,actions,view]);
   async function change(work:()=>Promise<void>) {
     setWaiting(true);
     setError(false);
@@ -154,18 +186,14 @@ function Library({snapshot,actions,visible}:DriveProps & {visible:boolean}) {
   return <fieldset disabled={snapshot.busy || waiting}>
     {error && <p role="alert">{t('libraryError')}</p>}
     {waiting && <p role="status">{t('libraryLoading')}</p>}
-    <Transfer visible={visible} trip={trips.find(x=>x.trip.id===snapshot.selected)} save={actions.saveTrip}>
-      {active=><Replay trip={active}/>}
-    </Transfer>
-    {!!trips.length && <>
-      <Stats trips={trips}/>
+    {view==='stats' ? !!trips.length&&<Stats trips={trips}/> :
       <section className="panel groups">
       <h3><Icon name="layers"/>{t('tripGroups')}</h3>
       {rows.map(row=><div key={row.id}>
         <strong>{row.name}</strong>
         {row.ids.filter(id=>labels.has(id)).map(id=><div className="actions" key={id}>
           <button className="button secondary" aria-pressed={snapshot.selected===id}
-            onClick={()=>actions.select(id)}>{labels.get(id)}</button>
+            onClick={()=>open(id)}>{labels.get(id)}</button>
           <button className="button secondary" onClick={()=>change(()=>ungroup(row.id,id))}>{t('ungroupTrip')}</button>
         </div>)}
       </div>)}
@@ -179,7 +207,6 @@ function Library({snapshot,actions,visible}:DriveProps & {visible:boolean}) {
         </label>)}
         <button className="button primary" disabled={!name.trim() || !ids.length}>{t('createGroup')}</button>
       </form>
-      </section>
-    </>}
+      </section>}
   </fieldset>;
 }

@@ -184,7 +184,7 @@ test('390px offline ZIP edit, overlay controls, cancellation and UHD retry with 
   await page.goto('http://localhost/');
   await page.click('#welcome-skip');
   await page.click('#myTrip');
-  await page.click('#library summary');
+  await page.waitForSelector('#trips-list[aria-pressed=true]');
   await page.waitForSelector('#archive-file:enabled');
   await page.context().setOffline(true);
   const requests=[],downloads=[];
@@ -208,6 +208,7 @@ test('390px offline ZIP edit, overlay controls, cancellation and UHD retry with 
   assert.equal(await replay.locator('option[value="both"]').count(),0);
   await replay.getByLabel('Out (s)',{exact:true}).fill('0.6');
   await replay.getByLabel('Resolution').selectOption('3840');
+  assert.match(await replay.getByLabel('Resolution').locator('option:checked').textContent(),/2160×3840/);
   await create.click();
   await replay.locator('option[value="both"]').waitFor({state:'attached'});
   const overflow=await replay.evaluate(el=>Array.from(el.querySelectorAll('button,input,select,canvas'))

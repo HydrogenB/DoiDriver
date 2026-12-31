@@ -108,7 +108,7 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   await page.goto('http://localhost/');
   await page.click('#welcome-skip');
   await page.click('#myTrip');
-  await page.click('#library summary');
+  await page.waitForSelector('#trips-list[aria-pressed=true]');
   await page.waitForSelector('#archive-file:enabled');
   const file=await tripZip(make());
   await page.locator('#archive-file').evaluate((input,bytes)=>{

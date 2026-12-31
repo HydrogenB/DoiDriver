@@ -171,7 +171,7 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
   await page.goto(url);
   await page.click('#welcome-skip');
   await page.click('#myTrip');
-  await page.click('#library summary');
+  await page.waitForSelector('#trips-list[aria-pressed=true]');
   await page.click('#more');
   await page.click('#settings');
   assert.equal(await page.locator('#report,details.settings').count(),0);

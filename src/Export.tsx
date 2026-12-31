@@ -8,19 +8,20 @@ import {paintScene,type Layers,type Recipe} from './media/scene';
 import {frameCount} from './media/timeline';
 
 export const defaultLayers={speed:{x:.02,y:.04},altitude:{x:.24,y:.04},grade:{x:.46,y:.04},map:{x:.69,y:.04}};
-export function LayerControls({layers,setLayers}:{layers:Layers;setLayers:(value:Layers)=>void}){
+export const verticalLayers={speed:{x:.03,y:.04},altitude:{x:.35,y:.04},grade:{x:.67,y:.04},map:{x:.03,y:.17}};
+export function LayerControls({layers,setLayers,vertical=false}:{vertical?:boolean;layers:Layers;setLayers:(value:Layers)=>void}){
   return <div className="layers">
     {(['speed','altitude','grade','map'] as const).map(key=>{
       const pos=layers[key];
       const label=t(key==='map'?'mapInset':key);
       return <div key={key}>
         <label><input type="checkbox" checked={!!pos}
-          onChange={()=>setLayers({...layers,[key]:pos?undefined:defaultLayers[key]})}/> {label}</label>
+          onChange={()=>setLayers({...layers,[key]:pos?undefined:(vertical?verticalLayers:defaultLayers)[key]})}/> {label}</label>
         {pos&&<div className="axes">
           {(['x','y'] as const).map(axis=><label key={axis}>
             {axis.toUpperCase()}
             <input type="range" aria-label={label+' '+axis} min={0}
-              max={axis==='x'?(key==='map'?71:79):(key==='map'?52:73)} step={1}
+              max={vertical?(axis==='x'?(key==='map'?48:69):(key==='map'?72:83)):axis==='x'?(key==='map'?71:79):(key==='map'?52:73)} step={1}
               value={Math.round(pos[axis]*100)}
               onChange={e=>setLayers({...layers,[key]:{...pos,[axis]:e.target.valueAsNumber/100}})}/>
           </label>)}
@@ -39,7 +40,8 @@ function message(e:unknown){
 export function ExportMedia({recipe,onStart}:{recipe:Recipe;onStart?:()=>void}){
   const [format,setFormat]=useState<Recipe['format']>(recipe.mode==='month'?'png':'video');
   const [width,setWidth]=useState(1920);
-  const job=useMemo(()=>({...recipe,format,width,height:width*9/16}),[recipe,width,format]);
+  const vertical=recipe.height>recipe.width;
+  const job=useMemo(()=>({...recipe,format,width:vertical?width*9/16:width,height:vertical?width:width*9/16}),[recipe,width,format,vertical]);
   const preview=useRef<HTMLCanvasElement>(null);
   const [file,setFile]=useState<File>();
   const [error,setError]=useState('');
@@ -74,8 +76,8 @@ export function ExportMedia({recipe,onStart}:{recipe:Recipe;onStart?:()=>void}){
     <div className="formats">
       <label>{t('mediaSize')}<br/>
         <select disabled={busy} value={width} onChange={e=>setWidth(Number(e.target.value))}>
-          <option value={1920}>1080p · 1920×1080</option>
-          <option value={3840}>4K · 3840×2160</option>
+          <option value={1920}>1080p · {vertical?'1080×1920':'1920×1080'}</option>
+          <option value={3840}>4K · {vertical?'2160×3840':'3840×2160'}</option>
         </select>
       </label>
       <label>{t('mediaFormat')}<br/>
