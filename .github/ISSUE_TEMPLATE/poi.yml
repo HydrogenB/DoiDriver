@@ -1,0 +1,16 @@
+name: Public point change / เสนอหรือแก้ไขหมุด
+description: Add, correct or report a closed point / เพิ่ม แก้ไข หรือแจ้งปิดจุด
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Public issue. Remove private locations, trip history and credentials before submitting.
+        ข้อมูลนี้เป็นสาธารณะ กรุณาลบตำแหน่งส่วนตัว ประวัติทริป และข้อมูลบัญชีก่อนส่ง
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Point and evidence / จุดและหลักฐาน
+      description: Include the change, name, category, latitude, longitude and source / ระบุสิ่งที่เปลี่ยน ชื่อ หมวด ละติจูด ลองจิจูด และที่มา
+      render: text
+    validations:
+      required: true

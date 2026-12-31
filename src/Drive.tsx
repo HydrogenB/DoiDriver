@@ -1,3 +1,4 @@
+import { Report } from './Report';
 import { Areas } from './areas/Areas';
 import { About } from './About';
 import { t, choice, type Choice } from './i18n';
@@ -179,6 +180,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         </form>
       </section>
       <Areas locked={s.busy || s.recording}/>
+      <Report online={s.online}/>
       <About/>
       <footer>{t('safety')}</footer>
     </dialog>
