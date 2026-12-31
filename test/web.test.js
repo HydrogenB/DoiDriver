@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import test from 'node:test';
+import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { openStore } from '../src/storage/web.ts';
 import { migrate } from '../src/storage/legacy.ts';
@@ -155,7 +156,12 @@ async function driveHarness(t) {
     },
     clearWatch(id) { calls[id-1].closed = true; }
   };
-  const globals = {document:doc,window:new EventTarget(),navigator:{geolocation:geo,onLine:false},
+  // Direct source imports bypass the esbuild define used by Android and web.
+  const catalog=JSON.parse(await readFile('dist/areas/manifest.json','utf8'));
+  const pilots=await Promise.all(catalog.map(async version=>({
+    version,json:await readFile('dist'+version.path,'utf8')
+  })));
+  const globals = {__AREA_BUNDLE__:pilots,document:doc,window:new EventTarget(),navigator:{geolocation:geo,onLine:false},
     indexedDB:new IDBFactory(), isSecureContext:true,localStorage:{getItem:()=>null},
     performance:{now:()=>now},setInterval:()=>0};
   for (const [key,value] of Object.entries(globals)) {
