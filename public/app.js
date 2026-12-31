@@ -1,3 +1,4 @@
+import { t, locale, chooseLanguage, updateLanguage, countryAt } from '../src/i18n.ts';
 import {prepareCache, terrainAttribution} from '../src/map/cache.ts';
 import {terrainRequest} from '../src/map/terrain.ts';
 import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints } from './trip.js';
@@ -27,7 +28,7 @@ let live = initialState();
 let screenLock = null;
 let following = true;
 
-let gpsState = trip.points.length ? 'ทริปที่บันทึกไว้' : 'ยังไม่เปิด GPS';
+let gpsState = 'idle';
 let notice = '';
 /** @type {(snapshot: import('../src/Drive').Snapshot) => void} */
 let publish;
@@ -60,9 +61,9 @@ function render() {
   const terrain = Number.isFinite(ground) && ground !== 0;
   const gpsSource = point?.altitudeRef === 'MSL' ? 'GPS / MSL' : 'GPS / EGM96';
   const source = point?.altitude != null
-    ? (demo ? 'ข้อมูลจำลอง' : !good ? 'ค่าล่าสุดที่วัดได้ · ' + gpsSource
-      : point.verticalAccuracy == null ? gpsSource : 'แนวดิ่ง ±' + meters(point.verticalAccuracy))
-    : terrain ? 'จากแบบจำลองภูมิประเทศ' : point ? 'อุปกรณ์ยังไม่มีค่าความสูง' : '';
+    ? (demo ? t('sample') : !good ? t('last') + ' · ' + gpsSource
+      : point.verticalAccuracy == null ? gpsSource : t('vertical') + ' ±' + meters(point.verticalAccuracy))
+    : terrain ? t('model') : point ? t('unavailable') : '';
   publish({
     altitude: point?.altitude ?? (terrain ? ground / 1.5 : null),
     gpsAltitude: point?.altitude ?? null,
@@ -71,9 +72,15 @@ function render() {
     grade: gradeValue(),
     speed: demo ? '36' : good && Number.isFinite(point?.speed) ? integer.format(point.speed * 3.6) : '—',
     distance: active.distance, count: active.points.length, low: active.low, high: active.high,
-    datum: terrain ? 'ความสูงพื้นดินเหนือระดับน้ำทะเลโดยประมาณ' : 'เหนือระดับน้ำทะเลโดยประมาณ',
-    source, notice, good, gps: demo ? 'GPS จำลอง' : gpsState,
-    busy: busy || Boolean(recovery), tip, selected, history, interrupted: history.find(h => h.id === selected)?.interrupted ?? false,
+    datum: terrain ? t('ground') : t('sea'),
+    source, notice: notice && t(notice), good,
+    gps: demo ? t('demoGps') : gpsState === 'accuracy' ? 'GPS ±' + meters(position?.accuracy) : t(gpsState),
+    busy: busy || Boolean(recovery), tip, selected,
+    history: history.map(item=>({
+      id:item.id, label:item.legacy ? t('legacy') :
+        new Date(item.started).toLocaleString(locale) + ' · ' + item.id.slice(0,6) + (item.interrupted ? ' · ' + t('gap') : '')
+    })),
+    interrupted: history.find(h => h.id === selected)?.interrupted ?? false,
     recording: Boolean(recorder?.recording), demo: Boolean(demo), online: navigator.onLine,
     mapVisible: mapAvailable(), canFollow: Boolean(mapAvailable() && point && map),
     retry: navigator.onLine && connectionLost
@@ -263,8 +270,8 @@ function drawMini(active) {
     previous = Number.isFinite(point.altitude) ? point : null;
   }
   ctx.fillStyle = '#fff';
-  ctx.font = '12px sans-serif';
-  const range = active.low === null ? '' : `  ต่ำสุด ${Math.round(active.low)}  สูงสุด ${Math.round(active.high)} m`;
+  ctx.font = '12px "Noto Sans","Noto Sans Thai",sans-serif';
+  const range = active.low === null ? '' : `  ${t('low')} ${Math.round(active.low)}  ${t('high')} ${Math.round(active.high)} m`;
   ctx.fillText((active.distance / 1000).toFixed(1) + ' km' + range, 8, 12);
 }
 
@@ -281,7 +288,7 @@ function drawProfile(active) {
   const span = Math.max(1, active.distance - start);
   const x = point => left + (point.distance - start) / span * (right - left);
   const y = point => bottom - (point.altitude - floor) / (ceiling - floor) * (bottom - top);
-  ctx.font = '12px system-ui';
+  ctx.font = '12px "Noto Sans","Noto Sans Thai",sans-serif';
   ctx.fillStyle = '#4c6259';
   ctx.strokeStyle = '#d7dfd4';
   for (let i = 0; i <= 4; i++) {
@@ -293,9 +300,9 @@ function drawProfile(active) {
     ctx.stroke();
     ctx.fillText(meters(level), 0, row + 4);
   }
-  ctx.fillText(kilometers(start) + ' กม.', left, height - 8);
+  ctx.fillText(kilometers(start) + ' ' + t('km'), left, height - 8);
   ctx.textAlign = 'right';
-  ctx.fillText(kilometers(active.distance) + ' กม.', right, height - 8);
+  ctx.fillText(kilometers(active.distance) + ' ' + t('km'), right, height - 8);
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#08644f';
   let previous = null;
@@ -368,8 +375,8 @@ async function load(id) {
   } else if (data) {
     for (const fix of data.fixes) project(reduceFix(live,fix));
   }
-  gpsState = !data ? 'ยังไม่เปิด GPS' : data.trip.state === 'interrupted'
-    ? 'ทริปขาดช่วง · ดูเมนู' : 'ทริปที่บันทึกไว้';
+  gpsState = !data ? 'idle' : data.trip.state === 'interrupted'
+    ? 'interrupted' : 'saved';
   centerMap(currentPoint(),0);
 }
 
@@ -377,14 +384,11 @@ let observing = false;
 async function refresh(id) {
   const status = await recorder.status();
   observing = !nativeMode && Boolean(status.tripId);
-  history = (await recorder.list()).filter(t => t.state !== 'recording').map(t => ({
-    id:t.id, interrupted:t.state === 'interrupted',
-    label:t.source === 'legacy' ? 'ทริปเดิม · ไม่มีเวลา เล่นย้อนหลังไม่ได้' :
-      new Date(t.startedUTC).toLocaleString('th-TH') + ' · ' + t.id.slice(0,6) +
-      (t.state === 'interrupted' ? ' · ขาดช่วง' : '')
+  history = (await recorder.list()).filter(t => t.state !== 'recording').map(item => ({
+    id:item.id, interrupted:item.state === 'interrupted', legacy:item.source === 'legacy', started:item.startedUTC
   }));
   await load(history.find(h => h.id === id)?.id ?? history[0]?.id ?? '');
-  if (observing) gpsState = 'อีกแท็บกำลังบันทึก';
+  if (observing) gpsState = 'otherTab';
 }
 
 async function control(work) {
@@ -395,9 +399,9 @@ async function control(work) {
   render();
   try { await work(); }
   catch (error) {
-    notice = nativeMode ? (error.message === 'permission' ? 'อนุญาตตำแหน่งที่แม่นยำในการตั้งค่าแอป' : 'บันทึกไม่ได้ ตรวจพื้นที่ว่างและสิทธิ์ตำแหน่งของแอป') :
-      error.message === 'active' ? 'อีกแท็บกำลังบันทึก กรุณาหยุดที่แท็บนั้น' :
-      'บันทึกไม่ได้ โปรดตรวจพื้นที่ว่างและสิทธิ์ของเว็บไซต์';
+    notice = nativeMode ? (error.message === 'permission' ? 'precise' : 'nativeError') :
+      error.message === 'active' ? 'active' :
+      'webError';
   } finally { busy = false; render(); }
 }
 
@@ -408,7 +412,7 @@ function onEvent({state,received,error,more,attached}) {
     demo = null;
     selected = attached;
     notice = '';
-    gpsState = 'กำลังหา GPS…';
+    gpsState = 'searching';
     following = true;
     keepScreenOn();
   } else if (state) {
@@ -416,16 +420,17 @@ function onEvent({state,received,error,more,attached}) {
     if (more) return;
     if (!nativeMode && hiddenAt !== null) pendingGap = Math.max(pendingGap, received - (lastFixAt ?? hiddenAt));
     lastFixAt = received;
-    gpsState = 'GPS ±' + meters(position.accuracy);
+    if (fresh(received,performance.now())) updateLanguage(countryAt(position.lat,position.lon));
+    gpsState = 'accuracy';
     if (following) centerMap(position,600);
   } else if (error === 'signal') {
-    gpsState = 'กำลังหา GPS อีกครั้ง';
+    gpsState = 'retryGps';
   } else {
     screenLock?.release().catch(() => {});
-    const message = nativeMode && error === 'permission' ? 'อนุญาตตำแหน่งที่การตั้งค่าแอป แล้วกดเริ่มอีกครั้ง' :
-      error === 'interrupted' ? 'การบันทึกขาดช่วง ตรวจสิทธิ์ตำแหน่งและเปิด GPS' :
-      error === 'permission' ? 'อนุญาตตำแหน่งที่การตั้งค่าเว็บไซต์ แล้วกดเริ่มอีกครั้ง'
-      : error === 'lost' ? 'สิทธิ์บันทึกเปลี่ยนแท็บแล้ว' : 'บันทึกไม่ได้ โปรดตรวจพื้นที่ว่างในเครื่อง';
+    const message = nativeMode && error === 'permission' ? 'appPermission' :
+      error === 'interrupted' ? 'recordingGap' :
+      error === 'permission' ? 'sitePermission'
+      : error === 'lost' ? 'lost' : 'noSpace';
     // Block retry until the failed writer's history has finished loading.
     recovery = refresh(selected).catch(() => { notice = message; }).finally(() => {
       recovery = null;
@@ -446,7 +451,7 @@ function record(resume = false) {
       return;
     }
     if (!nativeMode && (!navigator.geolocation || !isSecureContext)) {
-      notice = 'เปิดเว็บด้วย HTTPS บนเบราว์เซอร์ที่รองรับ GPS';
+      notice = 'https';
       return;
     }
     ++loadVersion;
@@ -454,14 +459,14 @@ function record(resume = false) {
     demo = null;
     if (!resume || nativeMode) clearTrip();
     selected = id;
-    gpsState = 'กำลังหา GPS…';
+    gpsState = 'searching';
     following = true;
     keepScreenOn();
   });
 }
 
 function reset() {
-  if (!confirm('ลบเฉพาะทริปที่เลือกออกจากคลังในเครื่องนี้?')) return;
+  if (!confirm(t('confirmDelete'))) return;
   return control(async () => {
     await recorder.remove(selected,true);
     await refresh();
@@ -469,6 +474,7 @@ function reset() {
 }
 
 export const actions = {
+  language: value => { chooseLanguage(value); render(); },
   record: () => record(), resume: () => record(true),
   select: id => control(() => load(id)),
   finish: () => control(async () => { await recorder.closeInterrupted(selected); await refresh(selected); }),
@@ -477,6 +483,8 @@ export const actions = {
 };
 
 export function start(ref, onSnapshot, {appsPublished = false, native = false} = {}) {
+  updateLanguage();
+  window.addEventListener('languagechange', () => { updateLanguage(); render(); });
   nativeMode = native;
   mapRef = ref;
   publish = onSnapshot;
@@ -511,14 +519,14 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
   window.addEventListener('resize', render);
   function syncNative() {
     if (!busy && recorder?.needsSync && !document.hidden) {
-      recorder.heartbeat().catch(() => setNotice('อ่าน GPS ไม่ได้ กำลังลองใหม่'));
+      recorder.heartbeat().catch(() => setNotice('readError'));
     }
   }
   setInterval(() => {
     if (native) syncNative();
     else showTip();
-    if (recorder?.recording && lastFixAt !== null && !goodFix() && gpsState !== 'สัญญาณ GPS ขาดช่วง') {
-      gpsState = 'สัญญาณ GPS ขาดช่วง';
+    if (recorder?.recording && lastFixAt !== null && !goodFix() && gpsState !== 'gpsLost') {
+      gpsState = 'gpsLost';
       render();
     }
   }, 1000);
@@ -535,7 +543,7 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
   async function initialize() {
     if (native) {
       recorder = createNativeRecorder(undefined,onEvent);
-      gpsState = 'กำลังหา GPS…';
+      gpsState = 'searching';
       await recorder.attach();
       if (recorder.recording) {
         selected = recorder.recording;
@@ -546,9 +554,9 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
     db = await openStore();
     recorder = new WebRecorder(db,navigator.geolocation,onEvent);
     try { await migrate(db,localStorage.getItem(legacyKey)); }
-    catch { notice = 'กู้ทริปเดิมไม่ได้ ยังเก็บต้นฉบับไว้'; }
+    catch { notice = 'migration'; }
     await refresh();
   }
-  initialize().catch(() => { notice = native ? 'เปิดคลังไม่ได้ ตรวจพื้นที่ว่างในเครื่อง' : 'เปิดคลังไม่ได้ ตรวจพื้นที่ว่างและสิทธิ์ของเว็บไซต์'; })
+  initialize().catch(() => { notice = native ? 'nativeStorage' : 'webStorage'; })
     .finally(() => { busy = false; render(); });
 }

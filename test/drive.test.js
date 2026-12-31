@@ -9,8 +9,9 @@ test('assistant answers from the supplied snapshot without DOM or network', asyn
   const { answer } = await import('../src/assistant.ts');
   const { distance, low, high, points } = demoTrip();
   const state = { distance, low, high, count: points.length, online: false };
-  assert.match(answer(state, 'SUMMARY'), /ต่ำสุด 845 ม. · สูงสุด 1,201 ม./);
-  assert.match(answer(state, 'offline'), /ตอนนี้ออฟไลน์/);
+  const { locale } = await import('../src/i18n.ts');
+  assert.match(answer(state, 'SUMMARY'), locale==='th' ? /ต่ำสุด 845 ม. · สูงสุด 1,201 ม./ : /Low 845 m · High 1,201 m/);
+  assert.match(answer(state, 'offline'), locale==='th' ? /ตอนนี้ออฟไลน์/ : /Offline/);
 });
 
 async function launch(t) {
@@ -75,7 +76,7 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
   const { browser, url } = await launch(t);
   const viewports = [];
   for (const [width, height] of [[360, 800], [390, 844]]) {
-    const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block' });
+    const page = await browser.newPage({locale:'th-TH', viewport: { width, height }, serviceWorkers: 'block' });
     page.setDefaultTimeout(30000);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));

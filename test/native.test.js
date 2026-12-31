@@ -104,7 +104,7 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
   t.after(()=>db.close());
   const browser = await chromium.launch({args:['--enable-unsafe-swiftshader']});
   t.after(()=>browser.close());
-  const page = await browser.newPage({serviceWorkers:'block'});
+  const page = await browser.newPage({locale:'th-TH',serviceWorkers:'block'});
   page.setDefaultTimeout(30000);
   await page.route('**/*',route=>{
     const url = new URL(route.request().url());

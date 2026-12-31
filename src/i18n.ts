@@ -1,0 +1,176 @@
+import thailand from './thailand.json';
+
+export type Locale = 'th' | 'en';
+export type Choice = Locale | 'auto';
+export const messages = {
+  N: {th:'เหนือ', en:'North'},
+  NE: {th:'ตะวันออกเฉียงเหนือ', en:'Northeast'},
+  E: {th:'ตะวันออก', en:'East'},
+  SE: {th:'ตะวันออกเฉียงใต้', en:'Southeast'},
+  S: {th:'ใต้', en:'South'},
+  SW: {th:'ตะวันตกเฉียงใต้', en:'Southwest'},
+  W: {th:'ตะวันตก', en:'West'},
+  NW: {th:'ตะวันตกเฉียงเหนือ', en:'Northwest'},
+  bearing: {th:'ทิศทางการเดินทาง', en:'Direction of travel'},
+  moving: {th:'รอทิศทางขณะรถเคลื่อนที่', en:'Move to get a heading'},
+  waiting: {th:'รอทิศทางจาก GPS', en:'Waiting for GPS heading'},
+  demo: {th:'ทริปจำลอง', en:'Demo trip'},
+  trace: {th:'เริ่มบันทึกเพื่อวาดเส้นทางจาก GPS', en:'Start recording to draw your GPS route'},
+  offline: {th:'ออฟไลน์', en:'Offline'},
+  retry: {th:'โหลดแผนที่อีกครั้ง', en:'Reload map'},
+  tip: {th:'บันทึกขาดช่วง? ลองแอป iOS หรือ Android', en:'Gaps? Try the iOS or Android app'},
+  altitude: {th:'ความสูง (เมตร)', en:'Altitude (m)'},
+  grade: {th:'ความชัน', en:'Grade'},
+  profile: {th:'กราฟความสูงตามระยะทาง', en:'Elevation by distance'},
+  stop: {th:'หยุด', en:'Stop'},
+  start: {th:'เริ่ม', en:'Start'},
+  follow: {th:'ตามรถ', en:'Follow'},
+  more: {th:'รายละเอียดทริปและแชท', en:'Trip details and chat'},
+  details: {th:'รายละเอียดทริป', en:'Trip details'},
+  close: {th:'ปิด', en:'Close'},
+  distance: {th:'ระยะทาง', en:'Distance'},
+  km: {th:'กม.', en:'km'},
+  terrain: {th:'แผนที่ภูมิประเทศ 3D', en:'3D terrain'},
+  noMap: {th:'แสดงเฉพาะเส้นทาง GPS · แผนที่พื้นหลังใช้งานไม่ได้', en:'GPS route only · Background map unavailable'},
+  ready: {th:'เปิดแอปออฟไลน์ได้', en:'Ready offline'},
+  notReady: {th:'ยังไม่ยืนยันความพร้อมออฟไลน์', en:'Offline availability unconfirmed'},
+  cache: {th:'เก็บเฉพาะภูมิประเทศที่เปิดดูในไทยตามพื้นที่ว่าง ถนนใช้เน็ต การเปิดแผนที่ออนไลน์จะแชร์บริเวณที่ดูกับผู้ให้บริการ', en:'Only viewed terrain in Thailand is cached as space allows. Roads need internet. Online maps share the area in view with map providers.'},
+  history: {th:'ทริปในเครื่อง', en:'Trips on this device'},
+  resume: {th:'บันทึกต่อ', en:'Resume'},
+  finish: {th:'ปิดที่จุดสุดท้าย', en:'Finish at last point'},
+  exitDemo: {th:'ออกจากทริปจำลอง', en:'Exit demo'},
+  tryDemo: {th:'ลองทริปจำลอง', en:'Try demo'},
+  deleteTrip: {th:'ลบทริปนี้', en:'Delete trip'},
+  chart: {th:'กราฟความสูง', en:'Elevation chart'},
+  elevation: {th:'ขึ้นลงตลอดทริป', en:'Elevation profile'},
+  recorded: {th:'ความสูงตามระยะทางที่บันทึก', en:'Elevation over recorded distance'},
+  empty: {th:'ต้องมีจุดที่วัดความสูงได้อย่างน้อย 2 จุด', en:'At least two altitude readings needed'},
+  low: {th:'ต่ำสุด', en:'Low'},
+  high: {th:'สูงสุด', en:'High'},
+  chat: {th:'แชทถามทริป', en:'Trip chat'},
+  ask: {th:'ถามข้อมูลทริป', en:'Ask about this trip'},
+  assistant: {th:'ผู้ช่วยในเครื่อง · ใช้ได้ตอนออฟไลน์', en:'On-device assistant · Works offline'},
+  messages: {th:'ข้อความ', en:'Messages'},
+  intro: {th:'ถามได้ว่าตอนนี้สูงเท่าไร กำลังขึ้นหรือลง หรือวันนี้ขึ้นไปสูงสุดเท่าไร', en:'Ask about altitude, grade or the highest point on this trip.'},
+  askAltitude: {th:'ตอนนี้สูงเท่าไร', en:'Current altitude'},
+  askGrade: {th:'กำลังขึ้นหรือลง', en:'Current grade'},
+  summary: {th:'สรุปทริป', en:'Trip summary'},
+  question: {th:'คำถามเกี่ยวกับทริป', en:'Trip question'},
+  placeholder: {th:'ถามเกี่ยวกับทริปนี้…', en:'Ask about this trip…'},
+  send: {th:'ส่ง', en:'Send'},
+  safety: {th:'เริ่มบันทึกก่อนออกเดินทาง ให้ผู้โดยสารช่วยดูหน้าจอระหว่างขับ', en:'Start recording before driving. Have a passenger check the screen.'},
+  saved: {th:'ทริปที่บันทึกไว้', en:'Saved trip'},
+  idle: {th:'ยังไม่เปิด GPS', en:'GPS idle'},
+  sample: {th:'ข้อมูลจำลอง', en:'Demo data'},
+  last: {th:'ค่าล่าสุดที่วัดได้', en:'Last reading'},
+  vertical: {th:'แนวดิ่ง', en:'Vertical'},
+  model: {th:'จากแบบจำลองภูมิประเทศ', en:'Terrain estimate'},
+  unavailable: {th:'อุปกรณ์ยังไม่มีค่าความสูง', en:'Altitude unavailable'},
+  ground: {th:'ความสูงพื้นดินเหนือระดับน้ำทะเลโดยประมาณ', en:'Estimated ground elevation above sea level'},
+  sea: {th:'เหนือระดับน้ำทะเลโดยประมาณ', en:'Approx. above sea level'},
+  demoGps: {th:'GPS จำลอง', en:'Demo GPS'},
+  interrupted: {th:'ทริปขาดช่วง · ดูเมนู', en:'Interrupted · See menu'},
+  legacy: {th:'ทริปเดิม · ไม่มีเวลา เล่นย้อนหลังไม่ได้', en:'Legacy trip · No timestamps for replay'},
+  gap: {th:'ขาดช่วง', en:'Interrupted'},
+  otherTab: {th:'อีกแท็บกำลังบันทึก', en:'Another tab is recording'},
+  precise: {th:'อนุญาตตำแหน่งที่แม่นยำในการตั้งค่าแอป', en:'Allow precise location in app settings'},
+  nativeError: {th:'บันทึกไม่ได้ ตรวจพื้นที่ว่างและสิทธิ์ตำแหน่งของแอป', en:'Cannot record. Check storage and app location permissions.'},
+  active: {th:'อีกแท็บกำลังบันทึก กรุณาหยุดที่แท็บนั้น', en:'Stop recording in the other tab first.'},
+  webError: {th:'บันทึกไม่ได้ โปรดตรวจพื้นที่ว่างและสิทธิ์ของเว็บไซต์', en:'Cannot record. Check storage and site permissions.'},
+  searching: {th:'กำลังหา GPS…', en:'Finding GPS…'},
+  retryGps: {th:'กำลังหา GPS อีกครั้ง', en:'Retrying GPS'},
+  appPermission: {th:'อนุญาตตำแหน่งที่การตั้งค่าแอป แล้วกดเริ่มอีกครั้ง', en:'Allow location in app settings and press Start again.'},
+  recordingGap: {th:'การบันทึกขาดช่วง ตรวจสิทธิ์ตำแหน่งและเปิด GPS', en:'Recording interrupted. Check location permissions and enable GPS.'},
+  sitePermission: {th:'อนุญาตตำแหน่งที่การตั้งค่าเว็บไซต์ แล้วกดเริ่มอีกครั้ง', en:'Allow location in site settings and press Start again.'},
+  lost: {th:'สิทธิ์บันทึกเปลี่ยนแท็บแล้ว', en:'Recording moved to another tab.'},
+  noSpace: {th:'บันทึกไม่ได้ โปรดตรวจพื้นที่ว่างในเครื่อง', en:'Cannot record. Check device storage.'},
+  https: {th:'เปิดเว็บด้วย HTTPS บนเบราว์เซอร์ที่รองรับ GPS', en:'Use HTTPS in a browser with GPS support.'},
+  confirmDelete: {th:'ลบเฉพาะทริปที่เลือกออกจากคลังในเครื่องนี้?', en:'Delete the selected trip from this device?'},
+  readError: {th:'อ่าน GPS ไม่ได้ กำลังลองใหม่', en:'GPS unavailable. Retrying.'},
+  gpsLost: {th:'สัญญาณ GPS ขาดช่วง', en:'GPS signal lost'},
+  migration: {th:'กู้ทริปเดิมไม่ได้ ยังเก็บต้นฉบับไว้', en:'Could not restore trip. Original retained.'},
+  nativeStorage: {th:'เปิดคลังไม่ได้ ตรวจพื้นที่ว่างในเครื่อง', en:'Cannot open trips. Check storage.'},
+  webStorage: {th:'เปิดคลังไม่ได้ ตรวจพื้นที่ว่างและสิทธิ์ของเว็บไซต์', en:'Cannot open trips. Check storage and site permissions.'},
+  m: {th:'ม.', en:'m'},
+  up: {th:'ขึ้นเขา', en:'Uphill'},
+  down: {th:'ลงเขา', en:'Downhill'},
+  flat: {th:'ค่อนข้างราบ', en:'Mostly flat'},
+  waitGrade: {th:'รอระยะทางประมาณ 100 ม.', en:'Waiting for about 100 m'},
+  now: {th:'ขณะนี้', en:'Now'},
+  previous: {th:'ค่าที่วัดได้ล่าสุด', en:'Last reading'},
+  noAltitude: {th:'ยังไม่มีค่าความสูง GPS สำหรับตำแหน่งปัจจุบัน', en:'No GPS altitude for this position yet.'},
+  noGrade: {th:'ยังไม่มีช่วงที่ยาวพอและมีค่าความสูงให้คำนวณความชัน', en:'More distance and altitude readings needed for grade.'},
+  travel: {th:'เดินทาง', en:'Distance'},
+  noTrip: {th:'เริ่มบันทึกทริปเพื่อดูสรุป', en:'Start recording for a trip summary.'},
+  speed: {th:'ความเร็ว', en:'Speed'},
+  kmh: {th:'กม./ชม.', en:'km/h'},
+  recordedDistance: {th:'ระยะทางที่บันทึก', en:'Recorded distance'},
+  online: {th:'อุปกรณ์รายงานว่าออนไลน์', en:'Device reports online.'},
+  offlineChat: {th:'ตอนนี้ออฟไลน์ ข้อมูลทริปและแชทยังใช้ได้', en:'Offline. Trip data and chat are available.'},
+  help: {th:'ลองถามเรื่องความสูง ความชัน ความเร็ว ระยะทาง หรือสรุปทริป', en:'Ask about altitude, grade, speed, distance or trip summary.'},
+  language: {th:'ภาษา', en:'Language'},
+  auto: {th:'อัตโนมัติ', en:'Automatic'},
+  about: {th:'เกี่ยวกับ', en:'About'},
+  free: {th:'ฟรีตลอดไป ไม่มีโฆษณา เปิดซอร์ส', en:'Free forever. No ads. Open source.'},
+  support: {th:'ทุกฟีเจอร์ฟรี ส่งออกไม่จำกัด การสนับสนุนครั้งเดียวหรือรายเดือนไม่ให้สิทธิพิเศษ รุ่นนี้ไม่มีระบบรับเงิน', en:'All features are free with unlimited exports. One-time or monthly support gives no extra benefits. This version accepts no payments.'},
+  toilet: {th:'ห้องน้ำ', en:'Restrooms'},
+  shops: {th:'จุดขายของและตลาด', en:'Shops and markets'},
+  park: {th:'อุทยานแห่งชาติ', en:'National parks'},
+  viewpoint: {th:'จุดชมวิว', en:'Viewpoints'},
+  export: {th:'ส่งออก', en:'Export'},
+  video: {th:'วิดีโอ', en:'Video'},
+  photo: {th:'ภาพนิ่ง', en:'Photo'},
+  raw: {th:'ข้อมูลดิบ', en:'Raw data'},
+} satisfies Record<string,Record<Locale,string>>;
+
+export function resolveLocale(choice: Choice, country: string | null, system: string): Locale {
+  if (choice !== 'auto') return choice;
+  return (country ? country.toUpperCase() === 'TH' : /^th(?:[-_]|$)/i.test(system)) ? 'th' : 'en';
+}
+
+// Natural Earth 1:10m v5.1.2, public domain. Source and extraction in README.
+function inside(ring: number[][], lat: number, lon: number) {
+  let hit = false;
+  for (let i = 1; i < ring.length; i++) {
+    const [x,y] = ring[i-1], [u,v] = ring[i];
+    if ((y > lat) !== (v > lat) && lon < x + (lat-y) * (u-x) / (v-y)) hit = !hit;
+  }
+  return hit;
+}
+
+export function countryAt(lat: number, lon: number): 'TH' | 'other' | null {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) return null;
+  return thailand.some(([outer,...holes]) => inside(outer,lat,lon) &&
+    !holes.some(hole=>inside(hole,lat,lon))) ? 'TH' : 'other';
+}
+
+const storageKey = 'doidriver-language';
+function readChoice(): Choice {
+  if (typeof window === 'undefined') return 'auto';
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved === 'en' || saved === 'th') return saved;
+  } catch { /* Storage may be disabled. */ }
+  return 'auto';
+}
+let country: string | null = null;
+export let choice = readChoice();
+export let locale = resolveLocale(choice,country,globalThis.navigator?.language ?? 'en');
+
+export function chooseLanguage(value: Choice) {
+  choice = value;
+  try { localStorage.setItem(storageKey,value); } catch { /* Keep this session's choice. */ }
+  updateLanguage();
+}
+
+export function updateLanguage(location = country) {
+  country = location;
+  locale = resolveLocale(choice,country,navigator.language);
+  const root = globalThis.document?.documentElement;
+  if (root && root.lang !== locale) root.lang = locale;
+}
+
+export function t(key: string, language: Locale = locale): string {
+  if (!Object.hasOwn(messages,key)) throw new Error('Unknown translation key ' + key);
+  return messages[key as keyof typeof messages][language];
+}

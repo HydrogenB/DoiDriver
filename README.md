@@ -1,5 +1,15 @@
 # DoiDriver-ขับดอย
 
+**ฟรีตลอดไป ไม่มีโฆษณา เปิดซอร์ส · Free forever. No ads. Open source.**
+
+ใช้ได้ครบทุกฟีเจอร์ ส่งออกไม่จำกัด การสนับสนุนครั้งเดียวหรือรายเดือนไม่ให้สิทธิพิเศษ รุ่นนี้ไม่มีระบบรับเงิน
+All features are free with unlimited exports. One-time or monthly support gives no extra benefits. This version accepts no payments.
+
+เลือก **••• → ภาษา** เพื่อใช้ไทยหรืออังกฤษแม้ออฟไลน์ โหมดอัตโนมัติใช้ภาษาระบบก่อน แล้วใช้ไทยเมื่อพิกัด GPS ที่ได้รับอนุญาตอยู่ในไทย นอกไทยใช้ภาษาอังกฤษ การเปลี่ยนภาษาไม่เปิด GPS เพิ่ม
+Use **••• → Language** to override automatic selection offline. Automatic uses Thai on Thai systems and English otherwise until a live location is available. The country check runs on-device.
+
+The approximate border in `src/thailand.json` is for language selection only. Small islands and points near borders may be misclassified. Source [Natural Earth 1:10m Admin 0 v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_admin_0_countries.geojson) ([public domain](https://www.naturalearthdata.com/about/terms-of-use/)). Extract the THA feature by ADM0_A3 and save its MultiPolygon coordinates rounded to five decimal places. Noto Sans and Noto Sans Thai ship with their OFL licenses in `vendor/`.
+
 เว็บสำหรับบันทึกเส้นทางเที่ยวดอยบนมือถือ ดูความสูง ความชัน ความเร็ว และกราฟตามระยะทาง
 
 - เริ่มบันทึกก่อนออกเดินทาง แล้วอนุญาตให้เบราว์เซอร์เข้าถึงตำแหน่ง ใช้ปุ่ม **ลองทริปจำลอง** เพื่อดูตัวอย่างโดยไม่เปิด GPS

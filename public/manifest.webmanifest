@@ -1,6 +1,7 @@
 {
   "name":"DoiDriver-ขับดอย",
   "short_name":"ขับดอย",
+  "description":"ฟรีตลอดไป ไม่มีโฆษณา เปิดซอร์ส · Free forever. No ads. Open source.",
   "lang":"th",
   "start_url":"/",
   "display":"standalone",

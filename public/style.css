@@ -4,7 +4,10 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--paper);color:var(--ink);font-size:16px}
-button,input{font:inherit}
+button,input,select{font:inherit}
+#language{min-height:44px;padding-inline:10px}
+#about{margin-top:12px}
+#alerts>*,#gps{overflow-wrap:anywhere;max-width:100%}
 button{cursor:pointer}
 button:disabled{cursor:default;opacity:.55}
 :focus-visible{outline:3px solid #03776b;outline-offset:3px}
@@ -70,8 +73,8 @@ html,body{margin:0;height:100%;font:16px "Noto Sans","Noto Sans Thai",system-ui,
 #details{border:none;border-radius:16px;background:var(--paper);color:var(--ink);width:min(94%,620px);max-height:90dvh;padding:12px}
 #details::backdrop{background:#10231c88}
 #details p{margin:5px 0;font-size:14px}
-.actions{display:flex;gap:8px;margin:10px 0}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 #chart{width:100%;height:100%}
 #chat{margin-top:10px}
 @media(max-width:360px){#bar button{padding:10px}#bar{gap:4px}}
-@media(max-height:480px){#mini{height:40px}#hud b{font-size:22px}#hud{padding-top:2px}#scale{height:25px}#scale span{line-height:13px;font-size:12px}#alerts{top:60px}}
+@media(max-height:480px){#mini{height:40px}#hud b{font-size:22px}#hud{padding-top:2px}#scale{height:25px}#scale span{line-height:13px;font-size:12px}#alerts{top:calc(64px + env(safe-area-inset-top))}}

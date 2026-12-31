@@ -58,7 +58,7 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   t.after(()=>server.close());
   const browser = await chromium.launch({args:['--enable-unsafe-swiftshader']});
   t.after(()=>browser.close());
-  const context = await browser.newContext({viewport:{width:360,height:800}});
+  const context = await browser.newContext({locale:'th-TH',viewport:{width:360,height:800}});
   context.setDefaultTimeout(60000);
   const page = await context.newPage();
   const png = await page.evaluate(()=>{
@@ -136,7 +136,10 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   for (let attempt=0; attempt<5; attempt++) {
     reopened=await context.newPage();
     await reopened.goto(url);
-    if (await reopened.evaluate(async()=>!(await navigator.serviceWorker.ready).waiting)) break;
+    // waiting can clear during activation while this navigation still has the
+    // old document. Verify the release marker before checking its asset bytes.
+    if (await reopened.evaluate(async()=>!(await navigator.serviceWorker.ready).waiting &&
+      document.querySelector('meta[name="doi-release"]').content==='doitrip-33333333')) break;
     await reopened.close();
   }
   await reopened.waitForSelector('#map[data-terrain="local"]');
@@ -190,7 +193,7 @@ test('cache first visit recording survives a new release before worker registrat
   t.after(()=>server.close());
   const browser=await chromium.launch({args:['--disable-webgl']});
   t.after(()=>browser.close());
-  const page=await browser.newPage();
+  const page=await browser.newPage({locale:'th-TH'});
   await page.addInitScript(()=>{
     navigator.geolocation.watchPosition=()=>1;
     if (navigator.serviceWorker.controller) return;
