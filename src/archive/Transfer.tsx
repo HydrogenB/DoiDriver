@@ -95,7 +95,7 @@ function Preview({data}:{data:TripSnapshot}) {
   </section>;
 }
 
-export function Transfer({trip,save,children}:{trip?:TripSnapshot;save:(snapshot:TripSnapshot)=>Promise<void>;
+export function Transfer({trip,save,children,visible}:{visible:boolean;trip?:TripSnapshot;save:(snapshot:TripSnapshot)=>Promise<void>;
   children?:(active:TripSnapshot)=>ReactNode}) {
   const [preview,setPreview]=useState<TripSnapshot>();
   const [error,setError]=useState('');
@@ -108,11 +108,9 @@ export function Transfer({trip,save,children}:{trip?:TripSnapshot;save:(snapshot
     setBusy(false);
     setError('');
   }
-  useEffect(()=>{
-    const dialog=root.current?.closest('dialog');
-    dialog?.addEventListener('close',close);
-    return ()=>dialog?.removeEventListener('close',close);
-  },[]);
+  useLayoutEffect(()=>{
+    if(!visible)close();
+  },[visible]);
   async function change(file?:File) {
     if (busy || root.current?.matches(':disabled')) return;
     const token=++version.current;

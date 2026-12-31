@@ -112,16 +112,16 @@ function Stats({trips}:{trips:TripSnapshot[]}) {
   </section>;
 }
 
-export function History({snapshot,actions}:DriveProps) {
+export function History({snapshot,actions,visible}:DriveProps & {visible:boolean}) {
   const [open,setOpen] = useState(false);
   const key = JSON.stringify(snapshot.history.map(h=>[h.id,h.replayable]));
   return <details id="library" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary><Icon name="route"/>{t('tripLibrary')}</summary>
-    {open && <Library key={key} snapshot={snapshot} actions={actions}/>}
+    {open && <Library visible={visible} key={key} snapshot={snapshot} actions={actions}/>}
   </details>;
 }
 
-function Library({snapshot,actions}:DriveProps) {
+function Library({snapshot,actions,visible}:DriveProps & {visible:boolean}) {
   const [trips,setTrips] = useState<TripSnapshot[]>([]);
   const [rows,setRows] = useState<Group[]>([]);
   const [error,setError] = useState(false);
@@ -154,7 +154,7 @@ function Library({snapshot,actions}:DriveProps) {
   return <fieldset disabled={snapshot.busy || waiting}>
     {error && <p role="alert">{t('libraryError')}</p>}
     {waiting && <p role="status">{t('libraryLoading')}</p>}
-    <Transfer trip={trips.find(x=>x.trip.id===snapshot.selected)} save={actions.saveTrip}>
+    <Transfer visible={visible} trip={trips.find(x=>x.trip.id===snapshot.selected)} save={actions.saveTrip}>
       {active=><Replay trip={active}/>}
     </Transfer>
     {!!trips.length && <>

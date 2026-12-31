@@ -359,7 +359,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
           onChange={e => actions.select(e.target.value)}>
           {s.history.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select></label>}
-        <History snapshot={s} actions={actions}/>
+        <History visible={page==='myTrip'} snapshot={s} actions={actions}/>
         {s.interrupted && <div className="actions">
           <button className="button primary" disabled={s.busy} onClick={() => {
             close();
