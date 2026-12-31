@@ -11,6 +11,7 @@ const byId = id => document.getElementById(id);
 import { openStore } from '../src/storage/web.ts';
 import { migrate, legacyKey } from '../src/storage/legacy.ts';
 import { initialState, reduceFix } from '../src/core/fixes.ts';
+import { forgetTrip } from '../src/history/library.ts';
 import { WebRecorder, fresh, gapTip } from '../src/recorder/web.ts';
 
 import { createNativeRecorder } from '../src/recorder/native.ts';
@@ -433,7 +434,7 @@ let observing = false;
 async function refresh(id) {
   const status = await recorder.status();
   observing = !nativeMode && Boolean(status.tripId);
-  history = (await recorder.list()).filter(t => t.state !== 'recording').map(item => ({
+  history = (await recorder.list()).filter(t => t.state !== 'recording' && t.source !== 'demo').map(item => ({
     id:item.id, interrupted:item.state === 'interrupted', legacy:item.source === 'legacy', started:item.startedUTC
   }));
   await load(history.find(h => h.id === id)?.id ?? history[0]?.id ?? '');
@@ -522,7 +523,9 @@ function record(resume = false) {
 function reset() {
   if (!confirm(t('confirmDelete'))) return;
   return control(async () => {
-    await recorder.remove(selected,true);
+    const id = selected;
+    await recorder.remove(id,true);
+    await forgetTrip(id).catch(()=>{ notice='libraryError'; });
     await refresh();
   });
 }
@@ -532,6 +535,7 @@ export const actions = {
   dismissPin: () => { activePin = null; render(); },
   language: value => { chooseLanguage(value); render(); },
   record: () => record(), resume: () => record(true),
+  readTrip: id => recorder.readTrip(id),
   select: id => control(() => load(id)),
   finish: () => control(async () => { await recorder.closeInterrupted(selected); await refresh(selected); }),
   demo: toggleDemo, reset, follow, retry: recoverMap, paint,

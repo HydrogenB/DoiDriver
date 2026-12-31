@@ -1,3 +1,5 @@
+import { History } from './History';
+import type { TripSnapshot } from './recorder/web';
 import { pinLabel } from './map/markers';
 import type { Pin } from './areas/install';
 import { terrainAttribution } from './map/cache';
@@ -53,6 +55,7 @@ export type DriveProps = {
     follow(): void;
     demo(): void;
     reset(): void;
+    readTrip(id:string): Promise<TripSnapshot>;
     select(id:string): void;
     resume(): void;
     finish(): void;
@@ -198,6 +201,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
           style={{maxWidth:'100%',fontSize:'1rem'}} onChange={e => actions.select(e.target.value)}>
           {s.history.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select></label>
+        <History snapshot={s} actions={actions}/>
         {s.interrupted && <div className="actions">
           <button className="button primary" disabled={s.busy} onClick={() => {
             details.current?.close();
