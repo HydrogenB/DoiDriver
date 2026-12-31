@@ -83,13 +83,20 @@ export function summarize(trips:TripSnapshot[],month?:string):Summary {
         if (grade!==null) sum.maxGrade = Math.max(sum.maxGrade??0,Math.abs(grade));
       }
       if (!prev || prev.segmentId!==p.segmentId) { route=[]; continue; }
+      // A jitter fix can advance the clock without moving the distance anchor.
+      const anchor=before.anchor;
+      if (anchor && distance>before.metrics.distance) {
+        const span=p.utcMs-anchor.utcMs;
+        const overlap=Math.max(0,Math.min(end,p.utcMs)-Math.max(start,anchor.utcMs));
+        const fraction=span ? overlap/span : Number(p.utcMs>=start && p.utcMs<end);
+        sum.distance+=(distance-before.metrics.distance)*fraction;
+      }
       const ms = p.utcMs-prev.utcMs;
       if (prev.utcMs>=end || p.utcMs<start || (ms && p.utcMs===start)) continue;
       const a = ms ? Math.max(0,(start-prev.utcMs)/ms) : 0;
       const b = ms ? Math.min(1,(end-prev.utcMs)/ms) : 1;
       included = true;
       sum.driveMs+=Math.min(end,p.utcMs)-Math.max(start,prev.utcMs);
-      sum.distance+=(distance-before.metrics.distance)*(b-a);
       const h = before.metrics.altitude;
       if (h!==null && altitude!==null && p.altitudeRef===prev.altitudeRef) {
         height(lerp(h,altitude,a));

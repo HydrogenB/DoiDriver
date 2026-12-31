@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Replay } from './Replay';
 import { Transfer } from './archive/Transfer';
 import { kilometers, meters } from './assistant';
-import { t } from './i18n';
+import { locale,t } from './i18n';
+import { ExportMedia } from './Export';
 import thailand from './thailand.json';
 import type { DriveProps } from './Drive';
 import type { TripSnapshot } from './recorder/web';
@@ -87,6 +88,8 @@ function Stats({trips}:{trips:TripSnapshot[]}) {
   const [month,setMonth] = useState('');
   const valid = !month || /^\d{4}-(0[1-9]|1[012])$/.test(month);
   const s = useMemo(()=>summarize(trips,valid && month || undefined),[trips,month,valid]);
+  const language=locale;
+  const recipe=useMemo(()=>({mode:'month' as const,summary:s,width:960,height:540,language,fps:30}),[s,language]);
   const seconds = Math.floor(s.driveMs/1000);
   const time = [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
   return <>
@@ -96,6 +99,7 @@ function Stats({trips}:{trips:TripSnapshot[]}) {
       <p>{t('tripCount')} <b>{s.tripCount}</b> · {t('distance')} <b>{kilometers(s.distance)} {t('km')}</b> · {t('driveTime')} <b>{time}</b></p>
       <p>{t('peakHeight')} <b>{meters(s.high)}</b> · {t('steepest')} <b>{s.maxGrade===null?'—':s.maxGrade.toFixed(1)+'%'}</b> · {t('ascent')} <b>{meters(s.ascent)}</b></p>
       {s.routes.length>0 && <Heatmap routes={s.routes}/>}
+      {month && <ExportMedia recipe={recipe}/>}
     </> : <p>{t('noMonthTrips')}</p>}
   </>;
 }

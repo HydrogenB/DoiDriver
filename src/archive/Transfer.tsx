@@ -11,6 +11,7 @@ function message(e:unknown) {
 }
 
 export function ExportTrip({trip,video}:{trip:TripSnapshot;video?:File}) {
+  const mediaLabel=video?.type==='image/gif'?'GIF':t('video');
   const [mode,setMode]=useState(video?'video':'raw');
   const [ready,setReady]=useState<File>();
   const [busy,setBusy]=useState(false);
@@ -42,8 +43,8 @@ export function ExportTrip({trip,video}:{trip:TripSnapshot;video?:File}) {
     <label>{t('export')} <select style={{maxWidth:'100%'}} value={mode} onChange={e=>{setReady(undefined);setMode(e.target.value);}}>
       <option value="raw">{t('raw')} · trip.json</option>
       <option value="zip">{t('archiveEdit')}</option>
-      {video && <option value="video">{t('video')} · {video.name}</option>}
-      {video && <option value="both">{t('video')} + {t('raw')} · ZIP</option>}
+      {video && <option value="video">{mediaLabel} · {video.name}</option>}
+      {video && <option value="both">{mediaLabel} + {t('raw')} · ZIP</option>}
     </select></label>
     {mode!=='video' && <p>{t('archivePrivacy')}</p>}
     {ready && <p>{ready.name} · {ready.size.toLocaleString()} B</p>}
@@ -95,21 +96,11 @@ export function Transfer({trip,save,children}:{trip?:TripSnapshot;save:(snapshot
   const [preview,setPreview]=useState<TripSnapshot>();
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
-  const [attachment,setAttachment]=useState<{trip:TripSnapshot;video:File}>();
-  function attach(trip:TripSnapshot,file?:File) {
-    if (!file) return setAttachment(undefined);
-    const suffix=file.name.match(/\.[a-zA-Z0-9]{1,8}$/)?.[0]??'';
-    const video=new File([file],'DoiDriver-video'+suffix,{type:file.type});
-    setAttachment({trip,video});
-  }
-  const videoInput=useRef<HTMLInputElement>(null);
   const root=useRef<HTMLFieldSetElement>(null);
   const version=useRef(0);
   function close() {
     version.current++;
-    if (videoInput.current) videoInput.current.value='';
     setPreview(undefined);
-    setAttachment(undefined);
     setBusy(false);
     setError('');
   }
@@ -127,8 +118,6 @@ export function Transfer({trip,save,children}:{trip?:TripSnapshot;save:(snapshot
       if (file) {
         const result=await openTrip(file);
         if (token===version.current) {
-          if (videoInput.current) videoInput.current.value='';
-          setAttachment(undefined);
           setPreview(result);
         }
       } else if (preview) {
@@ -158,12 +147,7 @@ export function Transfer({trip,save,children}:{trip?:TripSnapshot;save:(snapshot
       <button type="button" className="button secondary" onClick={close}>{t('close')}</button>
     </>}
     {active && !!active.fixes.length && <>
-      {children?.(active)}
-      <label style={{display:'block',marginBlock:10}}>{t('archiveAttach')}
-        <input ref={videoInput} key={active.trip.id+String(!!preview)} style={{maxWidth:'100%'}} type="file" accept="video/*"
-          onChange={e=>attach(active,e.target.files?.[0])}/>
-      </label>
-      <ExportTrip trip={active} video={attachment?.trip===active?attachment.video:undefined}/>
+      {children?.(active)??<ExportTrip trip={active}/>}
     </>}
   </fieldset>;
 }

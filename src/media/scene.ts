@@ -10,7 +10,7 @@ export {project,terrainHeight} from './terrain';
 export type {Terrain,Camera} from './terrain';
 export type {SceneState} from './timeline';
 
-type Output={width:number;height:number;language:Locale;fps:number};
+type Output={format?:'video'|'gif'|'png';width:number;height:number;language:Locale;fps:number};
 export type Layers=Partial<Record<'speed'|'altitude'|'grade'|'map',{x:number;y:number}>>;
 export type ReplayRecipe=Output & Cut & {camera:Camera;mode:'A'|'B'|'C';terrain?:Terrain;layers?:Layers};
 export type Recipe=ReplayRecipe | (Output & {summary:Summary;mode:'month'});

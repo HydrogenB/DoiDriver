@@ -124,11 +124,13 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   const download=page.waitForEvent('download');
   await page.locator('#library').getByRole('button',{name:'Download',exact:true}).click();
   assert.equal((await download).suggestedFilename(),'trip.json');
-  await page.locator('#library input[accept="video/*"]').setInputFiles({
-    name:'movie.webm',mimeType:'video/webm',buffer:Buffer.from('video')
-  });
+  assert.equal(await page.locator('#library input[accept="video/*"]').count(),0);
+  await page.context().setOffline(true);
+  await page.getByRole('button',{name:/Transparent overlay/}).click();
+  await page.getByLabel('Playback rate').selectOption('32');
+  await page.getByRole('button',{name:'Render locally'}).click();
   const selector=page.locator('#library select').filter({has:page.locator('option[value="both"]')});
-  await page.waitForFunction(()=>document.querySelector('#library option[value="video"]')?.selected);
+  await page.waitForFunction(()=>document.querySelector('#library select:has(option[value=both]) option[value=video]')?.selected);
   await page.getByRole('button',{name:'Prepare file'}).click();
   const clip=page.waitForEvent('download');
   await page.locator('#library').getByRole('button',{name:'Download',exact:true}).click();
