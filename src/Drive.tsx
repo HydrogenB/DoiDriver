@@ -1,11 +1,20 @@
-import { Report } from './Report';
+import { pinLabel } from './map/markers';
+import type { Pin } from './areas/install';
+import { terrainAttribution } from './map/cache';
+import { distanceBetween } from '../public/trip.js';
+import type { currentPark } from './core/parks';
+import { Report, type ReportSelection } from './Report';
 import { Areas } from './areas/Areas';
 import { About } from './About';
-import { t, choice, type Choice } from './i18n';
+import { locale, t, choice, type Choice } from './i18n';
 import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { answer, gradeLabel, integer, kilometers, meters, percent } from './assistant';
 
 export type Snapshot = Readonly<{
+  park: ReturnType<typeof currentPark>;
+  previewPins: boolean;
+  activePin: (ReportSelection & {choices:Pin[]}) | null;
+  location: {lat:number; lon:number} | null;
   altitude: number | null;
   gpsAltitude: number | null;
   grade: number | null;
@@ -37,6 +46,8 @@ export type Snapshot = Readonly<{
 export type DriveProps = {
   snapshot: Snapshot;
   actions: {
+    choosePin(pin:Pin):void;
+    dismissPin(): void;
     language(value: Choice): void;
     record(): void;
     follow(): void;
@@ -79,7 +90,44 @@ function Compass({ heading, good }: Pick<Snapshot, 'heading' | 'good'>) {
   </div>;
 }
 
+function PinDetails({snapshot:s,choose,close,edit}:{snapshot:Snapshot;choose:(pin:Pin)=>void;close:()=>void;edit:()=>void}) {
+  if (!s.activePin) return null;
+  const {area,pin,choices}=s.activePin;
+  const name=pin.name[locale]||pin.name.th||pin.name.en;
+  const point=pin.access?.point;
+  const unknown=t('pinUnknown');
+  return <section id="pin-details" className="panel" aria-labelledby="pin-name">
+    <button className="button secondary" onClick={close}>{t('close')}</button>
+    {choices.length>1 && <select aria-label={t('nearbyPins')} value={pin.id}
+      onChange={e=>choose(choices[e.target.selectedIndex])}>
+      {choices.map((p,i)=><option key={p.id} value={p.id}>{i+1}/{choices.length} · {pinLabel(p)}</option>)}
+    </select>}
+    {name && name!==t(pin.category) && <strong>{t(pin.kind??pin.category)}</strong>}
+    {pin.closed && <b> · {t('pinClosed')}</b>}
+    <h2 id="pin-name">{name||t(pin.kind??pin.category)}</h2>
+    {area.channel==='preview' && <b>{t('areaPreview')}</b>}
+    <p>{t('entrance')} · {point ? point[1].toFixed(5)+', '+point[0].toFixed(5) : unknown}
+      {point && s.location && <><br/>{t('straightLine')} · {meters(distanceBetween(s.location,{lat:point[1],lon:point[0]}))}</>}</p>
+    <p>{t('pinHours')} · {pin.hours||unknown}<br/>{t('pinFee')} · {pin.fee||unknown}</p>
+    <small>{area.name[locale]} · {area.version} · {pin.source} · {pin.license}</small>
+    <button className="button secondary" onClick={edit}>{t('editPin')}</button>
+  </section>;
+}
+
+function MapCredits(){
+  return <div id="credits">
+    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>
+    <details><summary aria-label={t('mapSources')}>Mapzen / AWS</summary>
+      <div>{terrainAttribution} · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
+        target="_blank" rel="noreferrer">{t('mapSources')}</a></div>
+    </details>
+  </div>;
+}
+
 export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
+  const [editing,setEditing]=useState<ReportSelection|null>(null);
+  const editDialog=useRef<HTMLDialogElement>(null);
+  useLayoutEffect(()=>{ if(editing)editDialog.current?.showModal(); },[editing]);
   const details = useRef<HTMLDialogElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const [messages, setMessages] = useState<string[]>([]);
@@ -99,13 +147,24 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     <div id="drive">
       <div id="map" hidden={!s.mapVisible}/>
       <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
+      {s.mapVisible && <MapCredits/>}
       <div id="alerts">
+        {s.park && <span id="park-name">{s.park==='uncertain' ? t('unsurePark') : <>
+          {s.park.area.channel==='preview' && <small>{t('previewPark')}</small>}
+          <strong>{s.park.park.name[locale]||s.park.park.name.th||s.park.park.name.en}</strong>
+        </>}</span>}
+        {s.previewPins && s.mapVisible && <span id="preview-pins">{t('previewPins')}</span>}
         <span id="mode" hidden={!s.demo}>{t('demo')}</span>
         <span id="network" hidden={s.online}>{t('offline')}</span>
         <span id="notice" role="status" hidden={!s.notice}>{s.notice}</span>
         <button id="map-retry" hidden={!s.retry} onClick={actions.retry}>{t('retry')}</button>
       </div>
+      {s.mapVisible && <PinDetails snapshot={s} choose={actions.choosePin} close={actions.dismissPin} edit={()=>setEditing(s.activePin)}/>}
     </div>
+    {editing && <dialog id="edit-pin" ref={editDialog} onClose={()=>setEditing(null)} aria-label={t('editPin')}>
+      <button className="button secondary" onClick={()=>editDialog.current?.close()}>{t('close')}</button>
+      <Report key={editing.area.id+'/'+editing.pin.id} online={s.online} selected={editing}/>
+    </dialog>}
     {s.tip && !s.notice && <small role="status" style={{position:'fixed',bottom:'4.5rem',left:'50%',
       transform:'translateX(-50%)',whiteSpace:'nowrap',background:'#14352e',color:'white',padding:'4px 8px',zIndex:5}}>
       {t('tip')}</small>}
@@ -180,7 +239,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         </form>
       </section>
       <Areas locked={s.busy || s.recording}/>
-      <Report online={s.online}/>
+      {!editing && <Report online={s.online}/>}
       <About/>
       <footer>{t('safety')}</footer>
     </dialog>

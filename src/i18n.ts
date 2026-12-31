@@ -3,6 +3,20 @@ import thailand from './thailand.json';
 export type Locale = 'th' | 'en';
 export type Choice = Locale | 'auto';
 export const messages = {
+  gate:{th:'ด่านอุทยาน',en:'Park gate'},
+  crossing:{th:'จุดตัดแนวเขต',en:'Boundary crossing'},
+  unsurePark:{th:'แนวเขตไม่ชัดเจน',en:'Boundary uncertain'},
+  nearbyPins:{th:'หมุดที่อยู่ใกล้กัน',en:'Pins close together'},
+  previewPins:{th:'หมุดทดลอง',en:'Preview pins'},
+  previewPark:{th:'เขตทดลอง',en:'Preview boundary'},
+  mapSources:{th:'ที่มาแผนที่',en:'Map credits'},
+  entrance:{th:'ทางเข้ารถ',en:'Vehicle entrance'},
+  straightLine:{th:'ระยะทางตรง',en:'Straight line'},
+  pinHours:{th:'วันและเวลาเปิด',en:'Opening hours'},
+  pinFee:{th:'ค่าบริการ',en:'Fee'},
+  pinClosed:{th:'ปิดแล้ว',en:'Closed'},
+  pinUnknown:{th:'ไม่ทราบ',en:'Unknown'},
+  editPin:{th:'เสนอแก้ไขหมุด',en:'Suggest an edit'},
   N: {th:'เหนือ', en:'North'},
   NE: {th:'ตะวันออกเฉียงเหนือ', en:'Northeast'},
   E: {th:'ตะวันออก', en:'East'},

@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {parkAt, currentPark} from '../src/core/parks.ts';
+import {pinLabel} from '../src/map/markers.ts';
+
+const square=(a,b)=>[[a,a],[b,a],[b,b],[a,b],[a,a]];
+const park={id:'one',name:{th:'เขาใหญ่',en:'Khao Yai'},polygon:[square(1,4),square(2,3)]};
+const pack={parks:[park]};
+const fix=(seq,lon=1.5,lat=1.5)=>({lat,lon,accuracyM:5,utcMs:seq*1000,seq,segmentId:1,tripId:'a'});
+const pair=[fix(1),fix(2)];
+
+test('two clear fixes in one park, no nearest match at exit, holes, overlap or GPS loss',()=>{
+  assert.equal(parkAt(pack,pair),'เขาใหญ่');
+  for(const fixes of [[],[fix(1)], [fix(1),fix(1)], [fix(1),fix(17)], [fix(1),fix(2,0)],
+    [fix(1),fix(2,2.5,2.5)], [fix(1),{...fix(2),segmentId:2}], [fix(1),{...fix(2),tripId:'b'}]]) {
+    assert.equal(parkAt(pack,fixes),null);
+  }
+  const overlap={parks:[park,{...park,id:'two'}]};
+  assert.equal(parkAt(overlap,pair),null);
+  assert.equal(currentPark([pack,pack],pair),'uncertain');
+  assert.equal(currentPark([pack],pair,18000),null);
+});
+
+test('accuracy touching exterior or hole requires two clear new fixes',()=>{
+  for(const edge of [fix(2,1),fix(2,.99999),fix(2,1.99999,2.5),fix(2,2.00001,2.5)]){
+    assert.equal(currentPark([pack],[fix(1),edge]),'uncertain');
+    assert.equal(parkAt(pack,[edge,fix(3)]),null);
+    assert.equal(parkAt(pack,[edge,fix(3),fix(4)]),'เขาใหญ่');
+  }
+});
+
+test('both packs display four pin categories in Thai and English, preserving long names',async()=>{
+  for(const id of ['khao-yai','doi-inthanon']){
+    const area=JSON.parse(await readFile('data/'+id+'.json'));
+    assert.equal(new Set(area.pins.map(p=>p.category)).size,4);
+    for(const pin of area.pins) for(const language of ['en','th']){
+      const label=pinLabel(pin,language);
+      assert.ok(label.length);
+      assert.ok(label.includes(pin.name[language]||pin.name.th||pin.name.en));
+    }
+  }
+  const name={th:'ชื่ออุทยานแห่งชาติ'.repeat(8),en:'Long park name '.repeat(8)};
+  for(const language of ['th','en'])assert.ok(pinLabel({name,category:'park'},language).includes(name[language]));
+});
+
+test('offline pins, bilingual park below compass, compact credits, and selected report',async ctx=>{
+  const {chromium}=await import('playwright');
+  const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+  ctx.after(()=>browser.close());
+  const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:720},serviceWorkers:'block'});
+  page.setDefaultTimeout(30000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!=='http://localhost')return route.abort();
+    return route.fulfill({path:'dist'+(url.pathname==='/'?'/index.html':url.pathname)});
+  });
+  await page.addInitScript(()=>{
+    navigator.geolocation.watchPosition=cb=>{
+      window.gps=([longitude,latitude])=>cb({timestamp:Date.now(),coords:{longitude,latitude,accuracy:5}});
+      return 1;
+    };
+  });
+  await page.goto('http://localhost/');
+  await page.click('#more');
+  await page.selectOption('#language','en');
+  await page.locator('#areas button').last().click();
+  await page.waitForSelector('#areas [data-installed]');
+  await page.click('#close');
+  await page.waitForSelector('#preview-pins');
+  const area=JSON.parse(await readFile('data/doi-inthanon.json'));
+  const pin=area.pins.find(p=>p.category==='viewpoint' && parkAt(area,[1,2].map(i=>fix(i,...p.point))));
+  // A real tap on an overlapping pair should still reach both individual points.
+  const overlap=await page.evaluate(()=>{
+    const points=[...document.querySelectorAll('.poi')].map(el=>el.getBoundingClientRect());
+    for(const p of points){
+      if(p.x<0 || p.x+p.width>innerWidth || p.y<120 || p.y>400)continue;
+      const x=p.x+p.width/2, y=p.y+p.height/2;
+      if(document.elementsFromPoint(x,y).filter(el=>el.matches('.poi')).length>1)return {x,y};
+    }
+  });
+  assert.ok(overlap);
+  await page.mouse.click(overlap.x,overlap.y);
+  await page.waitForSelector('#pin-details select');
+  assert.ok(await page.locator('#pin-details option').count()>1);
+  await page.click('#pin-details button:first-child');
+  await page.context().setOffline(true);
+  await page.click('#record');
+  await page.waitForFunction(()=>window.gps && document.querySelector('#record').textContent==='Stop');
+  await page.evaluate(p=>window.gps(p),pin.point);
+  await page.waitForSelector('.car');
+  assert.equal(await page.locator('#park-name').count(),0);
+  await page.evaluate(p=>window.gps(p),pin.point);
+  for(const language of ['en','th']){
+    if(language==='th'){
+      await page.click('#more');
+      await page.selectOption('#language','th');
+      await page.click('#close');
+    }
+    await page.waitForSelector('#park-name');
+    assert.equal(await page.textContent('#park-name strong'),area.name[language]);
+    const name=await page.locator('#park-name').boundingBox();
+    const compass=await page.locator('.compass').boundingBox();
+    assert.ok(name.y>=compass.height && name.x+name.width<160);
+    for(const category of ['toilet','shops','viewpoint','park']){
+      const poi=page.locator('.poi.'+category).first();
+      assert.ok((await poi.getAttribute('aria-label')).includes(language==='th'?'ข้อมูลทดลอง':'Preview'));
+    }
+  }
+  assert.equal(await page.locator('#credits details').evaluate(el=>el.open),false);
+  await page.click('#credits summary');
+  assert.match(await page.innerText('#credits'),/NOAA/);
+  await page.click('#credits summary');
+  const button=page.locator('.poi.viewpoint').nth(area.pins.filter(p=>p.category==='viewpoint').indexOf(pin));
+  await button.waitFor();
+  const box=await button.boundingBox();
+  await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+  await page.selectOption('#pin-details select',pin.id);
+  await page.waitForSelector('#pin-details');
+  assert.match(await page.innerText('#pin-details'),/ทางเข้ารถ.*ไม่ทราบ/);
+  const details=await page.locator('#pin-details').boundingBox();
+  const hud=await page.locator('#hud').boundingBox();
+  assert.ok(details.y+details.height<hud.y);
+  await page.click('#pin-details button:last-child');
+  await page.waitForSelector('#edit-pin #report form');
+  assert.equal(await page.locator('#edit-pin input[name=name]').inputValue(),pin.name.th);
+  assert.deepEqual(errors,[]);
+});

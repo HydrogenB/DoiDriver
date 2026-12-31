@@ -1,5 +1,7 @@
 import { t, locale, chooseLanguage, updateLanguage, countryAt } from '../src/i18n.ts';
-import {areaSlots,pinAreas} from '../src/areas/install.ts';
+import {currentPark} from '../src/core/parks.ts';
+import {showMarkers} from '../src/map/markers.ts';
+import {installedAreas,areaSlots,pinAreas} from '../src/areas/install.ts';
 import {prepareCache, terrainAttribution} from '../src/map/cache.ts';
 import {terrainRequest} from '../src/map/terrain.ts';
 import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints } from './trip.js';
@@ -41,6 +43,39 @@ let tileFailures = 0;
 let mapTimer;
 let connectionLost = false;
 let lastFixAt = null;
+let parkFixes = [];
+let areas = [];
+let areaTrip;
+let areaRevision = 0;
+let activePin = null;
+let removePins = [];
+let drawnAreas, drawnMap, drawnLanguage;
+
+function refreshAreas() {
+  const revision = ++areaRevision;
+  areaTrip = recorder?.recording || '';
+  activePin = null;
+  areas = [];
+  installedAreas(areaTrip).then(packs => {
+    if (revision !== areaRevision) return;
+    areas = packs;
+    render();
+  }).catch(() => {
+    if (revision === areaRevision) { notice ||= 'areaFailed'; render(); }
+  });
+}
+
+function drawPins(map) {
+  if (drawnAreas === areas && drawnMap === map && drawnLanguage === locale) return;
+  removePins.forEach(remove => remove());
+  drawnMap = map;
+  drawnAreas = areas;
+  drawnLanguage = locale;
+  removePins = areas.map(area => showMarkers(map,area,(area,pin,choices) => {
+    activePin = {area,pin,choices};
+    render();
+  }));
+}
 
 const currentTrip = () => demo ?? trip;
 const currentPoint = () => demo ? demo.points.at(-1) : position ?? trip.points.at(-1);
@@ -53,6 +88,7 @@ function setNotice(message) {
 }
 function render() {
   const map = mapRef.current;
+  if (!busy && areaTrip !== (recorder?.recording || '')) refreshAreas();
   const active = currentTrip();
   const point = currentPoint();
   const good = Boolean(demo || goodFix());
@@ -65,7 +101,11 @@ function render() {
     ? (demo ? t('sample') : !good ? t('last') + ' · ' + gpsSource
       : point.verticalAccuracy == null ? gpsSource : t('vertical') + ' ±' + meters(point.verticalAccuracy))
     : terrain ? t('model') : point ? t('unavailable') : '';
+  const gpsLive = good && !demo && gpsState === 'accuracy';
   publish({
+    park: gpsLive ? currentPark(areas,parkFixes) : null,
+    previewPins: areas.some(area => area.channel==='preview'),
+    activePin, location: gpsLive ? position : null,
     altitude: point?.altitude ?? (terrain ? ground / 1.5 : null),
     gpsAltitude: point?.altitude ?? null,
     heading: good && Number.isFinite(point?.heading) ? point.heading : null,
@@ -110,7 +150,7 @@ function initMap() {
         if (mapRef.current === map) byId('map').dataset.terrain = state;
       }));
     const map = mapRef.current = new maplibregl.Map({
-      container: 'map', attributionControl: { compact: true },
+      container: 'map', attributionControl: false,
       center: point ? [point.lon, point.lat] : [98.487, 18.588],
       zoom: point ? 14 : 12, pitch: 65, maxPitch: 80,
       style: {
@@ -137,6 +177,10 @@ function initMap() {
     element.className = 'car';
     marker = new maplibregl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'map' });
 
+    const zoomPins = () => map.getContainer().classList.toggle('poi-names',map.getZoom()>=15);
+    zoomPins();
+    map.on('zoomend',zoomPins);
+    drawPins(map);
     map.on('load', render);
     map.on('movestart', event => { if (event.originalEvent) following = false; });
     map.on('idle', () => {
@@ -171,6 +215,7 @@ function initMap() {
 function updateMap() {
   const map = mapRef.current;
   if (!map || !marker) return;
+  drawPins(map);
   const points = currentTrip().points;
   const point = currentPoint() ?? points.at(-1);
   const lines = routeSegments(drawingPoints(points)).filter(segment => segment.length > 1)
@@ -198,6 +243,8 @@ function recoverMap() {
   tileFailures = 0;
   clearTimeout(mapTimer);
   if (map) {
+    removePins.forEach(remove => remove());
+    removePins = [];
     marker?.remove();
     map.remove();
     mapRef.current = null;
@@ -355,6 +402,7 @@ function clearTrip() {
   live = initialState();
   position = null;
   lastFixAt = null;
+  parkFixes = [];
   pendingGap = 0;
   clearTimeout(tipTimer);
   tip = false;
@@ -417,6 +465,7 @@ function onEvent({state,received,error,more,attached}) {
     following = true;
     keepScreenOn();
   } else if (state) {
+    if (state.accepted) parkFixes = [...parkFixes.slice(-1),state.accepted];
     project(state);
     if (more) return;
     if (!nativeMode && hiddenAt !== null) pendingGap = Math.max(pendingGap, received - (lastFixAt ?? hiddenAt));
@@ -425,6 +474,7 @@ function onEvent({state,received,error,more,attached}) {
     gpsState = 'accuracy';
     if (following) centerMap(position,600);
   } else if (error === 'signal') {
+    parkFixes = [];
     gpsState = 'retryGps';
   } else {
     screenLock?.release().catch(() => {});
@@ -478,6 +528,8 @@ function reset() {
 }
 
 export const actions = {
+  choosePin: pin => { activePin = {...activePin,pin}; render(); },
+  dismissPin: () => { activePin = null; render(); },
   language: value => { chooseLanguage(value); render(); },
   record: () => record(), resume: () => record(true),
   select: id => control(() => load(id)),
@@ -515,6 +567,9 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
       tipTimer = setTimeout(() => { tip = false; render(); }, duration);
     }
   }
+  window.addEventListener('areas-changed', () => {
+    if (!recorder?.recording) refreshAreas();
+  });
   window.addEventListener('online', recoverMap);
   window.addEventListener('offline', () => {
     mapRef.current?.setLayoutProperty('osm','visibility','none');
@@ -530,6 +585,7 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
     if (native) syncNative();
     else showTip();
     if (recorder?.recording && lastFixAt !== null && !goodFix() && gpsState !== 'gpsLost') {
+      parkFixes = [];
       gpsState = 'gpsLost';
       render();
     }
