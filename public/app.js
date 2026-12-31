@@ -391,8 +391,17 @@ async function control(work) {
   } finally { busy = false; render(); }
 }
 
-function onEvent({state,received,error,more}) {
-  if (state) {
+function onEvent({state,received,error,more,attached}) {
+  if (attached) {
+    ++loadVersion;
+    clearTrip();
+    demo = null;
+    selected = attached;
+    notice = '';
+    gpsState = 'กำลังหา GPS…';
+    following = true;
+    keepScreenOn();
+  } else if (state) {
     project(state);
     if (more) return;
     if (!nativeMode && hiddenAt !== null) pendingGap = Math.max(pendingGap, received - (lastFixAt ?? hiddenAt));
@@ -488,7 +497,7 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
   window.addEventListener('offline', render);
   window.addEventListener('resize', render);
   function syncNative() {
-    if (!busy && recorder?.recording && !document.hidden) {
+    if (!busy && recorder?.needsSync && !document.hidden) {
       recorder.heartbeat().catch(() => setNotice('อ่าน GPS ไม่ได้ กำลังลองใหม่'));
     }
   }

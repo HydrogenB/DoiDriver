@@ -113,7 +113,19 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
     if (!/^\/[\w/-]+\.\w+$/.test(file)) return route.abort();
     return route.fulfill({path:'dist'+file}).catch(()=>route.abort());
   });
-  await page.exposeFunction('bridgeExecute',args=>bridge.execute(args));
+  let loseStatus = false;
+  await page.exposeFunction('bridgeExecute',async args=>{
+    const result = await bridge.execute(args);
+    if (args.op==='start') {
+      loseStatus = true;
+      throw Error('lost response after commit');
+    }
+    if (args.op==='status' && loseStatus) {
+      loseStatus = false;
+      throw Error('status offline');
+    }
+    return result;
+  });
   await page.addInitScript(()=>{
     window.androidBridge = {};
     window.Capacitor = {
@@ -139,4 +151,41 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
   await page.click('#reset');
   await page.waitForSelector('#history',{state:'detached'});
   assert.equal(call('list').trips.length,0);
+});
+
+test('native failed stop fences callbacks after SQLite recovers',async t=>{
+  const {call,bridge,db} = fixture('android');
+  t.after(()=>db.close());
+  const ui = createNativeRecorder(bridge);
+  const id = await ui.start('start');
+  call('location',{generation:id,fix:point(1)});
+  db.exec("CREATE TRIGGER full BEFORE UPDATE ON trips BEGIN SELECT RAISE(ABORT,'full'); END");
+  await assert.rejects(ui.stop(id),/full/);
+  db.exec('DROP TRIGGER full');
+  call('location',{generation:id,fix:point(2)});
+  assert.equal((await ui.readTrip(id)).fixes.length,1);
+  assert.equal((await ui.status()).tripId,null);
+  assert.equal((await ui.readTrip(id)).trip.state,'interrupted');
+  const {generation} = call('start',{id,requestId:'resume'});
+  call('location',{generation,fix:point(3)});
+  assert.equal((await ui.readTrip(id)).fixes.length,2);
+});
+
+test('native committed start survives a lost response and transient status outage',async t=>{
+  const {call,bridge,db} = fixture('ios');
+  t.after(()=>db.close());
+  let offline = true;
+  const ui = createNativeRecorder({async execute(args){
+    const result = await bridge.execute(args);
+    if (offline) throw Error('bridge lost');
+    return result;
+  }});
+  await assert.rejects(ui.start('r1'),/bridge lost/);
+  const {tripId} = call('status');
+  assert.ok(tripId);
+  offline = false;
+  await ui.heartbeat();
+  assert.equal(ui.recording,tripId);
+  await ui.stop(tripId);
+  assert.equal(call('status').tripId,null);
 });

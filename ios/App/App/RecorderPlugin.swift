@@ -30,6 +30,7 @@ private final class Recorder: NSObject, CLLocationManagerDelegate {
     private var manager: CLLocationManager?
     private var pending: CAPPluginCall?
     private var generation: String?
+    private var tripId: String?
 
     private func run(_ command: [String: Any]) throws -> [String: Any] {
         if store == nil { store = try Store() }
@@ -61,6 +62,7 @@ private final class Recorder: NSObject, CLLocationManagerDelegate {
             guard let options = call.options as? [String: Any] else { throw Failure.storage }
             let result = try run(options)
             if let token = result["generation"] as? String, let gps = manager {
+                tripId = result["tripId"] as? String
                 generation = token
                 gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation
                 gps.activityType = .automotiveNavigation
@@ -74,6 +76,10 @@ private final class Recorder: NSObject, CLLocationManagerDelegate {
             }
             call.resolve(result)
         } catch {
+            // The main run loop serializes this fence with every GPS callback.
+            if call.getString("op") == "stop", call.getString("id") == tripId {
+                interrupt("storage")
+            }
             if generation == nil && pending == nil { releaseGPS() }
             call.reject((error as? Failure) == .active ? "active" : "storage")
         }
@@ -88,6 +94,7 @@ private final class Recorder: NSObject, CLLocationManagerDelegate {
         manager?.delegate = nil
         manager = nil
         generation = nil
+        tripId = nil
     }
 
     private func interrupt(_ reason: String) {

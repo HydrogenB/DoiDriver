@@ -43,6 +43,9 @@ function append(active:Row,owner:{resume:boolean},c:Command) {
   run('UPDATE trips SET data=?,core=? WHERE id=?',
     json({...active,seq:fix.seq,lastUTC:fix.utcMs}),json(next),id);
 }
+// This fence lives outside SQLite so a rollback cannot re-enable the writer.
+// If the runtime itself is lost, boot reconciles the abandoned generation.
+let stoppedGeneration:string|undefined;
 function execute(c:Command) {
   if (c.op==='boot') {
     run('CREATE TABLE IF NOT EXISTS trips(id TEXT PRIMARY KEY,data TEXT NOT NULL,core TEXT NOT NULL)');
@@ -53,7 +56,11 @@ function execute(c:Command) {
   }
   const [token] = run('SELECT data FROM writer');
   const owner = token ? parse(token) : null;
-  const active = owner ? read(owner.id) : null;
+  let active = owner ? read(owner.id) : null;
+  if (active && owner.generation===stoppedGeneration) {
+    close(active,null,'storage');
+    active = null;
+  }
   switch (c.op) {
     case 'boot':
     case 'interrupt':
@@ -87,6 +94,7 @@ function execute(c:Command) {
     }
     case 'stop':
       if (active && active.id===c.id) {
+        stoppedGeneration = owner.generation;
         close(active,c.now);
         return {stopped:true};
       }

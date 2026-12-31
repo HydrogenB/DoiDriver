@@ -4,14 +4,16 @@ import type {Fix, State, Trip} from '../core/model';
 import type {RecorderPort,Status,TripSnapshot} from './web';
 
 type Bridge = {execute(args:Record<string,unknown>):Promise<unknown>};
-type Event = {state?:State;received?:number;more?:boolean;error?:string};
+type Event = {attached?:string;state?:State;received?:number;more?:boolean;error?:string};
 const plugin = registerPlugin<Bridge>('DoiRecorder');
 
 class NativeRecorder implements RecorderPort {
   private state = initialState();
   private active:string|null = null;
+  private uncertain = false;
   private pending?:Promise<void>;
   constructor(private bridge:Bridge,private emit:(event:Event)=>void) {}
+  get needsSync() {return this.uncertain || !!this.active;}
   get recording() {return this.active;}
   private call<T>(op:string,args:Record<string,unknown>={}) {
     return this.bridge.execute({op,...args}) as Promise<T>;
@@ -42,16 +44,24 @@ class NativeRecorder implements RecorderPort {
     return {trip,segments,fixes:await this.pages(id,0,trip.seq,'page')};
   }
   async attach() {
+    this.uncertain = true;
     this.active = (await this.status()).tripId;
+    this.uncertain = false;
     this.state = initialState();
     if (this.active) await this.heartbeat();
   }
   async start(requestId:string,id?:string) {
-    const {tripId} = await this.call<{tripId:string}>('start',{requestId,id});
-    if (this.active!==tripId && (await this.status()).tripId===tripId) {
+    // An older status poll must not clear this attempt's recovery flag.
+    await this.pending?.catch(()=>{});
+    // A rejected response can still have committed. Keep polling from an idle
+    // UI until the native writer is known, without sending a second start.
+    this.uncertain = true;
+    const {tripId,generation} = await this.call<{tripId:string;generation?:string}>('start',{requestId,id});
+    if (this.active!==tripId && (generation || (await this.status()).tripId===tripId)) {
       this.active = tripId;
       this.state = initialState();
     }
+    this.uncertain = false;
     return tripId;
   }
   resume(id:string) {return this.start(crypto.randomUUID(),id);}
@@ -66,13 +76,21 @@ class NativeRecorder implements RecorderPort {
     return this.pending;
   }
   private async poll() {
-    const id = this.active;
-    if (!id) return;
+    let id = this.active;
+    if (!this.needsSync) return;
     const {tripId,seq} = await this.status();
     if (id!==this.active) return;
+    this.uncertain = false;
+    if (!id) {
+      if (!tripId) return;
+      this.active = id = tripId;
+      this.state = initialState();
+      this.emit({attached:id});
+    }
     if (id!==tripId) {
-      this.active = null;
       const row = (await this.list()).find(t=>t.id===id) as (Trip & {error?:string})|undefined;
+      if (id!==this.active) return;
+      this.active = null;
       this.emit({error:row?.error || 'interrupted'});
       return;
     }

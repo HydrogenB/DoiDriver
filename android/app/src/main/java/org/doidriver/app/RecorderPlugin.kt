@@ -21,11 +21,13 @@ internal object Recording {
     private var instance: RecorderCore? = null
     fun core(app: Context) = instance ?: RecorderCore(app).also { instance = it }
     var generation: String? = null
+    var tripId: String? = null
     fun allowed(app: Context) = app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
         PackageManager.PERMISSION_GRANTED
 
     fun interrupt(app: Context, token: String, reason: String) {
         if (generation != token) return
+        tripId = null
         generation = null
         app.stopService(Intent(app, RecorderService::class.java))
         runCatching {
@@ -71,6 +73,7 @@ class RecorderPlugin : Plugin() {
                 val intent = Intent(app, RecorderService::class.java)
                 if (op == "start" && result.has("generation")) {
                     val token = result.getString("generation")!!
+                    Recording.tripId = result.getString("tripId")
                     Recording.generation = token
                     try {
                         ContextCompat.startForegroundService(app, intent.putExtra("token", token))
@@ -80,11 +83,17 @@ class RecorderPlugin : Plugin() {
                     }
                 }
                 if (result.optBoolean("stopped")) {
+                    Recording.tripId = null
                     Recording.generation = null
                     app.stopService(intent)
                 }
                 call.resolve(result)
             } catch (error: Exception) {
+                // GPS callbacks run on this same thread, so none can slip between
+                // the failed transaction and invalidating the matching generation.
+                if (op == "stop" && Recording.tripId == call.getString("id")) {
+                    Recording.generation?.let { Recording.interrupt(app,it,"storage") }
+                }
                 call.reject(if (error.message?.contains("Error: active") == true) "active" else "storage")
             }
         }
