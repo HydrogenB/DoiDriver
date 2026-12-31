@@ -25,15 +25,22 @@ self.addEventListener('install',event=>event.waitUntil(install()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
   const old = (await caches.keys()).filter(key=>key.startsWith('doitrip-') && key!==cacheName);
   await Promise.all(old.map(key=>caches.delete(key)));
-  await self.clients.claim();
 })()));
 
 self.addEventListener('message',event=>{
-  if (event.data!=='check-shell') return;
+  if (event.data?.type!=='check-shell') return;
   event.waitUntil((async()=>{
+    const reply = ready=>event.ports[0].postMessage(ready);
+    if (event.data.release!==cacheName) return reply(false);
+    if (event.data.claim) {
+      // claim() is scope-wide. Never take over an unrelated first-load tab.
+      const windows = await self.clients.matchAll({type:'window',includeUncontrolled:true});
+      if (windows.length!==1 || windows[0].id!==event.source.id) return reply(false);
+      await self.clients.claim();
+    }
     const cache = await caches.open(cacheName);
     const paths = new Set((await cache.keys()).map(req=>new URL(req.url).pathname));
-    event.ports[0].postMessage(Object.keys(assets).every(path=>paths.has(path)));
+    reply(Object.keys(assets).every(path=>paths.has(path)));
   })());
 });
 

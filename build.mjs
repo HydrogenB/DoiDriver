@@ -26,8 +26,24 @@ for (const path of paths) {
   if (path==='sw.js' || !(await stat('dist/'+path)).isFile()) continue;
   assets['/'+path] = digest(await readFile('dist/'+path));
 }
+// Fingerprint the unmarked shell first to avoid a self-referential hash.
+const template = await readFile('dist/sw.js','utf8');
+const version = digest(template + JSON.stringify(assets)).slice(0,16);
+const integrity = path => 'sha256-' + Buffer.from(assets[path],'hex').toString('base64');
+// Populate this document's module map before recording can start. Even an
+// uncontrolled first visit must not import a new media module mid-trip.
+const html = (await readFile('dist/index.html','utf8')).replace('<head>',
+  '<head>\n<meta name="doi-release" content="doitrip-'+version+'">')
+  .replace('<script type="module" src="/app.js"></script>',
+    '<script type="module" src="/media.js" integrity="'+integrity('/media.js')+'"></script>\n'+
+    '<script type="module" src="/app.js" integrity="'+integrity('/app.js')+'"></script>');
+if (!html.includes('name="doi-release"') || !html.includes('src="/media.js" integrity=')) {
+  throw Error('Missing release markers in the app shell');
+}
+await writeFile('dist/index.html',html);
+assets['/index.html'] = digest(html);
 const manifest = JSON.stringify(assets);
 await writeFile('dist/assets.json',manifest);
 assets['/assets.json'] = digest(manifest);
-const worker = (await readFile('dist/sw.js','utf8')).replace('BUILD_ASSETS',JSON.stringify(assets));
-await writeFile('dist/sw.js',worker.replace('BUILD_VERSION',digest(worker).slice(0,16)));
+const worker = template.replace('BUILD_ASSETS',JSON.stringify(assets));
+await writeFile('dist/sw.js',worker.replace('BUILD_VERSION',version));

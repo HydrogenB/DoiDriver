@@ -36,13 +36,19 @@ async function shellReady() {
     return Object.keys(files).length > 0;
   }
   if (!navigator.serviceWorker) return false;
+  const release = document.querySelector<HTMLMetaElement>('meta[name="doi-release"]')?.content;
+  if (!release) return false;
   const registration = await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});
   return new Promise<boolean>(resolve=>{
     const channel = new MessageChannel();
     const finish = (ok:boolean) => {clearTimeout(timeout); channel.port1.close(); resolve(ok);};
     const timeout = setTimeout(()=>finish(false),15000);
     channel.port1.onmessage = event=>finish(event.data===true);
-    navigator.serviceWorker.ready.then(()=>registration.active?.postMessage('check-shell',[channel.port2]));
+    navigator.serviceWorker.ready.then(()=>{
+      const controller = navigator.serviceWorker.controller;
+      (controller ?? registration.active)?.postMessage(
+        {type:'check-shell',release,claim:!controller},[channel.port2]);
+    });
   });
 }
 

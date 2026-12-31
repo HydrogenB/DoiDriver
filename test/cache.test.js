@@ -34,7 +34,9 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   const digest = body => createHash('sha256').update(body).digest('hex');
   const next = css + '\n/* new release */';
   const inventory = await readFile('dist/assets.json','utf8');
-  const updated = inventory.replace(digest(css),digest(next));
+  const html = await readFile('dist/index.html','utf8');
+  const nextHtml = html.replace(/doitrip-[a-f0-9]+/,'doitrip-33333333');
+  const updated = inventory.replace(digest(css),digest(next)).replace(digest(html),digest(nextHtml));
   let version = 1;
   const server = createServer(async(req,res)=>{
     const path = req.url === '/' ? '/index.html' : req.url;
@@ -44,8 +46,9 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
       let body = await readFile('dist'+path);
       if (path==='/style.css' && version>1) body = next;
       if (path==='/sw.js' && version===2) body = sw.replace(/doitrip-[a-f0-9]+/,'doitrip-bad');
+      if (path==='/index.html' && version===3) body = nextHtml;
       if (path==='/assets.json' && version===3) body = updated;
-      if (path==='/sw.js' && version===3) body = sw.replace(digest(css),digest(next))
+      if (path==='/sw.js' && version===3) body = sw.replace(digest(css),digest(next)).replace(digest(html),digest(nextHtml))
         .replace(digest(inventory),digest(updated)).replace(/doitrip-[a-f0-9]+/,'doitrip-33333333');
       res.setHeader('Content-Type',mime[path.split('.').pop()] ?? 'application/octet-stream');
       res.end(body);
@@ -157,4 +160,62 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   await reopened.waitForSelector('#map[data-terrain="stored"]');
   assert.deepEqual((await reopened.evaluate(()=>window.saved())).sort(),[1,1,2,2,3]);
   assert.equal(await reopened.locator('#mode').isVisible(),false);
+});
+test('cache first visit recording survives a new release before worker registration',{timeout:45000},async t=>{
+  const digest = body => createHash('sha256').update(body).digest('hex');
+  const media = await readFile('dist/media.js','utf8');
+  const next = media+'\nexport const deployedDuringTrip=true;';
+  const inventory = await readFile('dist/assets.json','utf8');
+  const html = await readFile('dist/index.html','utf8');
+  const sri = body=>createHash('sha256').update(body).digest('base64');
+  const nextHtml = html.replace(/doitrip-[a-f0-9]+/,'doitrip-bbbb').replace(sri(media),sri(next));
+  const updated = inventory.replace(digest(media),digest(next)).replace(digest(html),digest(nextHtml));
+  let deploy = false;
+  const server = createServer(async(req,res)=>{
+    const path=req.url==='/'?'/index.html':req.url;
+    try {
+      if (!/^\/[\w/-]+\.\w+$/.test(path)) throw Error();
+      let body = await readFile('dist'+path);
+      if (deploy && path==='/media.js') body=next;
+      if (deploy && path==='/index.html') body=nextHtml;
+      if (deploy && path==='/assets.json') body=updated;
+      if (deploy && path==='/sw.js') body=body.toString().replace(digest(media),digest(next)).replace(digest(html),digest(nextHtml))
+        .replace(digest(inventory),digest(updated)).replace(/doitrip-[a-f0-9]+/,'doitrip-bbbb');
+      const mime={js:'text/javascript',html:'text/html',css:'text/css'};
+      res.setHeader('Content-Type',mime[path.split('.').pop()] ?? 'application/octet-stream');
+      res.end(body);
+    } catch {res.writeHead(404).end();}
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const browser=await chromium.launch({args:['--disable-webgl']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.addInitScript(()=>{
+    navigator.geolocation.watchPosition=()=>1;
+    if (navigator.serviceWorker.controller) return;
+    const start=navigator.serviceWorker.register.bind(navigator.serviceWorker);
+    navigator.serviceWorker.register=(...args)=>new Promise(resolve=>{
+      window.releaseRegistration=()=>resolve(start(...args));
+    });
+  });
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.click('#record');
+  await page.waitForFunction(()=>document.querySelector('#record').textContent==='หยุด');
+  deploy=true;
+  await page.evaluate(()=>window.releaseRegistration());
+  await page.waitForFunction(async()=> (await navigator.serviceWorker.ready).active.state==='activated');
+  const result=await page.evaluate(async()=>({
+    media:Object.keys(await import('/media.js')).sort(),
+    claimed:Boolean(navigator.serviceWorker.controller),
+    recording:document.querySelector('#record').textContent,
+    offlineReady:document.querySelector('#cache-status').textContent.includes('เปิดแอปออฟไลน์ได้')
+  }));
+  assert.deepEqual(result,{media:['encode','probe'],claimed:false,recording:'หยุด',offlineReady:false});
+  await page.click('#record');
+  await page.waitForFunction(()=>document.querySelector('#record').textContent==='เริ่ม');
+  await page.context().setOffline(true);
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('#cache-status').textContent.includes('เปิดแอปออฟไลน์ได้'));
+  assert.equal(await page.evaluate(async()=> (await import('/media.js')).deployedDuringTrip),true);
 });
