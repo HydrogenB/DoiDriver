@@ -3,6 +3,11 @@ import thailand from './thailand.json';
 export type Locale = 'th' | 'en';
 export type Choice = Locale | 'auto';
 export const messages = {
+  length15:{th:'15 วิ',en:'15 s'},
+  length30:{th:'30 วิ',en:'30 s'},
+  length60:{th:'1 นาที',en:'1 min'},
+  length0:{th:'เวลาจริง',en:'Real time'},
+  customCut:{th:'ปรับเอง',en:'Adjust'},
   portrait:{th:'แนวตั้ง 9:16',en:'Portrait 9:16'},
   landscape:{th:'แนวนอน 16:9',en:'Landscape 16:9'},
   firstTrip:{th:'ยังไม่มีทริปในเครื่อง',en:'No saved trips yet'},

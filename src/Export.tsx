@@ -37,7 +37,7 @@ function message(e:unknown){
   return 'mediaFailed';
 }
 
-export function ExportMedia({recipe,onStart}:{recipe:Recipe;onStart?:()=>void}){
+export function ExportMedia({recipe,onStart,advanced=true}:{recipe:Recipe;advanced?:boolean;onStart?:()=>void}){
   const [format,setFormat]=useState<Recipe['format']>(recipe.mode==='month'?'png':'video');
   const [width,setWidth]=useState(1920);
   const vertical=recipe.height>recipe.width;
@@ -73,7 +73,7 @@ export function ExportMedia({recipe,onStart}:{recipe:Recipe;onStart?:()=>void}){
   }
   return <div className="export-media">
     {job.mode==='month'&&<canvas ref={preview} width={960} height={540}/>}
-    <div className="formats">
+    <div className="formats" hidden={!advanced&&!invalid}>
       <label>{t('mediaSize')}<br/>
         <select disabled={busy} value={width} onChange={e=>setWidth(Number(e.target.value))}>
           <option value={1920}>1080p · {vertical?'1080×1920':'1920×1080'}</option>
@@ -90,9 +90,9 @@ export function ExportMedia({recipe,onStart}:{recipe:Recipe;onStart?:()=>void}){
     {invalid&&<p role="alert">{t('gifLimit')}</p>}
     {busy?<><p role="status">{t('mediaBusy')}</p>
       <button type="button" className="button secondary" onClick={()=>active.current?.abort()}>{t('mediaCancel')}</button></>:
-      <button type="button" className="button primary" disabled={invalid} onClick={create} ><Icon name="download"/>{t('mediaCreate')}</button>}
+      <button type="button" className="button primary" aria-label={t('mediaCreate')} disabled={invalid} onClick={create} ><Icon name="download"/>{t('mediaCreate')}{!advanced&&<small>{format==='gif'?'GIF':recipe.mode==='C'?'WebM':'MP4'} · {width===3840?'4K':'1080p'}</small>}</button>}
     {error&&<p role="alert">{t(error)}</p>}
-    {recipe.mode!=='month'?<ExportTrip trip={recipe.trip} video={file}/>:file&&<>
+    {recipe.mode!=='month'&&advanced?<ExportTrip trip={recipe.trip} video={file}/>:file&&<>
       <p>{file.name} · {file.size.toLocaleString()} B</p>
       <button type="button" className="button secondary" onClick={()=>share(file).catch(()=>setError('archiveFailed'))}>
         {t(canShare(file)?'archiveShare':'areaDownload')}

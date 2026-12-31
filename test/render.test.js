@@ -192,6 +192,7 @@ test('390px offline ZIP edit, overlay controls, cancellation and UHD retry with 
   page.on('download',d=>downloads.push(d.suggestedFilename()));
   await page.setInputFiles('#archive-file',{name:zip.name,mimeType:zip.type,buffer:Buffer.from(await zip.bytes())});
   const replay=page.locator('#replay');
+  await replay.getByRole('button',{name:'Adjust',exact:true}).click();
   await replay.getByLabel('Format').selectOption('gif');
   assert.match(await replay.getByRole('alert').textContent(),/15 seconds/);
   const create=replay.getByRole('button',{name:'Render locally'});

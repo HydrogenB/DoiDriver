@@ -8,6 +8,11 @@ import {ExportMedia,LayerControls,defaultLayers,verticalLayers} from './Export';
 import {ExportTrip} from './archive/Transfer';
 import {paintScene,type ReplayRecipe,type Layers} from './media/scene';
 
+function clock(ms:number){
+  const sec=Math.floor(ms/1000+1e-7);
+  return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].slice(sec>=3600?0:1).map(v=>String(v).padStart(2,'0')).join(':');
+}
+
 const ids=new WeakMap<TripSnapshot,number>();
 let serial=0;
 export function Replay({trip,readOnly=false}:{trip:TripSnapshot;readOnly?:boolean}){
@@ -19,7 +24,15 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
   const trip=useMemo(()=>structuredClone(source),[source]);
   const total=duration(trip);
   const [start,setStart]=useState('0'),[end,setEnd]=useState(String(total/1000));
-  const [speed,setSpeed]=useState(1),[playing,setPlaying]=useState(false);
+  const [preset,setPreset]=useState(total>30000?30:0);
+  const [advanced,expand]=useState(false);
+  const [customSpeed,setSpeed]=useState(1),[playing,setPlaying]=useState(false);
+  const speed=preset>0?total/(preset*1000):preset===0?1:customSpeed;
+  function choose(seconds:number){
+    setPlaying(false);
+    setStart('0');setEnd(String(total/1000));setPreset(seconds);setSpeed(1);
+    seek(0);
+  }
   // Completion holds the final frame. A manual seek to the out point remains exact.
   const [ms,seek]=useState<number|'finished'>(0);
   const [mode,setMode]=useState<ReplayRecipe['mode']>('B');
@@ -98,7 +111,13 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
     </div>
     <div className="modes">{modeButton('B',t('flatReplay'),true)}{modeButton('A',t('terrain'),true)}
       {!readOnly&&modeButton('C',t('overlayMode'),true)}</div>
-    {mode==='A'&&<div className="camera">{control('bearing',0,360,1)}{control('pitch',10,65,1)}{control('distance',100,1200,25)}</div>}
+    <div className="durations" role="group" aria-label={t('clipLength')}>
+      {[15,30,60,0].filter(n=>n*1000<total).map(n=>
+        <button key={n} aria-pressed={preset===n} onClick={()=>choose(n)}>{t('length'+n)}</button>)}
+      <button aria-expanded={advanced} aria-controls="custom-cut" onClick={()=>expand(!advanced)}>
+        <Icon name="settings"/>{t('customCut')}
+      </button>
+    </div>
     {!valid?<p role="alert">{t('invalidReplay')} · 0 – {total/1000} s</p>:!recipe?
       ready?<div role="alert"><p>{t('terrainMissing')} {ready.error}</p>
         {modeButton('B',t('flatReplay'),true)}
@@ -113,18 +132,22 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
           if(!playing&&current>=endMs)seek(startMs);
           setPlaying(!playing);
         }}><Icon name={playing?'pause':'play'}/>{t(playing?'pauseReplay':'playReplay')}</button>
-        <output> {(frame/1000).toFixed(2)} s · {t('clipLength')} {((endMs-startMs)/speed/1000).toFixed(2)} s</output></div></div>
+        <output>{advanced?(frame/1000).toFixed(2)+' s · '+t('clipLength')+' '+((endMs-startMs)/speed/1000).toFixed(2)+' s':
+          clock(((ms==='finished'?endMs:frame)-startMs)/speed)+' / '+clock((endMs-startMs)/speed)}</output></div></div>
       </>}
+    <div id="custom-cut" hidden={!advanced}>
+    {mode==='A'&&<div className="camera">{control('bearing',0,360,1)}{control('pitch',10,65,1)}{control('distance',100,1200,25)}</div>}
     <div className="timing">
       {([['inTime',start,setStart],['outTime',end,setEnd]] as const).map(([label,value,set])=>
         <label key={label}>{t(label)}<br/><input type="number" min={0} max={total/1000}
-          step={.001} value={value} onChange={e=>{setPlaying(false);set(e.target.value);}}/></label>)}
+          step={.001} value={value} onChange={e=>{setPlaying(false);setSpeed(speed);setPreset(-1);set(e.target.value);}}/></label>)}
       <label>{t('playSpeed')}<br/><select value={speed}
-        onChange={e=>{setPlaying(false);setSpeed(Number(e.target.value));}}>
-        {[.25,.5,1,2,4,6,8,16,32].map(v=><option key={v} value={v}>{v}×</option>)}
+        onChange={e=>{setPlaying(false);setPreset(-1);setSpeed(Number(e.target.value));}}>
+        {Array.from(new Set([.25,.5,1,2,4,6,8,16,32,speed])).sort((a,b)=>a-b).map(v=><option key={v} value={v}>{Number(v.toFixed(2))}×</option>)}
       </select></label>
     </div>
     {!readOnly&&mode==='C'&&<LayerControls layers={layers} vertical={vertical} setLayers={vertical?setTall:setWide}/>}
-    {!readOnly&&(recipe?<ExportMedia key={mode} recipe={recipe} onStart={()=>setPlaying(false)}/>:<ExportTrip trip={trip}/>)}
+    </div>
+    {!readOnly&&(recipe?<ExportMedia advanced={advanced} key={mode} recipe={recipe} onStart={()=>setPlaying(false)}/>:<ExportTrip trip={trip}/>)}
   </section>;
 }

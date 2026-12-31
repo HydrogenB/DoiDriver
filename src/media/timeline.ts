@@ -34,7 +34,9 @@ export const duration=(trip:TripSnapshot)=>index(trip).durationMs;
 export function frameCount({trip,startMs,endMs,speed,fps}:Cut){
   if(![startMs,endMs,speed,fps].every(Number.isFinite)||startMs<0||startMs>=endMs||
      endMs>duration(trip)||speed<=0||fps<=0)throw RangeError('Invalid replay range');
-  const n=Math.ceil((endMs-startMs)*fps/(1000*speed));
+  const exact=(endMs-startMs)*fps/(1000*speed);
+  // A duration preset can land a fraction of an ulp above a whole frame.
+  const n=Math.max(1,Math.ceil(exact-Number.EPSILON*exact));
   if(!Number.isSafeInteger(n)||!n)throw RangeError('Invalid frame count');
   return n;
 }

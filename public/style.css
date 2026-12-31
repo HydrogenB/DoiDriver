@@ -316,13 +316,20 @@ dialog::backdrop{background:#071c17a8}
 .modes{display:flex;background:var(--soft);padding:4px;border-radius:12px;gap:3px}
 .modes .button{flex:1;padding:4px 2px;gap:4px;font-size:14px;border:0;background:transparent}
 .modes .primary{background:var(--trail);color:white}
+.durations{display:flex;gap:3px;flex-wrap:wrap}
+.durations button{min-height:44px;flex:1 0 auto;background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;font-size:13px;font-weight:600;padding:0 5px;display:flex;align-items:center;justify-content:center;gap:3px}
+.durations button[aria-pressed=true],.durations button[aria-expanded=true]{background:var(--soft);color:var(--active);border-color:var(--active)}
+#details .durations .icon{width:15px}
+#custom-cut{display:grid;gap:10px}
+.player .transport output{font-variant-numeric:tabular-nums}
+@media(max-width:355px){#details .durations .icon{display:none}.durations button{font-size:12px;padding:0 3px}}
 .frame-picker{display:flex;align-items:center;gap:4px}
 .frame-picker h3{flex:1}
 .frame-picker button{display:flex;justify-content:center;align-items:center;gap:6px;font-size:13px;font-weight:650;border:none;background:var(--soft);color:var(--muted);border-radius:9px;min-height:44px;padding:0 10px}
 .frame-picker button[aria-pressed=true]{background:var(--active);color:var(--surface)}
 .frame-picker span{border:1.5px solid;border-radius:2px;width:10px;height:16px}
 .frame-picker button:last-child span{width:16px;height:10px}
-#details .player[data-portrait=true] canvas{width:min(100%,clamp(146px,calc((100dvh - 405px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .5625),340px));height:auto;margin:auto}
+#details .player[data-portrait=true] canvas{width:min(100%,clamp(146px,calc((100dvh - 450px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .5625),340px));height:auto;margin:auto}
 .player{background:var(--pine);color:white;border-radius:12px}
 .player .alpha{background:repeating-conic-gradient(#748981 0 25%,#9fb2ab 0 50%) 0 0 / 20px 20px}
 .player input{width:calc(100% - 24px);margin:auto;accent-color:var(--sun)}

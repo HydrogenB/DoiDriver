@@ -86,6 +86,11 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   assert.deepEqual(await frameSize(),[960,540]);
   await replay.getByRole('button',{name:'Portrait 9:16'}).click();
   assert.deepEqual(await frameSize(),[540,960]);
+  assert.equal(await replay.getByRole('button',{name:'30 s',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.isVisible('#custom-cut'),false);
+  await replay.getByRole('button',{name:'15 s',exact:true}).click();
+  assert.match(await replay.locator('output').first().textContent(),/00:15/);
+  await replay.getByRole('button',{name:'Adjust',exact:true}).click();
   await replay.getByLabel('Playback rate').selectOption('32');
   const painted=await replay.getByRole('slider',{name:'Replay',exact:true}).evaluate(async slider=>{
     const ctx=document.querySelector('#replay canvas').getContext('2d');
@@ -150,6 +155,7 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   assert.equal(await page.isVisible('#reset'),false);
   await page.click('#myTrip');
   await page.selectOption('#recording-replay','test');
+  await replay.getByRole('button',{name:'Adjust',exact:true}).click();
   await replay.getByRole('slider',{name:'Replay',exact:true}).fill('15000');
   assert.match(await replay.locator('output').first().textContent(),/15\.00 s/);
   assert.equal(await page.textContent('#speed'),'36');

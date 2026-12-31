@@ -129,6 +129,7 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   await page.waitForSelector('#history');
   assert.equal(await page.inputValue('#history'),'test');
   await page.getByRole('button',{name:'Finish at last point'}).click();
+  await page.getByRole('button',{name:'Adjust',exact:true}).click();
   await page.getByRole('button',{name:'Prepare file'}).click();
   const download=page.waitForEvent('download');
   await page.locator('#library').getByRole('button',{name:'Download',exact:true}).click();
