@@ -6,14 +6,22 @@ const {verify} = await tsImport('../src/areas/verify.ts',import.meta.url);
 // The release operator supplies trusted review records separately from PR data.
 export function reviewChange(state,change,reviewers) {
   const {issue,pr,linkedIssue,base,version,time,reviewer,author,decision,reason}=change;
-  if (base!==state.version) throw Error('Stale base');
+  const validHash=value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value);
+  if (base!==state.version || !validHash(state.revision) || change.baseRevision!==state.revision)
+    throw Error('Stale base revision');
+  if (!validHash(state.digest) || !validHash(change.digest)) throw Error('Missing digest');
   if (![issue,pr].every(n=>Number.isSafeInteger(n)&&n>0) || linkedIssue!==issue ||
       !author || reviewer===author || !reviewers.includes(reviewer) || !Number.isFinite(Date.parse(time)) ||
       !['approve','reject','rollback'].includes(decision) || decision!=='approve' && !reason?.trim() ||
       !version || version===base || state.history.some(h=>h.pr===pr)) throw Error('Invalid review');
-  if (decision==='rollback' && !state.history.some(h=>h.base===version && h.decision!=='reject'))
-    throw Error('Unknown rollback');
-  return {version:decision==='reject'?base:version,history:[...state.history,change]};
+  const historical=state.history.find(h=>h.base===version && h.decision!=='reject');
+  if (decision==='rollback' && historical?.baseDigest!==change.digest)
+    throw Error('Unknown rollback or changed content');
+  if (decision==='approve' && historical) throw Error('Reused version');
+  const entry={...change,baseDigest:state.digest};
+  const revision=createHash('sha256').update(JSON.stringify(entry)).digest('hex');
+  return {version:decision==='reject'?base:version,digest:decision==='reject'?state.digest:change.digest,
+    revision,history:[...state.history,entry]};
 }
 
 export function buildArea(input,rejected=[],approval) {

@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import {openDB} from 'idb';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -32,18 +33,23 @@ test('areas quarantine invalid coordinates, rights, category and broken referenc
   assert.equal(pins[2].access,null);
   assert.equal(pins[1].hours,null);
 });
+const ledger={version:'v0',revision:'0'.repeat(64),digest:'a'.repeat(64),history:[]};
 test('areas require trusted linked review, detect competing PRs and retain rejection and rollback history',()=>{
-  const state={version:'v0',history:[]};
+  const state=ledger;
   const change={issue:2,pr:3,linkedIssue:2,author:'writer',reviewer:'editor',time:'2026-12-30T03:00:00Z',
-    base:'v0',version:'v1',decision:'approve'};
-  const review=(s,details)=>reviewChange(s,{...change,...details},['editor']);
+    base:'v0',baseRevision:ledger.revision,version:'v1',decision:'approve'};
+  const review=(s,details)=>reviewChange(s,{...change,digest:'b'.repeat(64),baseRevision:s.revision,...details},['editor']);
   for (const bad of [{reviewer:'writer'},{reviewer:'unknown'},{linkedIssue:4},{decision:'reject'}])
     assert.throws(()=>review(state,bad));
   const rejected=review(state,{decision:'reject',reason:'missing source'});
   assert.equal(rejected.version,'v0');
   const next=review(rejected,{pr:4});
   assert.throws(()=>review(next,{pr:5,version:'v2'}),/base/);
-  const restored=review(next,{pr:6,base:'v1',decision:'rollback',version:'v0',reason:'error'});
+  const back={pr:6,base:'v1',decision:'rollback',version:'v0',reason:'error'};
+  const restored=review(next,{...back,digest:ledger.digest});
+  assert.throws(()=>review(restored,{pr:7,baseRevision:ledger.revision,version:'v2'}),/base/);
+  assert.throws(()=>review(next,{...back,digest:'c'.repeat(64)}),/rollback/);
+  assert.throws(()=>review(next,{...back,decision:'approve',digest:'c'.repeat(64)}),/version/);
   assert.equal(restored.version,'v0');
   assert.equal(restored.history.length,3);
 });
@@ -67,6 +73,38 @@ test('areas verify exact bytes and schema, pin entire trip, retain previous, sup
   await rollback(first.id);
   assert.equal(await read(),'v1');
 });
+test('areas rollback rejects missing, corrupt, invalid and concurrently changed versions',async ctx=>{
+  const id='rollback';
+  const first=buildArea({...source,id}),second=buildArea({...source,id,version:'v2'});
+  await install(first,describeArea(first));
+  await install(second,describeArea(second));
+  const db=await openDB('doidriver-areas',1);
+  ctx.after(()=>db.close());
+  const saved=await db.get('slots',id);
+  const key=saved.previous.sha256;
+  const bytes=await db.get('packs',key);
+  async function check(){
+    await assert.rejects(rollback(id));
+    assert.equal((await installedAreas()).find(a=>a.id===id).version,'v2');
+  }
+  await db.delete('packs',key);
+  await check();
+  await db.put('packs',new ArrayBuffer(bytes.byteLength),key);
+  await check();
+  const bad={...first,edges:[]},previous=describeArea(bad);
+  await db.put('packs',new TextEncoder().encode(JSON.stringify(bad)).buffer,previous.sha256);
+  await db.put('slots',{...saved,previous},id);
+  await check();
+  await db.put('packs',bytes,key);
+  await db.put('slots',saved,id);
+  const digest=crypto.subtle.digest.bind(crypto.subtle);
+  ctx.mock.method(crypto.subtle,'digest',async(...args)=>{
+    await db.put('slots',{current:saved.current},id);
+    return digest(...args);
+  },{times:1});
+  await check();
+  assert.equal((await db.get('slots',id)).previous,undefined);
+});
 test('areas pilots are optional, reproducible OSM previews with real coverage',async()=>{
   const list=JSON.parse(await readFile('dist/areas/manifest.json'));
   const assets=JSON.parse(await readFile('dist/assets.json'));
@@ -85,8 +123,8 @@ test('areas pilots are optional, reproducible OSM previews with real coverage',a
 
 test('areas gate binds independent review to the exact preview',()=>{
   const candidate=buildArea(source);
-  const approval={state:{version:'v0',history:[]},reviewers:['editor'],change:{
-    issue:12,linkedIssue:12,pr:13,base:'v0',version:'v1',decision:'approve',author:'writer',reviewer:'editor',
+  const approval={state:ledger,reviewers:['editor'],change:{
+    issue:12,linkedIssue:12,pr:13,base:'v0',baseRevision:ledger.revision,version:'v1',decision:'approve',author:'writer',reviewer:'editor',
     time:'2026-12-31T00:00:00Z',area:source.id,digest:describeArea(candidate).sha256}};
   assert.equal(buildArea({...source,channel:'approved'}).channel,'preview');
   assert.equal(buildArea(source,[],approval).channel,'approved');

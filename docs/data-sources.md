@@ -78,7 +78,11 @@ For a controlled release, the maintainer calls `buildAreas(approvals)` from
 `scripts/build-areas.mjs` in place of the default preview build step. Each
 entry keyed by area ID contains the current ledger state, trusted reviewer
 allowlist and change described in `test/areas.test.js`. Bind change.digest to
-the SHA-256 from the candidate manifest. Serialize publication against the
+the SHA-256 from the candidate manifest. Seed the trusted ledger with the
+original preview's version, digest, empty history and a unique 64-hex revision.
+Set change.baseRevision to the latest ledger revision. Retain the entire returned
+state after every decision. A rollback must match the original preview digest.
+Serialize publication against the
 latest ledger on a protected branch, run `reviewChange` and retain its returned
 history including rejections. A stale base must be reviewed again.
 A rollback requires the earlier source and a new linked review. The helper

@@ -51,16 +51,23 @@ export async function installedAreas(tripId?:string):Promise<AreaPack[]> {
   const versions:AreaVersion[]=tripId ? await db.get('trips',tripId)??[] : (await areaSlots()).map(s=>s.current);
   return Promise.all(versions.map(async v=>{
     const bytes=await db.get('packs',v.sha256);
-    if (!bytes || await digest(bytes)!==v.sha256) throw Error('Missing area');
-    return verify(JSON.parse(new TextDecoder().decode(bytes)));
+    return validate(bytes,v);
   }));
 }
 
 export async function rollback(id:string) {
-  const tx=(await store()).transaction('slots','readwrite');
-  const slot:Slot=await tx.store.get(id);
-  if (!slot?.previous) throw Error('No previous version');
-  await tx.store.put({current:slot.previous,previous:slot.current},id);
+  const db=await store();
+  const slot:Slot=await db.get('slots',id);
+  if (slot?.previous?.id!==id) throw Error('No previous version');
+  const bytes=await db.get('packs',slot.previous.sha256);
+  await validate(bytes,slot.previous);
+  // WebCrypto awaits can close an IDB transaction. Compare after hashing, then
+  // atomically publish exactly the bytes we verified with the swapped slot.
+  const tx=db.transaction(['slots','packs'],'readwrite');
+  const slots=tx.objectStore('slots');
+  if (JSON.stringify(await slots.get(id))!==JSON.stringify(slot)) throw Error('Area changed');
+  await tx.objectStore('packs').put(bytes,slot.previous.sha256);
+  await slots.put({current:slot.previous,previous:slot.current},id);
   await tx.done;
   notify();
 }
@@ -83,12 +90,17 @@ export async function install(pack:AreaPack,expected?:AreaVersion):Promise<AreaV
   return commit(new TextEncoder().encode(JSON.stringify(pack)).buffer,expected);
 }
 
-async function commit(bytes:ArrayBuffer,expected:AreaVersion):Promise<AreaVersion> {
-  const version=structuredClone(expected);
-  if (bytes.byteLength!==version.bytes || await digest(bytes)!==version.sha256) throw Error('Area checksum');
+async function validate(bytes:ArrayBuffer,version:AreaVersion) {
+  if (!(bytes instanceof ArrayBuffer) || bytes.byteLength!==version.bytes || await digest(bytes)!==version.sha256) throw Error('Area checksum');
   const pack=verify(JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(bytes)));
   for (const k of ['id','version','channel','source','license','checked','name'] as const)
     if (JSON.stringify(pack[k])!==JSON.stringify(version[k])) throw Error('Manifest mismatch');
+  return pack;
+}
+
+async function commit(bytes:ArrayBuffer,expected:AreaVersion):Promise<AreaVersion> {
+  const version=structuredClone(expected);
+  const pack=await validate(bytes,version);
   const tx=(await store()).transaction(['slots','packs'],'readwrite');
   const slots=tx.objectStore('slots');
   const existing:Slot|undefined=await slots.get(pack.id);
