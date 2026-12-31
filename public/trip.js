@@ -50,7 +50,6 @@ export function recordPoint(trip, point) {
     trip.high = trip.high === null ? point.altitude : Math.max(trip.high, point.altitude);
   }
   trip.points.push({ ...point, distance: trip.distance, segment: trip.segment });
-  if (trip.points.length > 12000) trip.points.splice(0, 1000);
   return true;
 }
 
@@ -68,12 +67,28 @@ export function recentGrade(trip) {
   return null;
 }
 
+// Decimate only the path sent to the renderer. Keep both ends of each segment.
+export function drawingPoints(points, spacingM = 10) {
+  const drawn = [];
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
+    const segment = point.segmentId ?? point.segment;
+    const next = points[i + 1];
+    const prior = drawn.at(-1);
+    if (!prior || (prior.segmentId ?? prior.segment) !== segment ||
+        !next || (next.segmentId ?? next.segment) !== segment ||
+        distanceBetween(prior, point) >= spacingM) drawn.push(point);
+  }
+  return drawn;
+}
+
 export function routeSegments(points) {
   const segments = [];
   let current = null;
   for (const point of points) {
-    if (current?.id !== point.segment) {
-      current = { id: point.segment, points: [] };
+    const id = point.segmentId ?? point.segment;
+    if (!current || current.id !== id) {
+      current = { id, points: [] };
       segments.push(current.points);
     }
     current.points.push(point);
