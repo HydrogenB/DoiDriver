@@ -16,7 +16,7 @@ let position = null;
 let watch = null;
 let screenLock = null;
 let following = true;
-let view = 'route';
+
 let gpsState = trip.points.length ? 'ทริปที่บันทึกไว้' : 'ยังไม่เปิด GPS';
 let map;
 let marker;
@@ -86,13 +86,13 @@ function render() {
   const point = currentPoint();
   renderCompass(point);
   const ground = point?.altitude == null && goodFix() && onlineMap() && map?.isSourceLoaded('dem')
-    ? map.queryTerrainElevation([point.lon, point.lat]) : null;
+    ? (map.queryTerrainElevation([point.lon, point.lat]) ?? NaN) / 1.5 : null;
   const altitude = point?.altitude ?? ground;
   const grade = gradeValue();
   const stale = !demo && point && !goodFix();
   byId('mode').hidden = !demo;
   byId('network').textContent = navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์';
-  byId('network').classList.toggle('offline', !navigator.onLine);
+  byId('network').hidden = navigator.onLine;
   byId('altitude').textContent = Number.isFinite(altitude) ? integer.format(altitude) : '—';
   byId('datum').textContent = Number.isFinite(ground) ? 'ความสูงพื้นดินเหนือระดับน้ำทะเลโดยประมาณ' : 'เหนือระดับน้ำทะเลโดยประมาณ';
   byId('source').textContent = point?.altitude != null
@@ -101,19 +101,20 @@ function render() {
     : Number.isFinite(ground) ? 'จากแบบจำลองภูมิประเทศ' : point ? 'อุปกรณ์ยังไม่มีค่าความสูง' : '';
   byId('gps').textContent = demo ? 'GPS จำลอง' : gpsState;
   byId('gps').classList.toggle('good', Boolean(demo || goodFix()));
-  byId('grade').textContent = grade === null ? '—' : percent.format(grade) + '%';
-  byId('grade-label').textContent = gradeLabel(grade);
+  byId('grade').textContent = grade === null ? '—' : percent.format(Math.round(grade));
+  byId('grade-label').textContent = (grade === null ? 'ความชัน' : gradeLabel(grade)) + ' (%)';
   byId('speed').textContent = demo ? '36' : goodFix() && Number.isFinite(point?.speed) ? integer.format(point.speed * 3.6) : '—';
   byId('distance').textContent = kilometers(active.distance);
   byId('low').textContent = meters(active.low);
   byId('high').textContent = meters(active.high);
-  byId('record').textContent = watch !== null ? 'พักการบันทึก' : trip.points.length ? 'บันทึกต่อ' : 'เริ่มบันทึกทริป';
+  byId('record').textContent = watch !== null ? 'หยุด' : 'เริ่ม';
   byId('demo').textContent = demo ? 'ออกจากทริปจำลอง' : 'ลองทริปจำลอง';
   byId('demo').hidden = watch !== null;
   byId('reset').hidden = watch !== null || !!demo || !trip.points.length;
   byId('follow').disabled = !onlineMap() || !(point ?? active.points.at(-1)) || !map;
-  if (view === 'profile') drawProfile(active);
-  if (view === 'route') updateRoute();
+  drawMini(active);
+  if (byId('details').open) drawProfile(active);
+  updateRoute();
 }
 
 function updateRoute() {
@@ -141,8 +142,9 @@ function initMap() {
   const point = currentPoint() ?? currentTrip().points.at(-1);
   try {
     map = new maplibregl.Map({
-      container: 'map', center: point ? [point.lon, point.lat] : [98.487, 18.588],
-      zoom: point ? 14 : 12, pitch: 55, maxPitch: 75,
+      container: 'map', attributionControl: { compact: true },
+      center: point ? [point.lon, point.lat] : [98.487, 18.588],
+      zoom: point ? 14 : 12, pitch: 65, maxPitch: 80,
       style: {
         version: 8,
         sources: {
@@ -155,18 +157,26 @@ function initMap() {
         layers: [
           { id: 'background', type: 'background', paint: { 'background-color': '#e5ece0' } },
           { id: 'osm', type: 'raster', source: 'osm' },
+          { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': 0.6 } },
           { id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': '#08644f', 'line-width': 5 } }
+            paint: { 'line-color': '#ff3b30', 'line-width': 5 } }
         ],
-        terrain: { source: 'dem', exaggeration: 1 }
+        terrain: { source: 'dem', exaggeration: 1.5 }, sky: {}
       }
     });
     const element = document.createElement('div');
     element.className = 'car';
-    marker = new maplibregl.Marker({ element, rotationAlignment: 'map' });
-    map.addControl(new maplibregl.NavigationControl(), 'top-right');
+    marker = new maplibregl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'map' });
+
     map.on('load', () => { byId('follow').disabled = !currentPoint() && !currentTrip().points.length; updateMap(); });
     map.on('movestart', event => { if (event.originalEvent) following = false; });
+    map.on('idle', () => {
+      if (!following || !onlineMap()) return;
+      const terrain = map.queryTerrainElevation(map.getCenter());
+      if (Number.isFinite(terrain) && Math.abs(map.getCenterElevation() - terrain) > 2) {
+        map.setCenterElevation(terrain);
+      }
+    });
     map.on('sourcedata', event => {
       if (event.sourceId === 'osm' && event.tile?.state === 'loaded') {
         tileFailures = 0;
@@ -205,8 +215,10 @@ function updateMap() {
   }
 }
 function centerMap(point, duration) {
-  if (view !== 'route' || !onlineMap() || !map || !point) return;
-  map.easeTo({ center: [point.lon, point.lat], zoom: 15, bearing: point.heading ?? 0, duration });
+  if (!onlineMap() || !map || !point) return;
+  const camera = { center: [point.lon, point.lat], zoom: 15, pitch: 65, bearing: point.heading ?? map.getBearing() };
+  if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
+  else map.easeTo({ ...camera, duration });
 }
 function recoverMap() {
   if (!navigator.onLine) return;
@@ -263,6 +275,35 @@ function drawTrace(active) {
   ctx.lineWidth = 2;
   ctx.stroke();
 }
+function drawMini(active) {
+  const size = surface(byId('mini'));
+  if (!size) return;
+  const { ctx, width, height } = size;
+  const points = active.points;
+  const start = points[0]?.distance ?? 0;
+  const length = active.distance - start || 1;
+  const span = Math.max(active.high - active.low, 30);
+  const x = point => (point.distance - start) / length * width;
+  const y = point => height - 4 - (point.altitude - active.low) / span * (height - 18);
+  ctx.fillStyle = '#3f8f6b';
+  let previous;
+  for (const point of points) {
+    if (previous?.segment === point.segment && Number.isFinite(point.altitude)) {
+      ctx.beginPath();
+      ctx.moveTo(x(previous), height);
+      ctx.lineTo(x(previous), y(previous));
+      ctx.lineTo(x(point), y(point));
+      ctx.lineTo(x(point), height);
+      ctx.fill();
+    }
+    previous = Number.isFinite(point.altitude) ? point : null;
+  }
+  ctx.fillStyle = '#fff';
+  ctx.font = '12px sans-serif';
+  const range = active.low === null ? '' : `  ต่ำสุด ${Math.round(active.low)}  สูงสุด ${Math.round(active.high)} m`;
+  ctx.fillText((active.distance / 1000).toFixed(1) + ' km' + range, 8, 12);
+}
+
 function drawProfile(active) {
   const data = active.points.filter(point => Number.isFinite(point.altitude));
   byId('chart-empty').hidden = data.length >= 2;
@@ -422,6 +463,7 @@ byId('record').addEventListener('click', () => {
 byId('demo').addEventListener('click', () => {
   demo = demo ? null : demoTrip();
   if (demo) demo.points.at(-1).heading = 0;
+  byId('details').close();
   render();
   centerMap(currentPoint() ?? trip.points.at(-1), 0);
 });
@@ -437,16 +479,11 @@ byId('follow').addEventListener('click', () => {
   following = true;
   centerMap(currentPoint() ?? currentTrip().points.at(-1), 400);
 });
-document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
-  view = button.dataset.view;
-  document.querySelectorAll('[data-view]').forEach(tab => {
-    const active = tab === button;
-    tab.setAttribute('aria-pressed', active);
-    byId(tab.dataset.view).hidden = !active;
-  });
-  render();
-  if (view === 'route') map?.resize();
-}));
+byId('more').addEventListener('click', () => {
+  byId('details').showModal();
+  drawProfile(currentTrip());
+});
+byId('close').addEventListener('click', () => byId('details').close());
 byId('chat-form').addEventListener('submit', event => {
   event.preventDefault();
   const field = byId('question');

@@ -18,57 +18,40 @@
   <div id="scale" aria-hidden="true"></div>
   <div id="heading">รอทิศทางจาก GPS</div>
 </div>
-<header class="top">
-  <div class="top-inner">
-    <a class="brand" href="/" aria-label="DoiDriver-ขับดอย หน้าหลัก"><img src="/icon.svg" alt="" width="40" height="40"><span class="brand-name">DoiDriver<span class="brand-dash">-</span><span class="brand-th">ขับดอย</span></span></a>
-    <div class="signals"><span id="mode" hidden>ทริปจำลอง</span><span id="network" class="chip">ออนไลน์</span></div>
+<div id="drive">
+  <div id="map"></div>
+  <div id="trace" hidden><canvas id="trace-canvas"></canvas><p id="trace-text">เริ่มบันทึกเพื่อวาดเส้นทางจาก GPS</p></div>
+  <div id="alerts"><span id="mode" hidden>ทริปจำลอง</span><span id="network"></span>
+    <span id="notice" role="status" hidden></span><button id="map-retry" hidden>โหลดแผนที่อีกครั้ง</button>
   </div>
-</header>
-<main>
-  <h1 class="sr">บันทึกเส้นทางเที่ยวดอย</h1>
-  <section class="dashboard" aria-label="หน้าปัดเดินทาง">
-    <div class="readout">
-      <div class="primary-label">ความสูงปัจจุบัน</div>
-      <div class="altitude"><strong id="altitude">—</strong><span>ม.</span></div>
-      <p id="datum">เหนือระดับน้ำทะเลโดยประมาณ</p>
-      <div class="readout-foot"><span id="gps" class="fix" role="status">ยังไม่เปิด GPS</span><span id="source"></span></div>
-    </div>
-    <div class="metrics">
-      <div><span>ความชันช่วงล่าสุด</span><strong id="grade">—</strong><small id="grade-label">รอระยะทางประมาณ 100 ม.</small></div>
-      <div><span>ความเร็ว</span><strong id="speed">—</strong><small>กม./ชม.</small></div>
-      <div><span>ระยะทางทริป</span><strong id="distance">0.00</strong><small>กม.</small></div>
-    </div>
-  </section>
+</div>
+<div id="hud">
+<div><b id="altitude">-</b><span>ความสูง (เมตร)</span></div>
+<div><b id="grade">-</b><span id="grade-label">ความชัน (%)</span></div>
+<div><b id="speed">-</b><span>km/h</span></div>
+</div>
+<canvas id="mini" aria-label="กราฟความสูงตามระยะทาง"></canvas>
+<div id="bar"><button id="record">เริ่ม</button><button id="follow">ตามรถ</button><span id="gps" role="status">กดเริ่ม</span><button id="more" aria-label="รายละเอียดทริปและแชท">•••</button></div>
+<dialog id="details" aria-label="รายละเอียดทริป">
+  <div class="panel-head"><h2>DoiDriver-ขับดอย</h2><button id="close" class="button secondary">ปิด</button></div>
+  <p><span id="datum"></span> <span id="source"></span></p>
+  <p>ระยะทาง <strong id="distance"></strong> กม. · <span id="map-subtitle"></span></p>
   <div class="actions">
-    <button id="record" class="button primary" type="button">เริ่มบันทึกทริป</button>
     <button id="demo" class="button secondary" type="button">ลองทริปจำลอง</button>
     <button id="reset" class="button secondary" type="button" hidden>เริ่มทริปใหม่</button>
   </div>
-  <p id="notice" class="notice" role="status" hidden></p>
-  <nav aria-label="มุมมองทริป" class="tabs">
-    <button type="button" data-view="route" aria-pressed="true">เส้นทาง</button>
-    <button type="button" data-view="profile" aria-pressed="false">กราฟความสูง</button>
-    <button type="button" data-view="chat" aria-pressed="false">แชทถามทริป</button>
-  </nav>
-  <section id="route" class="panel" aria-label="เส้นทาง">
-    <div class="panel-head"><div><h2>เส้นทางของฉัน</h2><p id="map-subtitle">แผนที่ภูมิประเทศ 3D</p></div><button id="map-retry" class="button secondary small" type="button" hidden>โหลดแผนที่อีกครั้ง</button><button id="follow" class="button secondary small" type="button" disabled>กลับมาที่รถ</button></div>
-    <div class="map-frame">
-      <div id="map" aria-label="แผนที่ภูมิประเทศ"></div>
-      <div id="trace" hidden><canvas id="trace-canvas" role="img" aria-label="เส้นทางที่บันทึกจาก GPS"></canvas><p id="trace-text">เริ่มบันทึกเพื่อวาดเส้นทางจาก GPS</p></div>
-    </div>
-  </section>
-  <section id="profile" class="panel" aria-label="กราฟความสูง" hidden>
+  <section id="profile" class="panel" aria-label="กราฟความสูง">
     <div class="panel-head"><div><h2>ขึ้นลงตลอดทริป</h2><p>ความสูงตามระยะทางที่บันทึก</p></div></div>
     <div class="chart-wrap"><canvas id="chart" role="img" aria-label="กราฟความสูงตามระยะทาง"></canvas><p id="chart-empty">ต้องมีจุดที่วัดความสูงได้อย่างน้อย 2 จุด</p></div>
     <div class="summary"><div>ต่ำสุด <strong id="low">—</strong></div><div>สูงสุด <strong id="high">—</strong></div></div>
   </section>
-  <section id="chat" class="panel" aria-label="แชทถามทริป" hidden>
+  <section id="chat" class="panel" aria-label="แชทถามทริป">
     <div class="panel-head"><div><h2>ถามข้อมูลทริป</h2><p>ผู้ช่วยในเครื่อง · ใช้ได้ตอนออฟไลน์</p></div></div>
     <div id="messages" class="messages" role="log" aria-label="ข้อความ"><p class="bubble">ถามได้ว่าตอนนี้สูงเท่าไร กำลังขึ้นหรือลง หรือวันนี้ขึ้นไปสูงสุดเท่าไร</p></div>
     <div class="suggestions"><button type="button">ตอนนี้สูงเท่าไร</button><button type="button">กำลังขึ้นหรือลง</button><button type="button">สรุปทริป</button></div>
     <form id="chat-form"><label class="sr" for="question">คำถามเกี่ยวกับทริป</label><input id="question" required maxlength="160" placeholder="ถามเกี่ยวกับทริปนี้…" autocomplete="off"><button class="button primary" type="submit">ส่ง</button></form>
   </section>
   <footer>เริ่มบันทึกก่อนออกเดินทาง ให้ผู้โดยสารช่วยดูหน้าจอระหว่างขับ</footer>
-</main>
+</dialog>
 </body>
 </html>
