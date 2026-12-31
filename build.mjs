@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
 await rm('dist', { recursive: true, force: true });
@@ -10,13 +10,24 @@ for (const file of ['maplibre-gl.js', 'maplibre-gl.css']) {
 }
 await cp('node_modules/maplibre-gl/LICENSE.txt', 'dist/vendor/maplibre-LICENSE.txt');
 await build({
-  entryPoints: ['src/main.tsx'], bundle: true, minify: true, format: 'esm',
-  target: 'es2022', outfile: 'dist/app.js'
+  entryPoints: {app:'src/main.tsx', media:'src/media/offline.ts'}, bundle: true, minify: true, format: 'esm',
+  target: 'es2022', outdir: 'dist'
 });
 await import('./scripts/bundle-core.mjs');
-const hash = createHash('sha256');
-for (const file of (await readdir('dist', { recursive: true, withFileTypes: true })).filter(entry => entry.isFile()).sort((a,b) => a.name.localeCompare(b.name))) {
-  hash.update(await readFile(`${file.parentPath}/${file.name}`));
+for (const [family,subset] of [['noto-sans','latin'],['noto-sans-thai','thai']]) {
+  const dir = 'node_modules/@fontsource-variable/' + family;
+  await cp(dir+'/files/'+family+'-'+subset+'-wght-normal.woff2','dist/vendor/'+family+'.woff2');
+  await cp(dir+'/LICENSE','dist/vendor/'+family+'-LICENSE.txt');
 }
-const worker = await readFile('dist/sw.js', 'utf8');
-await writeFile('dist/sw.js', worker.replace('BUILD_VERSION', hash.digest('hex').slice(0, 16)));
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const paths = (await readdir('dist',{recursive:true})).map(path=>path.replaceAll('\\','/')).sort();
+const assets = {};
+for (const path of paths) {
+  if (path==='sw.js' || !(await stat('dist/'+path)).isFile()) continue;
+  assets['/'+path] = digest(await readFile('dist/'+path));
+}
+const manifest = JSON.stringify(assets);
+await writeFile('dist/assets.json',manifest);
+assets['/assets.json'] = digest(manifest);
+const worker = (await readFile('dist/sw.js','utf8')).replace('BUILD_ASSETS',JSON.stringify(assets));
+await writeFile('dist/sw.js',worker.replace('BUILD_VERSION',digest(worker).slice(0,16)));

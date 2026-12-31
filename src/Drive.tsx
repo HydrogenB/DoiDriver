@@ -18,6 +18,7 @@ export type Snapshot = Readonly<{
   recording: boolean;
   demo: boolean;
   online: boolean;
+  offlineReady?: boolean;
   mapVisible: boolean;
   canFollow: boolean;
   retry: boolean;
@@ -51,16 +52,18 @@ const thaiDirections = ['เหนือ', 'ตะวันออกเฉีย
 
 function Compass({ heading, good }: Pick<Snapshot, 'heading' | 'good'>) {
   const ready = heading !== null;
-  const degrees = Math.round(heading ?? 0) % 360;
+  const continuous = heading ?? 0;
+  const degrees = ((Math.round(continuous) % 360) + 360) % 360;
   const index = Math.round(degrees / 45) % 8;
   return <div className="compass" aria-label="ทิศทางการเดินทาง" role="group">
     <div id="scale" aria-hidden="true">
       {Array.from({ length: 41 }, (_, i) => {
-        const delta = (i - 20) * 5 - degrees % 5;
-        const angle = (degrees + delta + 360) % 360;
+        const tick = (Math.floor(continuous / 5) + i - 20) * 5;
+        const delta = tick - continuous;
+        const angle = ((tick % 360) + 360) % 360;
         const major = angle % 45 === 0;
         const size = major ? 'major' : angle % 15 === 0 ? 'mid' : '';
-        return <span key={i} className={size + (ready && angle === 0 ? ' north' : '')}
+        return <span key={tick} className={size + (ready && angle === 0 ? ' north' : '')}
           style={{ left: 'calc(50% + ' + delta + ' * min(4px, 100% / 150))' }}>
           {ready && major && directions[angle / 45]}
         </span>;
@@ -123,6 +126,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <p><span id="datum">{s.datum}</span> <span id="source">{s.source}</span></p>
       <p>ระยะทาง <strong id="distance">{kilometers(s.distance)}</strong> กม. · <span id="map-subtitle">
         {s.mapVisible ? 'แผนที่ภูมิประเทศ 3D' : 'แสดงเฉพาะเส้นทาง GPS · แผนที่พื้นหลังใช้งานไม่ได้'}</span></p>
+      <p id="cache-status">{s.offlineReady ? 'เปิดแอปออฟไลน์ได้' : 'ยังไม่ยืนยันความพร้อมออฟไลน์'} · เก็บเฉพาะภูมิประเทศที่เปิดดูในไทยตามพื้นที่ว่าง ถนนใช้เน็ต การเปิดแผนที่ออนไลน์จะแชร์บริเวณที่ดูกับผู้ให้บริการ</p>
       {!s.demo && !s.recording && s.history.length > 0 && <section>
         <label>ทริปในเครื่อง <select id="history" disabled={s.busy} value={s.selected}
           style={{maxWidth:'100%',fontSize:'1rem'}} onChange={e => actions.select(e.target.value)}>

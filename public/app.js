@@ -1,3 +1,5 @@
+import {prepareCache, terrainAttribution} from '../src/map/cache.ts';
+import {terrainRequest} from '../src/map/terrain.ts';
 import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints } from './trip.js';
 import { integer, meters, kilometers } from '../src/assistant.ts';
 
@@ -32,6 +34,7 @@ let publish;
 let mapRef;
 let marker;
 let mapFailed = false;
+let offlineReady = false;
 let tileFailures = 0;
 let mapTimer;
 let connectionLost = false;
@@ -39,7 +42,7 @@ let lastFixAt = null;
 
 const currentTrip = () => demo ?? trip;
 const currentPoint = () => demo ? demo.points.at(-1) : position ?? trip.points.at(-1);
-const onlineMap = () => navigator.onLine && !mapFailed && !connectionLost;
+const mapAvailable = () => !mapFailed;
 const goodFix = () => recorder?.recording && position && fresh(lastFixAt, performance.now());
 const gradeValue = () => demo ? recentGrade(demo) : goodFix() ? live.metrics.grade : null;
 function setNotice(message) {
@@ -51,9 +54,10 @@ function render() {
   const active = currentTrip();
   const point = currentPoint();
   const good = Boolean(demo || goodFix());
-  const ground = point?.altitude == null && goodFix() && onlineMap() && map?.isSourceLoaded('dem')
+  const ground = point?.altitude == null && goodFix() && mapAvailable() && map?.isSourceLoaded('dem')
     ? map.queryTerrainElevation([point.lon, point.lat]) : null;
-  const terrain = Number.isFinite(ground);
+  // MapLibre can also return zero with no DEM tile at the location.
+  const terrain = Number.isFinite(ground) && ground !== 0;
   const gpsSource = point?.altitudeRef === 'MSL' ? 'GPS / MSL' : 'GPS / EGM96';
   const source = point?.altitude != null
     ? (demo ? 'ข้อมูลจำลอง' : !good ? 'ค่าล่าสุดที่วัดได้ · ' + gpsSource
@@ -63,6 +67,7 @@ function render() {
     altitude: point?.altitude ?? (terrain ? ground / 1.5 : null),
     gpsAltitude: point?.altitude ?? null,
     heading: good && Number.isFinite(point?.heading) ? point.heading : null,
+    offlineReady,
     grade: gradeValue(),
     speed: demo ? '36' : good && Number.isFinite(point?.speed) ? integer.format(point.speed * 3.6) : '—',
     distance: active.distance, count: active.points.length, low: active.low, high: active.high,
@@ -70,7 +75,7 @@ function render() {
     source, notice, good, gps: demo ? 'GPS จำลอง' : gpsState,
     busy: busy || Boolean(recovery), tip, selected, history, interrupted: history.find(h => h.id === selected)?.interrupted ?? false,
     recording: Boolean(recorder?.recording), demo: Boolean(demo), online: navigator.onLine,
-    mapVisible: onlineMap(), canFollow: Boolean(onlineMap() && point && map),
+    mapVisible: mapAvailable(), canFollow: Boolean(mapAvailable() && point && map),
     retry: navigator.onLine && connectionLost
   });
 }
@@ -79,7 +84,7 @@ function paint() {
   const active = currentTrip();
   drawMini(active);
   if (byId('details').open) drawProfile(active);
-  if (!onlineMap()) drawTrace(active);
+  if (!mapAvailable()) drawTrace(active);
   else if (!mapRef.current) initMap();
   else updateMap();
 }
@@ -92,6 +97,10 @@ function initMap() {
   }
   const point = currentPoint() ?? currentTrip().points.at(-1);
   try {
+    maplibregl.addProtocol('doi', (request,controller) =>
+      terrainRequest(request,controller,state => {
+        if (mapRef.current === map) byId('map').dataset.terrain = state;
+      }));
     const map = mapRef.current = new maplibregl.Map({
       container: 'map', attributionControl: { compact: true },
       center: point ? [point.lon, point.lat] : [98.487, 18.588],
@@ -101,13 +110,14 @@ function initMap() {
         sources: {
           osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256,
             maxzoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
-          dem: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-            tileSize: 256, maxzoom: 14, encoding: 'terrarium', attribution: 'ภูมิประเทศ · Mapzen / AWS Open Data' },
+          dem: { type: 'raster-dem', tiles: ['doi://{z}/{x}/{y}'],
+            tileSize: 256, maxzoom: 14, encoding: 'terrarium', attribution: terrainAttribution +
+              ' · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Sources</a>'  },
           trail: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
         },
         layers: [
           { id: 'background', type: 'background', paint: { 'background-color': '#e5ece0' } },
-          { id: 'osm', type: 'raster', source: 'osm' },
+          { id: 'osm', type: 'raster', source: 'osm', layout:{visibility:navigator.onLine?'visible':'none'} },
           { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': 0.6 } },
           { id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: { 'line-color': '#ff3b30', 'line-width': 5 } }
@@ -122,7 +132,7 @@ function initMap() {
     map.on('load', render);
     map.on('movestart', event => { if (event.originalEvent) following = false; });
     map.on('idle', () => {
-      if (!following || !onlineMap()) return;
+      if (!following || !mapAvailable()) return;
       const terrain = map.queryTerrainElevation(map.getCenter());
       if (Number.isFinite(terrain) && Math.abs(map.getCenterElevation() - terrain) > 2) {
         map.setCenterElevation(terrain);
@@ -168,7 +178,7 @@ function updateMap() {
 }
 function centerMap(point, duration) {
   const map = mapRef.current;
-  if (!onlineMap() || !map || !point) return;
+  if (!mapAvailable() || !map || !point) return;
   const camera = { center: [point.lon, point.lat], zoom: 15, pitch: 65, bearing: point.heading ?? map.getBearing() };
   if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
   else map.easeTo({ ...camera, duration });
@@ -326,7 +336,7 @@ function project(state) {
   const m = state.metrics;
   if (!fix) return;
   position = {lat:fix.lat,lon:fix.lon,altitude:m.altitude,altitudeRef:fix.altitudeRef,verticalAccuracy:fix.verticalAccuracyM,
-    heading:m.heading,speed:m.kmh === null ? null : m.kmh/3.6,accuracy:fix.accuracyM,
+    heading:m.continuousHeading,speed:m.kmh === null ? null : m.kmh/3.6,accuracy:fix.accuracyM,
     segment:fix.segmentId,distance:m.distance};
   trip.points.push(position);
   Object.assign(trip,{distance:m.distance,low:m.low,high:m.high,segment:fix.segmentId});
@@ -494,7 +504,10 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
     }
   }
   window.addEventListener('online', recoverMap);
-  window.addEventListener('offline', render);
+  window.addEventListener('offline', () => {
+    mapRef.current?.setLayoutProperty('osm','visibility','none');
+    render();
+  });
   window.addEventListener('resize', render);
   function syncNative() {
     if (!busy && recorder?.needsSync && !document.hidden) {
@@ -514,7 +527,10 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
     else if (observing && !busy && !recovery && !(await recorder.status()).tripId && !recorder.recording)
       await control(() => refresh());
   },10000);
-  if (!native && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  prepareCache().then(status=>{
+    offlineReady = status.shell;
+    render();
+  });
   render();
   async function initialize() {
     if (native) {

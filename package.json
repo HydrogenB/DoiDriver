@@ -5,13 +5,15 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --import tsx --test",
+    "test": "node --import tsx --test --test-concurrency=1",
     "pretest": "node build.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.2",
     "@capacitor/core": "^8.7.2",
     "@capacitor/ios": "^8.7.2",
+    "@fontsource-variable/noto-sans": "^6.0.2",
+    "@fontsource-variable/noto-sans-thai": "^6.0.1",
     "idb": "^8.0.4",
     "maplibre-gl": "5.24.2",
     "mediabunny": "1.66.8",
