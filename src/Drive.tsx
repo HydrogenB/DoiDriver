@@ -259,7 +259,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   return <>
     <svg width="0" height="0" aria-hidden="true" style={{position:'absolute'}}>
       <filter id="night-map" colorInterpolationFilters="sRGB">
-        <feColorMatrix type="matrix" values="0 .13 .045 0 .025  1 -.72 .06 0 .09  1.12 -.91 .21 0 .16  0 0 0 1 0"/>
+        <feColorMatrix type="matrix" values="1.14 -.96 0 0 .05  .34 -.14 .12 0 .07  .28 -.10 .027 0 .07  0 0 0 1 0"/>
       </filter>
     </svg>
     <Compass heading={s.heading} good={s.good}/>

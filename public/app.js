@@ -291,7 +291,7 @@ function drawTrace(active) {
   const scale = Math.min((width - 40) / Math.max(.0001, maxX - minX), (height - 40) / Math.max(.0001, maxY - minY));
   const x = point => width / 2 + (point.lon * lonScale - (minX + maxX) / 2) * scale;
   const y = point => height / 2 - (point.lat - (minY + maxY) / 2) * scale;
-  ctx.strokeStyle = night() ? '#51deef' : '#08644f';
+  ctx.strokeStyle = night() ? '#82e3ad' : '#08644f';
   ctx.lineWidth = 4;
   for (const segment of routeSegments(drawingPoints(points))) {
     ctx.beginPath();
@@ -316,7 +316,7 @@ function drawMini(active) {
   const span = Math.max(active.high - active.low, 30);
   const x = point => (point.distance - start) / length * width;
   const y = point => height - 4 - (point.altitude - active.low) / span * (height - 18);
-  ctx.fillStyle = night() ? '#508589' : '#3f8f6b';
+  ctx.fillStyle = night() ? '#448c66' : '#3f8f6b';
   let previous;
   for (const point of points) {
     if (previous?.segment === point.segment && Number.isFinite(point.altitude)) {
@@ -329,7 +329,7 @@ function drawMini(active) {
     }
     previous = Number.isFinite(point.altitude) ? point : null;
   }
-  ctx.fillStyle = night() ? '#edf5f7' : '#38564c';
+  ctx.fillStyle = night() ? '#ebf7ef' : '#38564c';
   ctx.font = '12px "Noto Sans","Noto Sans Thai",sans-serif';
   const range = active.low === null ? '' : `  ${t('low')} ${Math.round(active.low)}  ${t('high')} ${Math.round(active.high)} m`;
   ctx.fillText((active.distance / 1000).toFixed(1) + ' km' + range, 8, 12);
@@ -349,7 +349,7 @@ function drawProfile(active) {
   const x = point => left + (point.distance - start) / span * (right - left);
   const y = point => bottom - (point.altitude - floor) / (ceiling - floor) * (bottom - top);
   ctx.font = '12px "Noto Sans","Noto Sans Thai",sans-serif';
-  ctx.fillStyle = night() ? '#b6c9d5' : '#4c6259';
+  ctx.fillStyle = night() ? '#afc9b9' : '#4c6259';
   ctx.strokeStyle = '#d7dfd4';
   for (let i = 0; i <= 4; i++) {
     const level = floor + (ceiling - floor) * i / 4;
@@ -364,7 +364,7 @@ function drawProfile(active) {
   ctx.textAlign = 'right';
   ctx.fillText(kilometers(active.distance) + ' ' + t('km'), right, height - 8);
   ctx.lineWidth = 3;
-  ctx.strokeStyle = night() ? '#51deef' : '#08644f';
+  ctx.strokeStyle = night() ? '#82e3ad' : '#08644f';
   let previous = null;
   for (const point of active.points) {
     if (previous?.segment === point.segment && Number.isFinite(point.altitude)) {

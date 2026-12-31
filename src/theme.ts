@@ -37,6 +37,6 @@ export function applyTheme(fix?:Fix){
   const mode=dark?'dark':'light';
   if(document.documentElement.dataset.theme===mode)return false;
   document.documentElement.dataset.theme=mode;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content',dark?'#090b0e':'#ffffff');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content',dark?'#081912':'#ffffff');
   return true;
 }

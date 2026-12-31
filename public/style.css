@@ -141,13 +141,13 @@ dialog::backdrop{background:#071c17a8}
 /* Shared driving surfaces */
 :root{--surface:#fff;--panel:#f3f7f5;--secondary:#50665d;--fg:#122f26;--divider:#142e201c;--active:#006b50;--record:#ff4747}
 :root[data-theme=dark]{
-  color-scheme:dark;--surface:#090b0e;--panel:#10151a;--active:#69ddee;--secondary:#abbac5;
-  --fg:#f7fbfa;--divider:#ffffff20;--record:#eb4046;
-  --paper:#10151a;--white:#18212a;--ink:#e6eff4;--muted:#abbac5;--line:#33404a;--soft:#25333d;--accent:#69ddee;
+  color-scheme:dark;--surface:#081912;--panel:#10271e;--active:#82e3ad;--secondary:#afc9b9;
+  --fg:#f6faf2;--divider:#ffffff20;--record:#ff5149;
+  --paper:#10271e;--white:#193329;--ink:#ebf7ef;--muted:#afc9b9;--line:#365245;--soft:#234034;--accent:#82e3ad;
 }
 [data-theme=dark] #map canvas{filter:url(#night-map)}
-[data-theme=dark] #credits,[data-theme=dark] #capture,[data-theme=dark] #follow{background:#090e14;color:#c7eaf5}
-[data-theme=dark] .car{background:#2584ff}
+[data-theme=dark] #credits,[data-theme=dark] #capture,[data-theme=dark] #follow{background:#0b2118;color:#d5f3df}
+[data-theme=dark] .car{background:#007956;box-shadow:0 0 0 2px #b2f2cd,0 3px 8px #03170e99}
 [data-theme=dark] :is(.secondary,.distance,.dropzone,#welcome-skip){color:var(--accent)}
 [data-theme=dark] :is(.welcome-card,.welcome-copy,.language-switch,.dropzone){background:var(--white)}
 [data-theme=dark] .hero img{filter:brightness(.6)}
