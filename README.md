@@ -5,14 +5,14 @@
 ใช้ได้ครบทุกฟีเจอร์ ส่งออกไม่จำกัด การสนับสนุนครั้งเดียวหรือรายเดือนไม่ให้สิทธิพิเศษ รุ่นนี้ไม่มีระบบรับเงิน
 All features are free with unlimited exports. One-time or monthly support gives no extra benefits. This version accepts no payments.
 
-เลือก **••• → ภาษา** เพื่อใช้ไทยหรืออังกฤษแม้ออฟไลน์ โหมดอัตโนมัติใช้ภาษาระบบก่อน แล้วใช้ไทยเมื่อพิกัด GPS ที่ได้รับอนุญาตอยู่ในไทย นอกไทยใช้ภาษาอังกฤษ การเปลี่ยนภาษาไม่เปิด GPS เพิ่ม
-Use **••• → Language** to override automatic selection offline. Automatic uses Thai on Thai systems and English otherwise until a live location is available. The country check runs on-device.
+เลือก **เพิ่มเติม → ตั้งค่า → ภาษา** เพื่อใช้ไทยหรืออังกฤษแม้ออฟไลน์ โหมดอัตโนมัติใช้ภาษาระบบก่อน แล้วใช้ไทยเมื่อพิกัด GPS ที่ได้รับอนุญาตอยู่ในไทย นอกไทยใช้ภาษาอังกฤษ การเปลี่ยนภาษาไม่เปิด GPS เพิ่ม
+Use **More → Settings → Language** to override automatic selection offline. Automatic uses Thai on Thai systems and English otherwise until a live location is available. The country check runs on-device.
 
 The approximate border in `src/thailand.json` is for language selection only. Small islands and points near borders may be misclassified. Source [Natural Earth 1:10m Admin 0 v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_admin_0_countries.geojson) ([public domain](https://www.naturalearthdata.com/about/terms-of-use/)). Extract the THA feature by ADM0_A3 and save its MultiPolygon coordinates rounded to five decimal places. Noto Sans and Noto Sans Thai ship with their OFL licenses in `vendor/`.
 
 ## ทดลองใช้งาน
 
-รุ่นพัฒนา Phase 1 ยังไม่ผ่านการตรวจรับบนเครื่องจริง ใช้เว็บหรือแอปทดสอบสำหรับบันทึกและเล่นทริปในเครื่อง ขณะหยุดบันทึก เปิด **••• → ลองทริปจำลอง** เพื่อดูกราฟและเส้นทางโดยไม่ขอ GPS กดปุ่มเดิมเพื่อออก ตัวอย่างแยกจากทริปจริง
+รุ่นพัฒนา Phase 1 ยังไม่ผ่านการตรวจรับบนเครื่องจริง ใช้เว็บหรือแอปทดสอบสำหรับบันทึกและเล่นทริปในเครื่อง ขณะหยุดบันทึก เปิด **เพิ่มเติม → ลองทริปจำลอง** เพื่อดูกราฟและเส้นทางโดยไม่ขอ GPS กดปุ่มเดิมเพื่อออก ตัวอย่างแยกจากทริปจริง
 
 - กดเริ่มแล้วจึงให้สิทธิ์ตำแหน่ง กดหยุดเมื่อสิ้นสุดทริป เปิดเว็บไว้ด้านหน้า ระบบอาจพัก GPS เมื่อล็อกจอหรือสลับแอป แอปมือถือยังรอทดสอบการบันทึกเบื้องหลัง 30 นาที
 - เปิดเว็บออนไลน์จนสถานะพร้อมออฟไลน์ แอปและเว็บมีหมุดกับแนวเขตของเขาใหญ่และดอยอินทนนท์ให้โดยอัตโนมัติ ทั้งสองชุดเป็นตัวอย่างที่ยังไม่ได้ตรวจภาคสนาม แผนที่พื้นหลัง OSM ต้องออนไลน์ ภูมิประเทศออฟไลน์ขึ้นกับไทล์ที่เก็บไว้ ผู้ให้บริการไทล์เห็นบริเวณที่เปิดดู ระบบอาจล้างแคชและข้อมูลเว็บ ควรสำรองทริปก่อนล้างพื้นที่
@@ -29,7 +29,7 @@ npm run build
 python -m http.server 8762 --directory dist
 ```
 
-Open http://localhost:8762 and select **••• → Try demo** while stopped. Use HTTPS for GPS and service workers on remote devices. For tests, install FFmpeg and ffprobe with libvpx-vp9 on PATH, then run the following in a separate terminal after stopping the server. The test command rebuilds dist.
+Open http://localhost:8762 and select **More → Try demo** while stopped. Use HTTPS for GPS and service workers on remote devices. For tests, install FFmpeg and ffprobe with libvpx-vp9 on PATH, then run the following in a separate terminal after stopping the server. The test command rebuilds dist.
 
 ```sh
 npx playwright install chromium

@@ -31,6 +31,8 @@ let position = null;
 let live = initialState();
 let screenLock = null;
 let following = true;
+let locating = false;
+let locationDot;
 
 let gpsState = 'idle';
 let notice = '';
@@ -126,7 +128,7 @@ function render() {
     })),
     interrupted: history.find(h => h.id === selected)?.interrupted ?? false,
     recording: Boolean(recorder?.recording), demo: Boolean(demo), online: navigator.onLine,
-    mapVisible: mapAvailable(), canFollow: Boolean(mapAvailable() && point && map),
+    mapVisible: mapAvailable(), canFollow: Boolean(mapAvailable() && map && !locating), following: following && good,
     retry: navigator.onLine && connectionLost
   });
 }
@@ -186,7 +188,7 @@ function initMap() {
     drawPins(map);
     map.on('load', render);
     map.on('moveend', render);
-    map.on('movestart', event => { if (event.originalEvent) following = false; });
+    map.on('movestart', event => { if (event.originalEvent) {following = false;render();} });
     map.on('idle', () => {
       if (!following || !mapAvailable()) return;
       const terrain = map.queryTerrainElevation(map.getCenter());
@@ -386,7 +388,35 @@ function toggleDemo() {
 }
 function follow() {
   following = true;
-  centerMap(currentPoint() ?? currentTrip().points.at(-1), 400);
+  if (demo || goodFix()) {
+    centerMap(currentPoint(),400);
+    render();
+    return;
+  }
+  if (locating || !navigator.geolocation) return;
+  // A manual location check never creates a trip or changes a recorded fix.
+  locating = true;
+  const map=mapRef.current;
+  const finish=coords=>{
+    locating=false;
+    if(map===mapRef.current && !demo && following && !goodFix()){
+      if(coords){
+        const {latitude:lat,longitude:lon}=coords;
+        locationDot?.remove();
+        const dot=document.createElement('div');
+        dot.className='location-dot';
+        locationDot=new maplibregl.Marker({element:dot}).setLngLat([lon,lat]).addTo(map);
+        const current=locationDot;
+        setTimeout(()=>current.remove(),15000);
+        centerMap({lat,lon},400);
+        if(notice==='locateFailed')notice='';
+      }else notice ||= 'locateFailed';
+    }
+    render();
+  };
+  render();
+  navigator.geolocation.getCurrentPosition(p=>finish(p.coords),()=>finish(null),
+    {enableHighAccuracy:true,timeout:10000,maximumAge:3000});
 }
 
 function project(state) {
@@ -394,6 +424,8 @@ function project(state) {
   const fix = state.accepted;
   const m = state.metrics;
   if (!fix) return;
+  locationDot?.remove();
+  locationDot=undefined;
   position = {lat:fix.lat,lon:fix.lon,altitude:m.altitude,altitudeRef:fix.altitudeRef,verticalAccuracy:fix.verticalAccuracyM,
     heading:m.continuousHeading,speed:m.kmh === null ? null : m.kmh/3.6,accuracy:fix.accuracyM,
     segment:fix.segmentId,distance:m.distance};

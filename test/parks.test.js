@@ -69,6 +69,7 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
   });
   await page.goto('http://localhost/');
   await page.click('#more');
+  if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','en');
   await page.waitForSelector('#record:enabled',{state:'attached'});
   await page.click('#close');
@@ -99,6 +100,7 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
   for(const language of ['en','th']){
     if(language==='th'){
       await page.click('#more');
+      if(!await page.isVisible('#language'))await page.click('#settings');
       await page.selectOption('#language','th');
       await page.click('#close');
     }

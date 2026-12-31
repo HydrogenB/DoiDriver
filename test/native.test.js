@@ -169,14 +169,14 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
   await page.getByRole('button',{name:'หยุด',exact:true}).waitFor();
   assert.equal(requests.filter(e=>e.op==='start').length,1);
   assert.ok(requests.some(e=>e.op==='changes' && e.id===tripId));
-  await page.click('#more');
+  await page.click('#myTrip');
   await page.selectOption('#recording-replay',savedId,{timeout:5000});
   await page.waitForSelector('#details section canvas',{timeout:5000});
   assert.equal(call('status').tripId,tripId);
   await page.click('#close');
   await page.click('#record');
   await page.getByRole('button',{name:'เริ่ม',exact:true}).waitFor();
-  await page.click('#more');
+  await page.click('#myTrip');
   assert.equal(await page.inputValue('#history'),tripId);
   page.once('dialog',d=>d.accept());
   await page.click('#reset');

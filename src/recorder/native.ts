@@ -1,3 +1,4 @@
+import {locale} from '../i18n';
 import {registerPlugin} from '@capacitor/core';
 import {initialState,reduceFix} from '../core/fixes';
 import type {Fix, State, Trip} from '../core/model';
@@ -69,7 +70,7 @@ class NativeRecorder implements RecorderPort {
     // A rejected response can still have committed. Keep polling from an idle
     // UI until the native writer is known, without sending a second start.
     this.uncertain = true;
-    const {tripId,generation} = await this.call<{tripId:string;generation?:string}>('start',{requestId,id,areas});
+    const {tripId,generation} = await this.call<{tripId:string;generation?:string}>('start',{requestId,id,areas,language:locale});
     if (this.active!==tripId && (generation || (await this.status()).tripId===tripId)) {
       this.active = tripId;
       this.state = initialState();

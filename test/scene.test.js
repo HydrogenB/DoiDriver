@@ -70,7 +70,7 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
     };
   });
   await page.goto('http://localhost/');
-  await page.click('#more');
+  await page.click('#myTrip');
   await page.click('#library summary');
   await page.waitForSelector('#archive-file:enabled');
   const data={trip:{id:'test',state:'stopped',startedUTC:500,endedUTC:40500,source:'web',schemaVersion:1},
@@ -137,9 +137,11 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   await page.evaluate(()=>window.fix(14,10));
   await page.waitForFunction(()=>document.querySelector('#speed').textContent==='36');
   await page.click('#more');
+  if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','en');
   assert.equal(await page.locator('#library,#history,#archive-file').count(),0);
   assert.equal(await page.isVisible('#reset'),false);
+  await page.click('#myTrip');
   await page.selectOption('#recording-replay','test');
   await replay.getByRole('slider',{name:'Replay',exact:true}).fill('15000');
   assert.match(await replay.locator('output').first().textContent(),/15\.00 s/);

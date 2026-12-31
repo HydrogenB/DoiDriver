@@ -138,7 +138,7 @@ class RecorderPlugin : Plugin() {
                     Recording.tripId = result.getString("tripId")
                     Recording.generation = token
                     try {
-                        ContextCompat.startForegroundService(app, intent.putExtra("token", token))
+                        ContextCompat.startForegroundService(app, intent.putExtra("token", token).putExtra("language",call.getString("language")))
                     } catch (error: Exception) {
                         Recording.interrupt(app, token, "interrupted")
                         throw error

@@ -120,7 +120,7 @@ test('history UI groups open the original trip, survive reload and reflect confi
   },[make('a'),make('b'),make('c',midnight+1,18.59),makeDemo()]);
   async function open() {
     await page.reload();
-    await page.click('#more');
+    await page.click('#myTrip');
     await page.click('#library summary');
     await page.waitForSelector('#library canvas');
     assert.equal(await page.locator('#history option').count(),3);
@@ -141,7 +141,10 @@ test('history UI groups open the original trip, survive reload and reflect confi
   page.once('dialog',d=>d.accept());
   await page.click('#reset');
   await page.waitForFunction(()=>document.querySelectorAll('#library [aria-pressed]').length===2);
+  await page.click('#more');
+  if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','th');
+  await page.click('#myTrip');
   assert.match(await page.textContent('#library summary'),/กลุ่มทริป/);
 });
 

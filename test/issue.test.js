@@ -104,6 +104,7 @@ test('issue preview, cancel, offline, manual GitHub handoff and unchanged instal
   assert.equal(await field('name').inputValue(),original);
   await field('action').selectOption('close');
   await field('source').fill('Survey');
+  if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','th');
   await preview();
   assert.match(await form.innerText(),/สาธารณะ/);

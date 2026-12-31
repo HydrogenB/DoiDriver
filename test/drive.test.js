@@ -54,7 +54,7 @@ async function checkDrive(page) {
 async function checkOfflineSummary(page) {
   await page.context().setOffline(true);
   await page.waitForSelector('#network');
-  await page.click('#more');
+  await page.click('#pull-up');
   assert.equal(await page.locator('#chat,#chat-form,#messages,#question,.suggestions').count(),0);
   assert.match(await page.textContent('#low'),/845/);
   assert.match(await page.textContent('#high'),/1,201/);
@@ -150,13 +150,17 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
   const page = await browser.newPage({serviceWorkers:'block'});
   await page.route(/^https:/, route => route.abort());
   await page.goto(url);
-  await page.click('#more');
+  await page.click('#myTrip');
   await page.click('#library summary');
+  await page.click('#more');
+  await page.click('#settings');
   await page.click('#report summary');
   await page.waitForSelector('#report input[name=name]');
   await page.waitForSelector('#archive-file',{state:'attached'});
   for (const language of ['th','en']) {
     await page.selectOption('#language', language);
+    for (const tab of ['myTrip','more']) {
+    await page.click('#'+tab);
     for (const [width,height] of [[320,568],[390,844],[740,360],[820,1180]]) {
       await page.setViewportSize({width,height});
       const issues = await page.evaluate(async () => {
@@ -178,8 +182,25 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
       assert.deepEqual(issues,[],language+' '+width+'px '+issues.join(', '));
     }
   }
-  await page.click('[aria-controls=profile]');
-  assert.equal(await page.evaluate(()=>document.activeElement.id),'profile');
-  const header = await page.locator('.masthead').boundingBox();
-  assert.ok((await page.locator('#profile').boundingBox()).y >= header.y+header.height-1);
+  }
+  await page.click('#map-tab');
+  const follow=await page.locator('#follow').boundingBox();
+  const map=await page.locator('#drive').boundingBox();
+  assert.ok(follow.x>map.width/2 && follow.y+follow.height<map.height);
+  async function swipe(selector,dy){
+    const box=await page.locator(selector).boundingBox();
+    const x=box.x+box.width/2,y=box.y+box.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x,y+dy,{steps:8});
+    await page.mouse.up();
+  }
+  await swipe('#hud',-95);
+  await page.waitForSelector('#details[open] #profile');
+  await swipe('.masthead',120);
+  await page.waitForSelector('#details',{state:'hidden'});
+  await page.evaluate(()=>{navigator.geolocation.getCurrentPosition=cb=>cb({coords:{latitude:18.58,longitude:98.49}});});
+  await page.click('#follow');
+  await page.waitForSelector('.location-dot');
+  assert.equal(await page.locator('#record').getAttribute('data-active'),'false');
 });

@@ -12,7 +12,7 @@ import type { currentPark } from './core/parks';
 import { Report, type ReportSelection } from './Report';
 import { About } from './About';
 import { locale, t, choice, type Choice } from './i18n';
-import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react';
 import { gradeLabel, integer, kilometers, meters, percent } from './format';
 
 export type Snapshot = Readonly<{
@@ -41,6 +41,7 @@ export type Snapshot = Readonly<{
   offlineReady?: boolean;
   mapVisible: boolean;
   canFollow: boolean;
+  following: boolean;
   retry: boolean;
   notice: string;
   busy: boolean;
@@ -208,14 +209,59 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const editDialog=useRef<HTMLDialogElement>(null);
   useLayoutEffect(()=>{ if(editing)editDialog.current?.showModal(); },[editing]);
   const details = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => actions.paint(), [actions, s]);
+  const [page,setPage]=useState<'map'|'details'|'myTrip'|'more'>('map');
+  const drag=useRef<{id:number;y:number}|null>(null);
+  const expanded=page!=='map';
+  const close=()=>setPage('map');
+  useLayoutEffect(()=>{
+    const panel=details.current!;
+    if(page==='map') panel.close();
+    else {
+      if(!panel.open)panel.show();
+      panel.scrollTop=0;
+      actions.profile();
+    }
+  },[page,actions]);
+  useLayoutEffect(()=>{
+    if(!expanded)return;
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal'))close();};
+    window.addEventListener('keydown',escape);
+    return ()=>window.removeEventListener('keydown',escape);
+  },[expanded]);
+  function release(e:PointerEvent<HTMLElement>) {
+    if(drag.current?.id!==e.pointerId)return;
+    const delta=e.clientY-drag.current.y;
+    drag.current=null;
+    (details.current?.open?details.current:e.currentTarget)?.style.removeProperty('--pull');
+    if(e.type==='pointercancel')return;
+    if(expanded && delta>44)close();
+    if(!expanded && delta< -32)setPage('details');
+  }
+  const gesture={
+    onPointerDown(e:PointerEvent<HTMLElement>){
+      if(!e.isPrimary||e.button!==0||(e.target as Element).closest('#close,#record'))return;
+      drag.current={id:e.pointerId,y:e.clientY};
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove(e:PointerEvent<HTMLElement>){
+      if(drag.current?.id!==e.pointerId)return;
+      const dy=e.clientY-drag.current.y;
+      const offset=expanded?Math.max(0,dy):Math.max(-100,Math.min(0,dy));
+      (details.current?.open?details.current:e.currentTarget)?.style.setProperty('--pull',offset+'px');
+    },
+    onPointerUp:release,onPointerCancel:release
+  };
+  useLayoutEffect(() => actions.paint(), [actions, s, page]);
 
   return <>
     <Compass heading={s.heading} good={s.good}/>
-    <div id="drive">
+    <div id="drive" inert={expanded}>
       <div id="map" hidden={!s.mapVisible}/>
       <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
       <LivePhoto snapshot={s}/>
+      <button id="follow" className="button" aria-label={t('follow')} title={t('follow')} hidden={!s.mapVisible}
+        data-following={s.following} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/></button>
+      {s.recording && <div className="live-chip">{t('tracking')} · {kilometers(s.distance)} {t('km')}</div>}
       {s.mapVisible && <MapCredits/>}
       <div id="alerts">
         {s.park && <span id="park-name">{s.park==='uncertain' ? t('unsurePark') : <>
@@ -237,6 +283,10 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     {s.tip && !s.notice && <small role="status" style={{position:'fixed',bottom:'4.5rem',left:'50%',
       transform:'translateX(-50%)',whiteSpace:'nowrap',background:'#14352e',color:'white',padding:'4px 8px',zIndex:5}}>
       {t('tip')}</small>}
+    <section id="dock" inert={expanded} {...gesture} onClick={e=>{
+      if(!(e.target as Element).closest('#bar'))setPage('details');
+    }}>
+    <button id="pull-up" aria-controls="details" aria-label={t('details')}/>
     <div id="hud">
       <div><b id="altitude">{s.altitude == null ? '—' : integer.format(s.altitude)}</b><span>{t('altitude')}</span></div>
       <div><b id="grade">{s.grade === null ? '—' : percent.format(Math.round(s.grade))}</b>
@@ -246,38 +296,39 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     <canvas id="mini" aria-label={t('profile')}/>
     <div id="bar">
       <button id="record" data-active={s.recording} disabled={s.busy} onClick={actions.record}>{s.recording ? t('stop') : t('start')}</button>
-      <button id="follow" hidden={!s.mapVisible} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/>{t('follow')}</button>
       <span id="gps" role="status" className={s.good ? 'good' : ''}>{s.gps}</span>
-      <button id="more" aria-label={t('more')} onClick={() => {
-        details.current?.showModal();
-        actions.profile();
-      }}>•••</button>
     </div>
-    <dialog id="details" ref={details} aria-label={t('details')}>
-      <header className="masthead">
+    </section>
+    <nav id="tabs" aria-label="DoiDriver">
+      {([['map','mapTab','map'],['myTrip','myTrip','route'],['more','more','more']] as const).map(([id,label,icon])=>
+        <button id={id==='map'?'map-tab':id} key={id} aria-current={(page==='details'?'map':page)===id?'page':undefined}
+          onClick={()=>setPage(id)}><Icon name={icon}/>{t(label)}</button>)}
+    </nav>
+    {expanded && <div className="scrim" onClick={close}/>}
+    <dialog id="details" data-page={page} ref={details} aria-label={t(page==='map'?'details':page)}>
+      <header className="masthead" {...gesture}>
         <img src="/icon.svg" width="36" height="36" alt=""/>
-        <h2>DoiDriver-ขับดอย</h2>
-        <button id="close" aria-label={t('close')} onClick={() => details.current?.close()}>
+        <h2>{t(page==='map'?'details':page)}</h2>
+        <button id="close" aria-label={t('close')} onClick={close}>
           <Icon name="close"/>
         </button>
       </header>
       <div className="sheet">
-      <button className="button secondary" aria-controls="profile" onClick={()=>{
-        const section=document.getElementById('profile');
-        section?.focus({preventScroll:true});
-        section?.scrollIntoView({block:'start'});
-      }}>
-        <Icon name="mountain"/>{t('profileLink')}
-      </button>
+      <div className="page-group" hidden={page==='more'}>
       <section className="panel overview">
       <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
         {s.mapVisible ? t('terrain') : t('noMap')}</span></p>
       <p className="datum"><span id="datum">{s.datum}</span> <span id="source">{s.source}</span></p>
-      <label>{t('language')} <select id="language" value={choice} onChange={e=>actions.language(e.target.value as Choice)}>
-        <option value="auto">{t('auto')}</option><option lang="th" value="th">ไทย</option><option lang="en" value="en">English</option>
-      </select></label>
-      <p id="cache-status">{s.offlineReady ? t('ready') : t('notReady')} · {t('cache')}</p>
+      <div className="trip-readings"><span>{t('fixesLabel')} <b>{integer.format(s.count)}</b></span><span>{s.gps}</span></div>
       </section>
+      <section id="profile" tabIndex={-1} className="panel" aria-label={t('chart')}>
+        <div className="panel-head"><Icon name="mountain"/><div><h2>{t('elevation')}</h2><p>{t('recorded')}</p></div></div>
+        <div className="chart-wrap"><canvas id="chart" role="img" aria-label={t('profile')}/><p id="chart-empty">{t('empty')}</p></div>
+        <div className="summary"><div>{t('low')} <strong id="low">{meters(s.low)}</strong></div><div>{t('high')} <strong id="high">{meters(s.high)}</strong></div></div>
+      </section>
+      {page==='details' && <button className="button primary" onClick={()=>setPage('myTrip')}><Icon name="route"/>{t('myTrip')}</button>}
+      </div>
+      <div className="page-group" hidden={page!=='myTrip'}>
       {s.recording && <RecordingReplay snapshot={s} actions={actions}/>}
       {!s.demo && !s.recording && <section>
         {s.history.length > 0 && <label>{t('history')} <select id="history" disabled={s.busy} value={s.selected}
@@ -287,26 +338,31 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         <History snapshot={s} actions={actions}/>
         {s.interrupted && <div className="actions">
           <button className="button primary" disabled={s.busy} onClick={() => {
-            details.current?.close();
+            close();
             actions.resume();
           }}>{t('resume')}</button>
           <button className="button secondary" disabled={s.busy} onClick={actions.finish}>{t('finish')}</button>
         </div>}
       </section>}
       <div className="actions">
-        <button id="demo" disabled={s.busy} className="button secondary" hidden={s.recording} onClick={() => {
-          details.current?.close();
-          actions.demo();
-        }}>{s.demo ? t('exitDemo') : t('tryDemo')}</button>
         <button id="reset" disabled={s.busy} className="button secondary" hidden={s.recording || s.demo || !s.count} onClick={actions.reset}>{t('deleteTrip')}</button>
       </div>
-      <section id="profile" tabIndex={-1} className="panel" aria-label={t('chart')}>
-        <div className="panel-head"><Icon name="mountain"/><div><h2>{t('elevation')}</h2><p>{t('recorded')}</p></div></div>
-        <div className="chart-wrap"><canvas id="chart" role="img" aria-label={t('profile')}/><p id="chart-empty">{t('empty')}</p></div>
-        <div className="summary"><div>{t('low')} <strong id="low">{meters(s.low)}</strong></div><div>{t('high')} <strong id="high">{meters(s.high)}</strong></div></div>
-      </section>
+      </div>
+      <div className="page-group" hidden={page!=='more'}>
+      <details className="panel settings">
+        <summary id="settings"><Icon name="settings"/>{t('settings')}</summary>
+      <label>{t('language')} <select id="language" value={choice} onChange={e=>actions.language(e.target.value as Choice)}>
+        <option value="auto">{t('auto')}</option><option lang="th" value="th">ไทย</option><option lang="en" value="en">English</option>
+      </select></label>
+      <p id="cache-status">{s.offlineReady ? t('ready') : t('notReady')} · {t('cache')}</p>
+      </details>
+        <button id="demo" disabled={s.busy} className="button secondary" hidden={s.recording} onClick={() => {
+          close();
+          actions.demo();
+        }}>{s.demo ? t('exitDemo') : t('tryDemo')}</button>
       {!editing && <Report online={s.online}/>}
       <About/>
+      </div>
       <footer>{t('safety')}</footer>
       </div>
     </dialog>

@@ -106,7 +106,7 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
     return route.fulfill({path:'dist'+path}).catch(()=>route.abort());
   });
   await page.goto('http://localhost/');
-  await page.click('#more');
+  await page.click('#myTrip');
   await page.click('#library summary');
   await page.waitForSelector('#archive-file:enabled');
   const file=await tripZip(make());
@@ -119,7 +119,7 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   assert.match(await page.textContent('#archive-preview'),/1970-01-01T00:00:03.000Z/);
   assert.equal(await page.locator('#history').count(),0);
   await page.click('#close');
-  await page.click('#more');
+  await page.click('#myTrip');
   await page.waitForSelector('#archive-preview',{state:'detached'});
   const interrupted=make();
   Object.assign(interrupted.trip,{state:'interrupted',endedUTC:null});

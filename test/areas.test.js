@@ -173,7 +173,8 @@ test('areas install both pilots before first start without menus or pack downloa
   await page.waitForFunction(()=>document.querySelector('#record').textContent==='Stop');
   await page.click('#more');
   assert.equal(await page.locator('#areas').count(),0);
-  assert.equal(await page.locator('button[aria-controls=profile]').count(),1);
+  assert.equal(await page.locator('#tabs button').count(),3);
+  if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','th');
   await page.click('#report summary');
   await page.waitForSelector('#report select[name=pin] option:nth-child(2)',{state:'attached'});

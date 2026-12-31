@@ -47,6 +47,7 @@ function append(active:Row,owner:{resume:boolean},c:Command) {
   run('INSERT INTO fixes VALUES(?,?,?)',id,fix.seq,json(fix));
   run('UPDATE trips SET data=?,core=? WHERE id=?',
     json({...active,seq:fix.seq,lastUTC:fix.utcMs}),json(next),id);
+  return next.metrics;
 }
 // This fence lives outside SQLite so a rollback cannot re-enable the writer.
 // If the runtime itself is lost, boot reconciles the abandoned generation.
@@ -97,8 +98,8 @@ function execute(c:Command) {
     }
     case 'location': {
       if (!active || owner.generation!==c.generation) break;
-      append(active,owner,c);
-      break;
+      const metrics=append(active,owner,c);
+      return metrics ? {distance:metrics.distance,altitude:metrics.altitude,kmh:metrics.kmh} : {};
     }
     case 'stop':
       if (active && active.id===c.id) {
