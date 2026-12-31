@@ -1,7 +1,7 @@
 import {initialState, reduceFix} from '../core/fixes';
 import type {Trip, Fix, Segment, State} from '../core/model';
 import {atomic, interrupt, range, type Store, type Active, type Row} from '../storage/web';
-import type {LegacyTrip} from '../storage/legacy';
+import {legacyKey, type LegacyTrip} from '../storage/legacy';
 
 export type Status = {tripId: string|null; seq: number};
 export type TripSnapshot = {trip: Trip; fixes: Fix[]; segments: Segment[]; legacy?: LegacyTrip};
@@ -88,11 +88,26 @@ export class WebRecorder implements RecorderPort {
   async list() {
     return (await this.db.getAll('trips')).sort((a,b) => (b.startedUTC ?? 0)-(a.startedUTC ?? 0));
   }
-  async remove(id:string,confirmed:boolean) {
+  async remove(id:string,confirmed:boolean,storage?:Pick<Storage,'getItem'|'removeItem'>) {
     if (!confirmed) return;
     await atomic(this.db,async tx => {
       const trips = tx.objectStore('trips');
       if ((await trips.get(id))?.state === 'recording') throw Error('active');
+      if (id===legacyKey) {
+        const saved=await tx.objectStore('legacy').get(id);
+        if (saved) {
+          // Keep the migrated copy retryable if the original cannot be safely removed.
+          try {
+            const source=storage ?? localStorage;
+            const raw=source.getItem(id);
+            if (raw!==null) {
+              if (JSON.stringify(JSON.parse(raw))!==JSON.stringify(saved)) throw Error('changed');
+              source.removeItem(id);
+              if (source.getItem(id)!==null) throw Error('retained');
+            }
+          } catch { throw Error('legacyCleanup'); }
+        }
+      }
       await trips.delete(id);
       await tx.objectStore('legacy').delete(id);
       await tx.objectStore('fixes').delete(range(id));

@@ -151,7 +151,8 @@ private final class Recorder: NSObject, CLLocationManagerDelegate {
     }
 
     private func authorized(_ gps: CLLocationManager) -> Bool {
-        return gps.authorizationStatus == .authorizedWhenInUse || gps.authorizationStatus == .authorizedAlways
+        return gps.accuracyAuthorization == .fullAccuracy &&
+            (gps.authorizationStatus == .authorizedWhenInUse || gps.authorizationStatus == .authorizedAlways)
     }
 
     private func releaseGPS() {

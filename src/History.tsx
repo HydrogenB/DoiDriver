@@ -106,7 +106,7 @@ function Stats({trips}:{trips:TripSnapshot[]}) {
 
 export function History({snapshot,actions}:DriveProps) {
   const [open,setOpen] = useState(false);
-  const key = JSON.stringify(snapshot.history.map(h=>h.id));
+  const key = JSON.stringify(snapshot.history.map(h=>[h.id,h.replayable]));
   return <details id="library" onToggle={e=>setOpen(e.currentTarget.open)} style={{paddingBlock:10}}>
     <summary style={{cursor:'pointer'}}>{t('tripLibrary')}</summary>
     {open && <Library key={key} snapshot={snapshot} actions={actions}/>}

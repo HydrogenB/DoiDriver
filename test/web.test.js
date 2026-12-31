@@ -112,7 +112,20 @@ test('web legacy verified once, no invented times or second elevation correction
   assert.deepEqual(snap.legacy.points,JSON.parse(raw).points);
   assert.equal(snap.trip.startedUTC,null);
   assert.equal(snap.fixes.length,0);
-  await tab().remove(snap.trip.id,true);
+  let source=raw;
+  const storage={getItem:()=>source,removeItem:key=>{assert.equal(key,'doi-trip-v1');source=null;}};
+  await tab().remove(snap.trip.id,false,storage);
+  assert.equal(source,raw);
+  source=raw.replace('"altitude":10','"altitude":11');
+  await assert.rejects(tab().remove(snap.trip.id,true,storage),/legacyCleanup/);
+  assert.notEqual(source,null);
+  source=raw;
+  for(const method of ['getItem','removeItem']){
+    await assert.rejects(tab().remove(snap.trip.id,true,{...storage,[method]:()=>{throw Error('blocked');}}),/legacyCleanup/);
+    assert.equal(await db.count('trips'),1);
+  }
+  await tab().remove(snap.trip.id,true,storage);
+  assert.equal(source,null);
   await migrate(db,raw);
   assert.equal(await db.count('trips'),0);
 });

@@ -22,7 +22,10 @@ function read(id:string):Row {
   if (!value) throw Error('trip missing');
   return parse(value);
 }
+// Empty trips have no history row. Preserve the permission reason until the UI polls.
+let deniedBeforeFix:string|undefined;
 function close(row:Row, end:number|null, error?:string) {
+  deniedBeforeFix = !row.seq && error==='permission' ? row.id : undefined;
   run('DELETE FROM writer');
   if (!row.seq) run('DELETE FROM trips WHERE id=?',row.id);
   else run('UPDATE trips SET data=? WHERE id=?',
@@ -73,7 +76,7 @@ function execute(c:Command) {
         close(active,null,c.reason||'interrupted');
       break;
     case 'status':
-      return {tripId:active?.id ?? null,seq:active?.seq ?? 0,areas:active?.areas};
+      return {tripId:active?.id ?? null,seq:active?.seq ?? 0,areas:active?.areas,deniedBeforeFix};
     case 'start': {
       if (!c.requestId) throw Error('missing request');
       const [prior] = run('SELECT id FROM requests WHERE key=?',c.requestId);

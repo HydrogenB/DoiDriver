@@ -434,11 +434,15 @@ let observing = false;
 async function refresh(id) {
   const status = await recorder.status();
   observing = !nativeMode && Boolean(status.tripId);
+  await loadHistory();
+  await load(history.find(h => h.id === id)?.id ?? history[0]?.id ?? '');
+  if (observing) gpsState = 'otherTab';
+}
+
+async function loadHistory() {
   history = (await recorder.list()).filter(t => t.state !== 'recording' && t.source !== 'demo').map(item => ({
     id:item.id, interrupted:item.state === 'interrupted', legacy:item.source === 'legacy', started:item.startedUTC
   }));
-  await load(history.find(h => h.id === id)?.id ?? history[0]?.id ?? '');
-  if (observing) gpsState = 'otherTab';
 }
 
 async function control(work) {
@@ -450,6 +454,7 @@ async function control(work) {
   try { await work(); }
   catch (error) {
     notice = nativeMode ? (error.message === 'permission' ? 'precise' : 'nativeError') :
+      error.message === 'legacyCleanup' ? 'legacyCleanup' :
       error.message === 'active' ? 'active' :
       'webError';
   } finally { busy = false; render(); }
@@ -620,6 +625,7 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
       await recorder.attach();
       if (recorder.recording) {
         selected = recorder.recording;
+        await loadHistory();
         const {areas} = await recorder.status();
         if (areas) await pinAreas(selected,areas).catch(()=>{notice='areaFailed';});
         keepScreenOn();

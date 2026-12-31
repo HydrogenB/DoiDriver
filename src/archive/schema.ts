@@ -3,7 +3,7 @@ import type {Fix} from '../core/model';
 
 export const units = {time:'UTC ms',coordinates:'deg',distance:'m',speed:'m/s',heading:'deg'};
 export const invalid = ():never=>{throw Error('archiveInvalid');};
-const timestamp = (x:unknown)=>Number.isSafeInteger(x) && Number(x)>=0 && Number(x)<=8.64e15;
+const timestamp = (x:unknown)=>typeof x==='number' && Number.isFinite(x) && x>=0 && x<=8.64e15;
 
 // Strip internal writer fields, platform metadata and unknown properties. Stable field
 // order makes duplicate detection independent of SQLite/IndexedDB serialization.

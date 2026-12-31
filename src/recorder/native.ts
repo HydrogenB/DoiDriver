@@ -18,7 +18,7 @@ class NativeRecorder implements RecorderPort {
   private call<T>(op:string,args:Record<string,unknown>={}) {
     return this.bridge.execute({op,...args}) as Promise<T>;
   }
-  status() {return this.call<Status & {areas?:import('../areas/install').AreaVersion[]}>('status');}
+  status() {return this.call<Status & {deniedBeforeFix?:string;areas?:import('../areas/install').AreaVersion[]}>('status');}
   async list() {return (await this.call<{trips:Trip[]}>('list')).trips;}
   async remove(id:string,confirmed:boolean) {if (confirmed) await this.call('remove',{id});}
   async closeInterrupted(id:string) {await this.call('closeInterrupted',{id});}
@@ -91,7 +91,7 @@ class NativeRecorder implements RecorderPort {
   private async poll() {
     let id = this.active;
     if (!this.needsSync) return;
-    const {tripId,seq} = await this.status();
+    const {tripId,seq,deniedBeforeFix} = await this.status();
     if (id!==this.active) return;
     this.uncertain = false;
     if (!id) {
@@ -104,7 +104,7 @@ class NativeRecorder implements RecorderPort {
       const row = (await this.list()).find(t=>t.id===id) as (Trip & {error?:string})|undefined;
       if (id!==this.active) return;
       this.active = null;
-      this.emit({error:row?.error || 'interrupted'});
+      this.emit({error:deniedBeforeFix===id ? 'permission' : row?.error || 'interrupted'});
       return;
     }
     for (const fix of await this.pages(id,this.state.last?.seq ?? 0,seq,'changes')) {

@@ -15,6 +15,11 @@ const make = (n=3)=>({
   fixes:Array.from({length:n},(_,i)=>({tripId:'test',seq:i+1,segmentId:i?2:1,utcMs:(i+1)*1000,
     lat:10,lon:100+i/100000,accuracyM:1,altitudeM:i,altitudeRef:'MSL'}))
 });
+test('archive preserves fractional UTC from accepted web fixes and last point finish',async()=>{
+  const data=make();
+  data.fixes[2].utcMs=data.trip.endedUTC=3000.25;
+  assert.deepEqual(await openTrip(tripFile(data)),data);
+});
 const video = new File(['video'],'C.webm',{type:'video/webm'});
 test('archive 37–39 single files, combined, editing ZIP, temporary open, atomic save and collision',async ctx=>{
   const db=await openStore(crypto.randomUUID());
@@ -116,14 +121,20 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   await page.click('#close');
   await page.click('#more');
   await page.waitForSelector('#archive-preview',{state:'detached'});
-  await page.setInputFiles('#archive-file',{name:'trip.json',mimeType:'application/json',buffer:Buffer.from(await tripFile(make()).bytes())});
+  const interrupted=make();
+  Object.assign(interrupted.trip,{state:'interrupted',endedUTC:null});
+  await page.setInputFiles('#archive-file',{name:'trip.json',mimeType:'application/json',buffer:Buffer.from(await tripFile(interrupted).bytes())});
   await page.getByRole('button',{name:'Save to library'}).click();
   await page.waitForSelector('#history');
   assert.equal(await page.inputValue('#history'),'test');
+  await page.getByRole('button',{name:'Finish at last point'}).click();
   await page.getByRole('button',{name:'Prepare file'}).click();
   const download=page.waitForEvent('download');
   await page.locator('#library').getByRole('button',{name:'Download',exact:true}).click();
-  assert.equal((await download).suggestedFilename(),'trip.json');
+  const {readFile}=await import('node:fs/promises');
+  const raw=await download;
+  assert.equal(raw.suggestedFilename(),'trip.json');
+  assert.deepEqual(await openTrip(new File([await readFile(await raw.path())],'trip.json')),make());
   assert.equal(await page.locator('#library input[accept="video/*"]').count(),0);
   await page.context().setOffline(true);
   await page.getByRole('button',{name:/Transparent overlay/}).click();
@@ -139,7 +150,6 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   await page.getByRole('button',{name:'Prepare file'}).click();
   const combined=page.waitForEvent('download');
   await page.locator('#library').getByRole('button',{name:'Download',exact:true}).click();
-  const {readFile}=await import('node:fs/promises');
   const archive=await combined;
   assert.deepEqual(await openTrip(new File([await readFile(await archive.path())],archive.suggestedFilename())),make());
   assert.ok(await page.locator('#library').evaluate(el=>el.scrollWidth<=el.clientWidth));
