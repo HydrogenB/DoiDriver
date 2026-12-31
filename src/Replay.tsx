@@ -17,7 +17,8 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
   const total=duration(trip);
   const [start,setStart]=useState('0'),[end,setEnd]=useState(String(total/1000));
   const [speed,setSpeed]=useState(1),[playing,setPlaying]=useState(false);
-  const [ms,seek]=useState(0);
+  // Completion holds the final frame. A manual seek to the out point remains exact.
+  const [ms,seek]=useState<number|'finished'>(0);
   const [mode,setMode]=useState<'A'|'B'>('B');
   const [camera,setCamera]=useState<Camera>({bearing:0,pitch:42,distance:400});
   const [attempt,retry]=useState(0);
@@ -33,8 +34,8 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
     {...cut,camera,mode,terrain,language,width:960,height:540}:undefined,
     [valid,mode,terrain,cut,camera,language]);
   const canvas=useRef<HTMLCanvasElement>(null);
-  const current=Math.max(startMs,Math.min(ms,endMs));
-  const frame=playing&&valid
+  const current=ms==='finished'?endMs:Math.max(startMs,Math.min(ms,endMs));
+  const frame=(playing||ms==='finished')&&valid
     ?frameTime(cut,Math.min(frameCount(cut)-1,Math.floor((current-startMs)*cut.fps/(speed*1000))))
     :current;
   useEffect(()=>{
@@ -60,7 +61,7 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
     function tick(now:number){
       if(!canvas.current?.getClientRects().length){setPlaying(false);return;}
       const next=initial+Math.max(0,now-origin)*speed;
-      if(next>=endMs){seek(endMs);setPlaying(false);return;}
+      if(next>=endMs){seek('finished');setPlaying(false);return;}
       seek(next);
       id=requestAnimationFrame(tick);
     }
@@ -99,7 +100,10 @@ function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
         <canvas width="960" height="540" ref={canvas} aria-label={t('replay')} style={{height:'auto',borderRadius:8}}/>
         <input type="range" aria-label={t('replay')} min={startMs} max={endMs} step={1} value={Math.round(frame)}
           style={{width:'100%',minHeight:40}} onChange={e=>{setPlaying(false);seek(e.target.valueAsNumber);}}/>
-        <button type="button" className="button primary" onClick={()=>setPlaying(!playing)}>{t(playing?'pauseReplay':'playReplay')}</button>
+        <button type="button" className="button primary" onClick={()=>{
+          if(!playing&&current>=endMs)seek(startMs);
+          setPlaying(!playing);
+        }}>{t(playing?'pauseReplay':'playReplay')}</button>
         <output> {(frame/1000).toFixed(2)} s · {t('clipLength')} {((endMs-startMs)/speed/1000).toFixed(2)} s</output>
       </>}
   </section>;

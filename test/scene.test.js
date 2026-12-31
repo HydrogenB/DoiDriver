@@ -100,8 +100,29 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   await replay.getByLabel('Out (s)',{exact:true}).fill('5');
   await replay.getByRole('alert').waitFor();
   await replay.getByLabel('Out (s)',{exact:true}).fill('30');
+  // Begin just before the out point. Frame 599 is in a gap, while 30 s has a fix.
+  await page.evaluate(()=>document.fonts.ready.then(()=>true));
+  await replay.getByRole('slider',{name:'Replay',exact:true}).fill('29800');
   await replay.getByRole('button',{name:'Play',exact:true}).click();
-  await page.waitForFunction(()=>Number(document.querySelector('#replay input[type=range]').value)>10100);
+  await replay.getByRole('button',{name:'Play',exact:true}).waitFor();
+  const {build}=await import('esbuild');
+  const bundle=await build({bundle:true,write:false,stdin:{resolveDir:process.cwd(),contents:`
+    import {draw} from './src/media/scene';
+    import {frameCount,frameTime,sample} from './src/media/timeline';
+    window.finalFrame=recipe=>draw(sample(recipe.trip,frameTime(recipe,frameCount(recipe)-1)),recipe);`}});
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  const matches=await replay.locator('canvas').first().evaluate((canvas,recipe)=>{
+    const final=window.finalFrame(recipe);
+    const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    return pixels.every((v,i)=>v===final.rgba[i]);
+  },{...cut,trip:data,mode:'B',width:960,height:540,language:'en'});
+  assert.equal(matches,true,'natural completion must display the final exported frame');
+  assert.match(await replay.locator('output').first().textContent(),/29[.]97 s/);
+  await replay.getByRole('button',{name:'Play',exact:true}).click();
+  await page.waitForFunction(()=>{
+    const ms=Number(document.querySelector('#replay input[type=range]').value);
+    return ms>10100&&ms<15000;
+  });
   await replay.getByRole('button',{name:'Pause',exact:true}).click();
   await replay.getByRole('button',{name:'3D terrain'}).click();
   await replay.getByRole('alert').waitFor();
