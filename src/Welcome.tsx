@@ -41,7 +41,7 @@ export function Welcome({finish}:{finish:()=>void}){
   return <main id="welcome" lang={lang}>
     <div className="welcome-card">
       <div className="hero">
-        <img src="/welcome.png" alt=""/>
+        <img className="welcome-art" src="/mountain-drive.webp" alt="" fetchPriority="high"/>
         <div className="language-switch" role="group" aria-label={t('language')}>
           {(['th','en'] as const).map(value=><button key={value} lang={value}
             disabled={asking} aria-pressed={lang===value} onClick={()=>choose(value)}>
@@ -49,7 +49,7 @@ export function Welcome({finish}:{finish:()=>void}){
         </div>
       </div>
       <div className="welcome-copy">
-        <div className="wordmark"><Icon name="mountain"/>DoiDriver-ขับดอย</div>
+        <div className="wordmark"><img src="/brand-192.png" alt="" width="34" height="34"/>DoiDriver-ขับดอย</div>
         <h1>{t('welcomeTitle')}</h1>
         <p>{t('welcomeBody')}</p>
         <div className="permission-note"><Icon name="target"/>

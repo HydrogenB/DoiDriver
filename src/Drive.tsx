@@ -239,6 +239,15 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
 
   },[page,level,actions,inTrip]);
   useLayoutEffect(()=>{
+    if(onMap||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const sheet=details.current?.querySelector('.sheet');
+    const entrance=sheet?.animate(
+      [{opacity:.72,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],
+      {duration:170,easing:'cubic-bezier(.2,.75,.25,1)'}
+    );
+    return ()=>entrance?.cancel();
+  },[onMap,page,inTrip]);
+  useLayoutEffect(()=>{
     if(!expanded)return;
     const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal')){if(onMap)step(false);else back();}};
     window.addEventListener('keydown',escape);

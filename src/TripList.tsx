@@ -35,7 +35,7 @@ function RouteTile({lines}:{lines:string[]}){
   const end=lines.at(-1)!.split(' ').at(-1)!.split(',');
   const start=lines[0].split(' ')[0].split(',');
   return <svg aria-hidden="true" viewBox="0 0 84 64" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round">
-    {lines.map((line,i)=><polyline key={i} points={line}/>)}
+    {lines.map((line,i)=><polyline key={i} points={line} pathLength={1}/>)}
     <circle cx={start[0]} cy={start[1]} r="3.2" fill="var(--white)" strokeWidth="2"/>
     <circle cx={end[0]} cy={end[1]} r="4" fill="#f16a46" stroke="var(--white)" strokeWidth="1.5"/>
   </svg>;
@@ -81,15 +81,7 @@ function Row({item,actions,open,busy}:{item:Item;actions:DriveProps['actions'];o
 
 export function TripList({snapshot,actions,open}:DriveProps & {open:(id:string)=>void}){
   if(!snapshot.history.length)return <div className="empty-trips">
-    <svg width="210" viewBox="0 0 240 125" aria-hidden="true">
-      <circle cx="155" cy="43" r="28" fill="#ffc755"/>
-      <path d="M12 98 87 19 131 66 156 45 227 98Z" fill="#91c4ad"/>
-      <path d="m66 41 21-22 24 26-19-8-8 7-8-6Z" fill="#fffefa"/>
-      <path d="M8 99Q48 63 94 76T177 67Q202 68 232 99Z" fill="#39896e"/>
-      <path d="M9 99Q44 81 102 91T221 88L232 99Z" fill="#16614e"/>
-      <path d="M74 113C85 87 176 106 133 83S126 61 147 60" fill="none" stroke="#fff7cf" strokeWidth="4" strokeLinecap="round"/>
-      <path d="M147 63Q125 42 147 37Q169 42 147 63" fill="#ee5d45"/><circle cx="147" cy="47" r="4" fill="white"/>
-    </svg>
+    <img className="trip-empty-art" src="/mountain-drive.webp" alt="" width="260" height="130"/>
     <h3>{t('firstTrip')}</h3><p>{t('firstTripHint')}</p>
   </div>;
   const months=new Map<string,Item[]>();
