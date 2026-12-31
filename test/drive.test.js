@@ -105,9 +105,9 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     await page.click('#settings');
     await page.click('#vehicles [data-kind=pickup]');
     await page.click('#vehicles .swatches button:nth-child(6)');
-    assert.equal(await page.getAttribute('.car','data-kind'),'pickup');
-    assert.equal(await page.locator('.car').evaluate(n=>getComputedStyle(n).color),'rgb(255, 112, 41)');
     await page.click('#map-tab');
+    await page.waitForSelector('.car[data-kind=pickup]');
+    assert.equal(await page.locator('.car').evaluate(n=>getComputedStyle(n).color),'rgb(255, 112, 41)');
     await checkOfflineSummary(page);
     await page.context().setOffline(false);
     await page.locator('#network').waitFor({ state: 'hidden' });
