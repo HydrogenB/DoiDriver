@@ -24,7 +24,7 @@ async function launch(t) {
   return { browser, url: 'http://127.0.0.1:' + server.address().port };
 }
 
-async function checkDrive(page, panned=false) {
+async function checkDrive(page) {
   for (const selector of ['#map canvas', '.car', '#hud', '#mini', '#record', '#follow', '#more']) {
     const box = await page.locator(selector).boundingBox();
     assert.ok(box && box.width && box.height && box.x >= 0 && box.y >= 0 &&
@@ -48,9 +48,7 @@ async function checkDrive(page, panned=false) {
     }
     return total;
   }, shot.toString('base64'));
-  // Follow mode shows only a short tail below the puck. Check the full
-  // trail pixel budget after dragging the map up to reveal the route.
-  assert.ok(red > (panned ? 400 : 40), 'red route pixels ' + red);
+  assert.ok(red > 400, 'red route pixels ' + red);
 }
 
 async function checkOfflineSummary(page) {
@@ -111,19 +109,15 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     await page.waitForFunction(() => document.querySelector('.car').getBoundingClientRect().width > 10);
     const start = await car.boundingBox();
     const frame = await page.locator('#map').boundingBox();
-    const ratio=(start.y+start.height/2-frame.y)/frame.height;
-    assert.ok(ratio>.81&&ratio<.92,'follow position '+ratio);
-    const followBox=await page.locator('#follow').boundingBox();
-    assert.ok(Math.abs(start.y+start.height/2-followBox.y-followBox.height/2)<6);
-    // Pan towards the visible trail on the right of the lower follow marker.
-    await page.mouse.move(210, 405);
+    assert.ok(Math.abs(start.y+start.height/2-frame.y-frame.height/2)<3,'centered follow marker');
+    await page.mouse.move(210, 250);
     await page.mouse.down();
-    await page.mouse.move(140, 205, { steps: 15 });
+    await page.mouse.move(140, 250, { steps: 15 });
     // Hold before releasing so inertia cannot fling the trail offscreen.
     await page.waitForTimeout(300);
     await page.mouse.up();
     await page.waitForFunction(x => document.querySelector('.car').getBoundingClientRect().x < x - 20, start.x);
-    await checkDrive(page,true);
+    await checkDrive(page);
     await page.click('#follow');
     await page.waitForFunction(x => Math.abs(document.querySelector('.car').getBoundingClientRect().x - x) < 2, start.x);
     await checkOfflineSummary(page);

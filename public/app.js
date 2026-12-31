@@ -244,10 +244,7 @@ function updateMap() {
 function centerMap(point, duration) {
   const map = mapRef.current;
   if (!mapAvailable() || !map || !point) return;
-  // Anchor on the camera/follow row, leaving the attribution visible below.
-  const height=map.getContainer().clientHeight;
-  const top=Math.max(0,height-2*Math.min(78,Math.round(height*.28)));
-  const camera = { padding:{top,bottom:0,left:0,right:0},center: [point.lon, point.lat], zoom: 15, pitch: 52, bearing: point.heading ?? map.getBearing() };
+  const camera = { center: [point.lon, point.lat], zoom: 15, pitch: 65, bearing: point.heading ?? map.getBearing() };
   if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
   else map.easeTo({ ...camera, duration });
 }
