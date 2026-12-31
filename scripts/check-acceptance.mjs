@@ -39,7 +39,11 @@ export function exclusion(ac,platform) {
 }
 
 const present = value => typeof value==='string' && !/^(?:-|n\/?a|none|null|unknown|pending|tbd|todo)?$/i.test(value.trim());
-const simulated = /emulat|simulat|playwright|headless|automated|synthetic|mock|virtual device|จำลอง/i;
+const simulatedPlatform = /emulat|simulat|playwright|headless|automated|synthetic|mock|virtual device|จำลอง/i;
+
+// 26B requires a simulated route. In notes and paths, distinguish that input
+// from evidence produced by a simulator or an automated browser run.
+const simulatedRun = /simulator|emulator|playwright|headless|automated|(?:simulated|emulated|virtual|mock|synthetic)[-_ ]+(?:device|phone|iphone|ipad|android|hardware)|(?:อุปกรณ์|เครื่อง|โทรศัพท์|โปรแกรม)จำลอง/i;
 
 export function checkAcceptance(rows) {
   const issues = [];
@@ -66,7 +70,8 @@ export function checkAcceptance(rows) {
       if (!present(row[field])) issues.push(key+' missing '+field);
     }
     if (typeof device!=='string' || !device.startsWith('physical:') || !present(device.slice(9)) ||
-        [device,row.os,row.browser,evidence,reason].some(v=>simulated.test(v))) {
+        [device,row.os,row.browser].some(v=>simulatedPlatform.test(v)) ||
+        [evidence,reason].some(v=>simulatedRun.test(v))) {
       issues.push(key+' physical evidence required');
     }
   }

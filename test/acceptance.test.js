@@ -39,3 +39,16 @@ test('acceptance CSV preserves quoted fields and rejects malformed input', () =>
   assert.throws(()=>parseEvidence(header+'\n01A,ios'));
   assert.throws(()=>parseEvidence('ac,platform\n01A,ios'));
 });
+
+test('26B allows a simulated GPS route on hardware and rejects simulated hardware', () => {
+  const rows = patch => complete.map(r => r.ac==='26B' && r.platform==='ios' ? {
+    ...r, device:'physical:iPhone 15', os:'iOS 18', browser:'WKWebView 18',
+    evidence:'qa/26B-simulated-route.mp4', reason:'จำลองเส้นทางต่อเนื่องบนเครื่องจริง', ...patch
+  } : r);
+  assert.deepEqual(checkAcceptance(rows({})),[]);
+  assert.deepEqual(checkAcceptance(rows({evidence:'qa/เส้นทางจำลอง.mp4',reason:'mock GPS'})),[]);
+  for (const patch of [
+    {device:'physical:iPhone Simulator'}, {reason:'simulated device'},
+    {evidence:'qa/ios-simulator.mp4'}, {reason:'ทดสอบบนอุปกรณ์จำลอง'}
+  ]) assert.deepEqual(checkAcceptance(rows(patch)),['26B/ios physical evidence required']);
+});
