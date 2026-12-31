@@ -216,3 +216,41 @@ test('a working probe cannot hide lost alpha in the rendered file',async t=>{
   },{...recipe,mode:'C',width:1920,height:1080,endMs:600});
   assert.equal(error,'mediaDecode');
 });
+
+test('late GIF quota and incomplete animation never publish a partial file and allow retry',async t=>{
+  const page=await setup(t);
+  const result=await page.evaluate(async r=>{
+    const render=()=>media.render(r,new AbortController().signal);
+    const baseline=await render();
+    const original=window.File;
+    const read=CanvasRenderingContext2D.prototype.getImageData;
+    let painted=0;
+    const errors=[];
+    CanvasRenderingContext2D.prototype.getImageData=function(...args){
+      if(this.canvas.width===r.width)painted++;
+      return read.apply(this,args);
+    };
+    try{
+      // All frame bodies fit, but even the one-byte trailer must fit too.
+      navigator.storage.estimate=async()=>({usage:2048,quota:2048+baseline.size-1});
+      try{await render();}catch(e){errors.push(e.name);}
+      const atFailure=painted;
+      delete navigator.storage.estimate;
+      window.File=class extends original{
+        constructor(parts,name,opts){
+          const blob=new Blob(parts);
+          super([blob.slice(0,-120),new Uint8Array([59])],name,opts);
+        }
+      };
+      try{await render();}catch(e){errors.push(e.message);}
+      window.File=original;
+      const retry=await render();
+      return {errors,atFailure,recovered:retry.size===baseline.size};
+    }finally{
+      delete navigator.storage.estimate;
+      window.File=original;
+      CanvasRenderingContext2D.prototype.getImageData=read;
+    }
+  },{...recipe,width:160,height:90,format:'gif',endMs:12000});
+  assert.deepEqual(result,{errors:['QuotaExceededError','mediaDecode'],atFailure:60,recovered:true});
+});

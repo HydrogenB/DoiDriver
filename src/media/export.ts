@@ -72,8 +72,10 @@ export async function render(r:Recipe,signal:AbortSignal):Promise<File>{
 
   const uhd=width*height>1920*1080;
   const storage=await navigator.storage?.estimate?.();
-  const bytes=format==='video'?(uhd?32:10)*1e6/8*count/fps:width*height*4;
-  if(storage?.quota!=null&&storage.quota-(storage.usage??0)<bytes)
+  const available=(storage?.quota??Infinity)-(storage?.usage??0);
+  // GIF checks each encoded block against this budget before retaining it.
+  const bytes=format==='video'?(uhd?32:10)*1e6/8*count/fps:format==='png'?width*height*4:1;
+  if(available<bytes)
     throw new DOMException('archiveSpace','QuotaExceededError');
   // A successful control encode/decode at the exact size also exercises the
   // working buffers. deviceMemory alone cannot predict available memory.
@@ -100,8 +102,10 @@ export async function render(r:Recipe,signal:AbortSignal):Promise<File>{
     }
     file=await encode(frames(),spec,signal);
     await verifyVideo(file,r,count,signal);
+  }else if(format==='gif'){
+    file=await gif(frames(),r,signal,available,count);
   }else{
-    file=format==='gif'?await gif(frames(),r,signal):await png(r);
+    file=await png(r);
     const bitmap=await createImageBitmap(file);
     try{
       if(bitmap.width!==width||bitmap.height!==height)throw Error('mediaDecode');

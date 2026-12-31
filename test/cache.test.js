@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto';
 import {test} from 'node:test';
-import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -29,30 +28,40 @@ test('cache local-only coverage, no road graph implication, bounded independent 
   assert.equal(coverage({...bounds,west:-180,east:180}).complete,false);
 });
 
-async function reopenAfterActivation(context,url,expected) {
-  // A navigation while the old worker still controls a client can prolong its
-  // lifetime. Leave the origin idle between attempts, using real Node time
-  // because the page clock has been advanced for the GPS test.
-  const deadline = Date.now()+30000;
-  let last;
-  for (let gap=500; Date.now()+gap<deadline; gap=Math.min(5000,gap*2)) {
-    await delay(gap);
-    const candidate = await context.newPage();
-    await candidate.goto(url,{timeout:Math.max(1,deadline-Date.now())});
-    last = await candidate.evaluate(async()=>{
-      const registration = await navigator.serviceWorker.getRegistration();
-      return {
-        release:document.querySelector('meta[name="doi-release"]')?.content,
-        waiting:registration?.waiting?.state,
-        active:registration?.active?.state,
-        controlled:!!navigator.serviceWorker.controller
-      };
+async function closeAfterInstall(context,page,url) {
+  // Keep the observer outside the app scope. Repeated navigations to the
+  // origin can keep the old release alive and race the activation event.
+  const observer=await context.newPage();
+  const session=await context.newCDPSession(observer);
+  try {
+    const versions=new Map();
+    let notify;
+    session.on('ServiceWorker.workerVersionUpdated',event=>{
+      for(const version of event.versions){
+        if(version.scriptURL===url+'/sw.js')versions.set(version.versionId,version.status);
+      }
+      notify?.();
     });
-    if (last.release===expected && !last.waiting && last.active==='activated' && last.controlled)
-      return candidate;
-    await candidate.close();
+    function until(find){
+      return new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(Error('SW state timeout '+JSON.stringify([...versions]))),30000);
+        notify=()=>{
+          const id=find();
+          if(id){clearTimeout(timer);resolve(id);}
+        };
+        notify();
+      });
+    }
+    await session.send('ServiceWorker.enable');
+    const waiting=await until(()=>[...versions].find(([,status])=>status==='installed')?.[0]);
+    // Unload the origin before closing its renderer so the waiting worker
+    // can take over without an abrupt last-tab teardown.
+    await page.goto('about:blank');
+    await until(()=>versions.get(waiting)==='activated'&&waiting);
+    await page.close();
+  } finally {
+    await observer.close();
   }
-  assert.fail('Offline activation did not reach '+expected+' within 30s. Last client '+JSON.stringify(last));
 }
 
 test('cache real SW pins one release during GPS, reopens terrain offline and reconnects without duplicate fixes',{timeout:150000},async t=>{
@@ -144,7 +153,19 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   assert.equal(await page.evaluate(async()=> (await caches.keys()).length),1);
   version=3;
   await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()});
-  await page.waitForFunction(async()=>!!(await navigator.serviceWorker.ready).waiting);
+  await page.waitForFunction(async()=>(await navigator.serviceWorker.ready).waiting?.state==='installed');
+  // A registration can expose the waiting slot before the release has
+  // finished committing. Ask that exact worker to verify its own shell.
+  assert.equal(await page.evaluate(async()=>{
+    const registration=await navigator.serviceWorker.ready;
+    const channel=new MessageChannel();
+    const response=new Promise(resolve=>{
+      const timer=setTimeout(()=>resolve(false),15000);
+      channel.port1.onmessage=event=>{clearTimeout(timer);resolve(event.data);};
+    });
+    registration.waiting.postMessage({type:'check-shell',release:'doitrip-33333333',claim:false},[channel.port2]);
+    return response;
+  }),true);
   assert.equal(digest(await page.evaluate(async()=> (await fetch('/style.css')).text())),digest(css));
   assert.equal(await page.evaluate(async()=> (await caches.keys()).length),2);
   await context.setOffline(true);
@@ -158,9 +179,17 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   await page.waitForFunction(()=>document.querySelector('#record').textContent==='เริ่ม');
   // Closing the last page permits activation. Opening a replacement page too
   // early can legitimately keep the previous release in control.
-  await page.close();
+  await closeAfterInstall(context,page,url);
   const before=requests;
-  const reopened = await reopenAfterActivation(context,url,'doitrip-33333333');
+  const reopened=await context.newPage();
+  await reopened.goto(url);
+  assert.deepEqual(await reopened.evaluate(async()=>{
+    const registration=await navigator.serviceWorker.getRegistration();
+    return [
+      document.querySelector('meta[name="doi-release"]')?.content,
+      !!registration?.waiting,registration?.active?.state,!!navigator.serviceWorker.controller
+    ];
+  }),['doitrip-33333333',false,'activated',true]);
   await reopened.waitForFunction(()=>document.querySelector('#cache-status')?.textContent.includes('เปิดแอปออฟไลน์ได้'));
   await reopened.waitForSelector('#map[data-terrain="local"]');
   await reopened.waitForSelector('.car');
