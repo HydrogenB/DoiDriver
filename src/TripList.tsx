@@ -61,14 +61,20 @@ function Row({item,actions,open,busy}:{item:Item;actions:DriveProps['actions'];o
     observer.observe(ref.current!);
     return ()=>{active=false;observer.disconnect();};
   },[actions,item.id]);
-  const date=item.started==null?t('oldTrip'):new Date(item.started).toLocaleString(locale==='th'?'th-TH':'en-GB',
-    {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const dateLocale=locale==='th'?'th-TH':'en-GB';
+  const day=item.started==null?'—':new Intl.DateTimeFormat(dateLocale,{day:'2-digit'}).format(item.started);
+  const weekday=item.started==null?'':new Intl.DateTimeFormat(dateLocale,{weekday:'short'}).format(item.started);
+  const time=item.started==null?t('oldTrip'):new Intl.DateTimeFormat(dateLocale,
+    {hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(item.started);
   return <button ref={ref} className="trip-row" data-trip-id={item.id} disabled={busy} onClick={()=>open(item.id)}>
-    <span className="route-tile"><RouteTile lines={data?.lines??[]}/></span>
-    <span className="row-copy"><strong>{date}</strong>
+    <time className="trip-day" dateTime={item.started==null?undefined:new Date(item.started).toISOString()}>
+      <strong>{day}</strong><small>{weekday}</small>
+    </time>
+    <span className="row-copy"><strong>{time}</strong>
     {data?<><span>{kilometers(data.distance)} {t('km')}{item.started!=null&&' · '+duration(data.driveMs)}</span>
       <small>{item.interrupted?t('gap'):data.high==null?t('history'):t('high')+' '+meters(data.high)}</small></>:
       <small>{data===null?t('libraryError'):t('libraryLoading')}</small>}</span>
+    <span className="route-tile"><RouteTile lines={data?.lines??[]}/></span>
     <span className="row-arrow" aria-hidden="true">›</span>
   </button>;
 }
@@ -93,7 +99,7 @@ export function TripList({snapshot,actions,open}:DriveProps & {open:(id:string)=
     months.get(month)!.push(item);
   }
   return <>{[...months].map(([month,items])=><section key={month} className="trip-month">
-    <h3>{month}<small>{items.length} {locale==='en'&&items.length===1?'trip':t('tripUnit')}</small></h3>
+    <h3>{month}</h3>
     <div>{items.map(item=><Row key={item.id} item={item} actions={actions} open={open} busy={snapshot.busy}/>)}</div>
   </section>)}</>;
 }

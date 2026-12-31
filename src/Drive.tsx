@@ -65,7 +65,6 @@ export type DriveProps = {
     theme(value: Theme): void;
     record(): void;
     follow(): void;
-    demo(): void;
     reset(): void;
     saveTrip(data:TripSnapshot):Promise<void>;
     readTrip(id:string): Promise<TripSnapshot>;
@@ -390,11 +389,6 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <Updates recording={s.recording} visible={page==='more'}/>
       <p id="cache-status">{s.offlineReady ? t('ready') : t('notReady')} · {t('cache')}</p>
       </section>
-        <button id="demo" disabled={s.busy} className="button secondary" hidden={s.recording} onClick={() => {
-          close();
-          actions.demo();
-        }}>{s.demo ? t('exitDemo') : t('tryDemo')}</button>
-
       <About/>
       </div>
       <footer hidden={page==='myTrip'&&!inTrip&&!s.recording&&!s.demo}>{t('safety')}</footer>

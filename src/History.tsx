@@ -129,7 +129,7 @@ export function History({snapshot,actions,visible,detail,showDetail}:HistoryProp
         </button>)}
     </div>}
     {!detail&&view==='list'&&<>
-      <Transfer visible={visible} save={async data=>{await actions.saveTrip(data);showDetail(true);}}>
+      <Transfer compact visible={visible} save={async data=>{await actions.saveTrip(data);showDetail(true);}}>
         {active=><Replay trip={active}/>}
       </Transfer>
       {visible&&<TripList snapshot={snapshot} actions={actions} open={open}/>}

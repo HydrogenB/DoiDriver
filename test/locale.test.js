@@ -74,6 +74,6 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   await page.waitForSelector('html[lang=th] #record:enabled');
   await page.click('#more');
   assert.equal(await page.inputValue('#language'),'th');
-  assert.equal(await page.isEnabled('#demo'),true);
+  assert.equal(await page.locator('#demo').count(),0);
   assert.match(await page.textContent('#about'),/ฟรีตลอดไป/);
 });

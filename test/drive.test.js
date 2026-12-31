@@ -91,8 +91,7 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     });
     await page.goto(url);
     await page.click('#welcome-skip');
-    await page.click('#more');
-    await page.click('#demo');
+    await page.evaluate(()=>dispatchEvent(new Event('doidriver:test-demo')));
     const car = page.locator('.car');
     await car.waitFor();
     await page.waitForFunction(() => document.querySelector('.car').getBoundingClientRect().width > 10);

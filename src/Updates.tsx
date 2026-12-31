@@ -1,8 +1,9 @@
-import {Capacitor,CapacitorHttp} from '@capacitor/core';
+import {Capacitor,CapacitorHttp,registerPlugin} from '@capacitor/core';
 import {useEffect,useState} from 'react';
 import {t} from './i18n';
 
 declare const __PREVIEW__:number;
+const updater=registerPlugin<{install(options:{version:number}):Promise<void>}>('DoiUpdate');
 const repo='HydrogenB/DoiDriver';
 const file='DoiDriver-Preview.apk';
 
@@ -23,10 +24,13 @@ export function newestPreview(data:unknown){
 export function Updates({recording,visible}:{recording:boolean;visible:boolean}){
   const [latest,setLatest]=useState<number>();
   const [checking,setChecking]=useState(false);
+  const [installing,setInstalling]=useState(false);
+  const [status,setStatus]=useState('');
   const android=Capacitor.getPlatform()==='android';
   async function check(){
     if(recording||checking)return;
     setChecking(true);
+    setStatus('');
     try{
       const result=await CapacitorHttp.get({url:'https://api.github.com/repos/'+repo+'/releases?per_page=30',
         headers:{Accept:'application/vnd.github+json'},connectTimeout:8000,readTimeout:10000});
@@ -35,6 +39,20 @@ export function Updates({recording,visible}:{recording:boolean;visible:boolean})
     }catch{setLatest(0);}
     finally{setChecking(false);}
   }
+  async function install(){
+    if(!latest||recording||checking||installing)return;
+    setStatus('');
+    setInstalling(true);
+    try{
+      await updater.install({version:latest});
+      setStatus('updateConfirm');
+    }catch(error){
+      const reason=error instanceof Error?error.message:'';
+      setStatus(reason==='updatePermission'||reason==='afterTrip'?reason:'updateInstallFailed');
+    }finally{
+      setInstalling(false);
+    }
+  }
   useEffect(()=>{
     if(android&&visible&&!recording&&latest===undefined)void check();
   },[android,visible,recording]);
@@ -42,13 +60,14 @@ export function Updates({recording,visible}:{recording:boolean;visible:boolean})
   return <section className="updates">
     <b>DoiDriver Preview · Alpha {__PREVIEW__}</b>
     {recording?<p>{t('afterTrip')}</p>:<>
-      <button className="button secondary" disabled={checking} onClick={check}>
+      <button className="button secondary" disabled={checking||installing} onClick={check}>
         {t(checking?'checkingBuild':'checkBuild')}
       </button>
       {!checking&&latest!==undefined&&(latest>__PREVIEW__?
-        <a className="button primary" href={`https://github.com/${repo}/releases/download/v1.0.0-alpha.${latest}/${file}`}>
-          {t('updateReady')} · Alpha {latest}
-        </a>:<p role="status">{t(latest?'upToDate':'updateFailed')}</p>)}
+        <button className="button primary" disabled={installing} onClick={install}>
+          {t(installing?'updateDownloading':'updateInstall')} · Alpha {latest}
+        </button>:<p role="status">{t(latest?'upToDate':'updateFailed')}</p>)}
+      {status&&<p role="status">{t(status)}</p>}
     </>}
   </section>;
 }

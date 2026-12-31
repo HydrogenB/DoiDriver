@@ -95,7 +95,7 @@ function Preview({data}:{data:TripSnapshot}) {
   </section>;
 }
 
-export function Transfer({trip,save,children,visible}:{visible:boolean;trip?:TripSnapshot;save:(snapshot:TripSnapshot)=>Promise<void>;
+export function Transfer({trip,save,children,visible,compact=false}:{compact?:boolean;visible:boolean;trip?:TripSnapshot;save:(snapshot:TripSnapshot)=>Promise<void>;
   children?:(active:TripSnapshot)=>ReactNode}) {
   const [preview,setPreview]=useState<TripSnapshot>();
   const [error,setError]=useState('');
@@ -138,8 +138,9 @@ export function Transfer({trip,save,children,visible}:{visible:boolean;trip?:Tri
     }}>
     <label className="dropzone">
       <Icon name="open"/>
-      {t('archiveOpen')}
-      <input id="archive-file" type="file" accept=".zip,.json,application/json,application/zip"
+      {t(compact?'tripImport':'archiveOpen')}
+      {compact&&<small>.ZIP / .JSON</small>}
+      <input id="archive-file" aria-label={t('archiveOpen')} type="file" accept=".zip,.json,application/json,application/zip"
         onChange={e=>{const f=e.target.files?.[0];e.target.value='';if (f) void change(f);}}/>
     </label>
     {busy && <p role="status">{t('libraryLoading')}</p>}

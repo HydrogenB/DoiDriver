@@ -595,7 +595,7 @@ export const actions = {
   },
   select: id => control(() => load(id)),
   finish: () => control(async () => { await recorder.closeInterrupted(selected); await refresh(selected); }),
-  demo: toggleDemo, reset, follow, retry: recoverMap, paint,
+  reset, follow, retry: recoverMap, paint,
   profile: () => drawProfile(currentTrip())
 };
 
@@ -608,6 +608,7 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
   nativeMode = native;
   mapRef = ref;
   publish = onSnapshot;
+  if(navigator.webdriver)window.addEventListener('doidriver:test-demo',toggleDemo);
   if(Capacitor.getPlatform()==='android'){
     const syncCar=async()=>{
       const state=await plugin.execute({op:'carTheme'}).catch(()=>null);

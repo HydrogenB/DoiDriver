@@ -3,6 +3,13 @@ import thailand from './thailand.json';
 export type Locale = 'th' | 'en';
 export type Choice = Locale | 'auto';
 export const messages = {
+  tripImport:{th:'นำเข้าทริป',en:'Import trip'},
+  starGitHub:{th:'กดดาวบน GitHub',en:'Star on GitHub'},
+  updateInstall:{th:'อัปเดตในแอป',en:'Update now'},
+  updateDownloading:{th:'กำลังดาวน์โหลดอัปเดต…',en:'Downloading update…'},
+  updateConfirm:{th:'ยืนยันติดตั้งในหน้าต่าง Android',en:'Confirm installation in Android'},
+  updatePermission:{th:'อนุญาตให้ DoiDriver ติดตั้งแอป แล้วลองอีกครั้ง',en:'Allow DoiDriver to install apps and try again'},
+  updateInstallFailed:{th:'ติดตั้งอัปเดตไม่ได้ ลองอีกครั้ง',en:'Could not install the update. Try again.'},
   length15:{th:'15 วิ',en:'15 s'},
   length30:{th:'30 วิ',en:'30 s'},
   length60:{th:'1 นาที',en:'1 min'},

@@ -204,8 +204,7 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   assert.deepEqual(await reopened.evaluate(()=>window.saved()),[1,2,3]);
   assert.deepEqual(await reopened.evaluate(async()=>Object.keys(await import('/media.js')).sort()),['encode','probe']);
   assert.equal(await reopened.evaluate(async()=> (await caches.keys()).length),1);
-  await reopened.click('#more');
-  await reopened.click('#demo');
+  await reopened.evaluate(()=>dispatchEvent(new Event('doidriver:test-demo')));
   await reopened.click('#record');
   await reopened.waitForFunction(()=>!!window.fix);
   await reopened.evaluate(()=>window.fix(100));
