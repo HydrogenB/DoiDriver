@@ -7,12 +7,12 @@ import {paintScene,type ReplayRecipe} from './media/scene';
 
 const ids=new WeakMap<TripSnapshot,number>();
 let serial=0;
-export function Replay({trip}:{trip:TripSnapshot}){
+export function Replay({trip,readOnly=false}:{trip:TripSnapshot;readOnly?:boolean}){
   if(!ids.has(trip))ids.set(trip,++serial);
-  return <Session key={ids.get(trip)} source={trip}/>;
+  return <Session key={ids.get(trip)} source={trip} readOnly={readOnly}/>;
 }
 
-function Session({source}:{source:TripSnapshot}){
+function Session({source,readOnly}:{source:TripSnapshot;readOnly:boolean}){
   const trip=useMemo(()=>structuredClone(source),[source]);
   const total=duration(trip);
   const [start,setStart]=useState('0'),[end,setEnd]=useState(String(total/1000));
@@ -34,7 +34,9 @@ function Session({source}:{source:TripSnapshot}){
     [valid,mode,terrain,cut,camera,language]);
   const canvas=useRef<HTMLCanvasElement>(null);
   const current=Math.max(startMs,Math.min(ms,endMs));
-  const frame=valid?frameTime(cut,Math.min(frameCount(cut)-1,Math.floor((current-startMs)*cut.fps/(speed*1000)))):0;
+  const frame=playing&&valid
+    ?frameTime(cut,Math.min(frameCount(cut)-1,Math.floor((current-startMs)*cut.fps/(speed*1000))))
+    :current;
   useEffect(()=>{
     if(!valid||request.mode!=='A')return;
     const ctrl=new AbortController();
@@ -75,7 +77,7 @@ function Session({source}:{source:TripSnapshot}){
         onChange={e=>{setPlaying(false);setCamera({...camera,[key]:e.target.valueAsNumber});}}/>
     </label>;
   }
-  return <section id="replay" className="panel">
+  return <section id="replay" className="panel" data-readonly={readOnly}>
     <h3>{t('replay')}</h3>
     <div className="actions">{modeButton('B',t('flatReplay'))}{modeButton('A',t('terrain'))}</div>
     {mode==='A'&&<>{control('bearing',0,360,1)}{control('pitch',10,65,1)}{control('distance',100,1200,25)}</>}
@@ -95,10 +97,10 @@ function Session({source}:{source:TripSnapshot}){
       :<p role="status">{t('libraryLoading')}</p>
       :<>
         <canvas width="960" height="540" ref={canvas} aria-label={t('replay')} style={{height:'auto',borderRadius:8}}/>
-        <input type="range" aria-label={t('replay')} min={startMs} max={endMs} step={1} value={Math.round(current)}
+        <input type="range" aria-label={t('replay')} min={startMs} max={endMs} step={1} value={Math.round(frame)}
           style={{width:'100%',minHeight:40}} onChange={e=>{setPlaying(false);seek(e.target.valueAsNumber);}}/>
         <button type="button" className="button primary" onClick={()=>setPlaying(!playing)}>{t(playing?'pauseReplay':'playReplay')}</button>
-        <output> {(current/1000).toFixed(2)} s · {t('clipLength')} {((endMs-startMs)/speed/1000).toFixed(2)} s</output>
+        <output> {(frame/1000).toFixed(2)} s · {t('clipLength')} {((endMs-startMs)/speed/1000).toFixed(2)} s</output>
       </>}
   </section>;
 }

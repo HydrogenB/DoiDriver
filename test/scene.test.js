@@ -79,6 +79,23 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   requests.length=0;
   await page.setInputFiles('#archive-file',{name:'trip.json',mimeType:'application/json',buffer:Buffer.from(await tripFile(data).bytes())});
   const replay=page.locator('#replay');
+  await replay.getByLabel('Playback rate').selectOption('32');
+  const painted=await replay.getByRole('slider',{name:'Replay',exact:true}).evaluate(async slider=>{
+    const ctx=document.querySelector('#replay canvas').getContext('2d');
+    const values=[];
+    const original=ctx.fillText;
+    ctx.fillText=function(value,...args){values.push(value);original.call(this,value,...args);};
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(slider,'1000');
+    slider.dispatchEvent(new Event('input',{bubbles:true}));
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    ctx.fillText=original;
+    return values;
+  });
+  const shown=(await replay.locator('output').first().textContent()).trim().split(' · ')[0];
+  assert.equal(shown,'1.00 s');
+  const expected=sample(data,parseFloat(shown)*1000).point;
+  assert.deepEqual(painted.filter(v=>/ (s|km\/h|m)$/.test(v)),[shown,Math.round(expected.kmh)+' km/h',expected.altitude+' m']);
+  await replay.getByLabel('Playback rate').selectOption('1');
   await replay.getByLabel('In (s)',{exact:true}).fill('10');
   await replay.getByLabel('Out (s)',{exact:true}).fill('5');
   await replay.getByRole('alert').waitFor();
@@ -91,11 +108,22 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   await replay.getByRole('alert').getByRole('button',{name:'Use flat route'}).click();
   await replay.locator('canvas').first().waitFor();
   assert.deepEqual(requests,[]);
+  await page.getByRole('button',{name:'Save to library',exact:true}).click();
+  await page.waitForSelector('#history option[value=test]',{state:'attached'});
   await page.click('#close');
   await page.click('#record');
   await page.waitForFunction(()=>window.fix!==undefined);
   await page.evaluate(()=>window.fix(14,10));
   await page.waitForFunction(()=>document.querySelector('#speed').textContent==='36');
+  await page.click('#more');
+  await page.selectOption('#language','en');
+  assert.equal(await page.locator('#library,#history,#archive-file').count(),0);
+  assert.equal(await page.isVisible('#reset'),false);
+  await page.selectOption('#recording-replay','test');
+  await replay.getByRole('slider',{name:'Replay',exact:true}).fill('15000');
+  assert.match(await replay.locator('output').first().textContent(),/15\.00 s/);
+  assert.equal(await page.textContent('#speed'),'36');
+  await page.click('#close');
   await page.click('#capture');
   const frozen=await page.locator('#photo-preview canvas').evaluate(c=>c.toDataURL().split(',')[1]);
   await page.evaluate(()=>window.fix(14.0002,20));
@@ -110,6 +138,18 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   await page.click('#photo-preview .secondary');
   assert.equal(await page.isEnabled('#record'),true);
   assert.match(await page.textContent('#record'),/Stop|หยุด/);
+  await page.waitForFunction(()=>new Promise(resolve=>{
+    const open=indexedDB.open('doidriver');
+    open.onsuccess=()=>{
+      const db=open.result;
+      const query=db.transaction('fixes').objectStore('fixes').getAll();
+      query.onsuccess=()=>{
+        db.close();
+        const live=query.result.filter(row=>row.tripId!=='test');
+        resolve(live.length===2&&live[0].tripId===live[1].tripId&&live[1].seq===2&&live[1].speedMps===20);
+      };
+    };
+  }));
   await page.click('#record');
 });
 

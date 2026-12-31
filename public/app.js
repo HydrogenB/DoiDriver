@@ -119,7 +119,7 @@ function render() {
     gps: demo ? t('demoGps') : gpsState === 'accuracy' ? 'GPS ±' + meters(position?.accuracy) : t(gpsState),
     busy: busy || Boolean(recovery), tip, selected,
     history: history.map(item=>({
-      id:item.id, label:item.legacy ? t('legacy') :
+      id:item.id, replayable:!item.legacy && !item.interrupted, label:item.legacy ? t('legacy') :
         new Date(item.started).toLocaleString(locale) + ' · ' + item.id.slice(0,6) + (item.interrupted ? ' · ' + t('gap') : '')
     })),
     interrupted: history.find(h => h.id === selected)?.interrupted ?? false,

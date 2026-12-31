@@ -1,5 +1,6 @@
 import {captureLive,liveScene} from './media/scene';
 import {share,canShare} from './archive/share';
+import {Replay} from './Replay';
 import { History } from './History';
 import type { TripSnapshot } from './recorder/web';
 import { pinLabel } from './map/markers';
@@ -45,7 +46,7 @@ export type Snapshot = Readonly<{
   busy: boolean;
   tip: boolean;
   selected: string;
-  history: {id:string; label:string}[];
+  history: {id:string; label:string; replayable:boolean}[];
   interrupted: boolean;
 }>;
 
@@ -174,6 +175,34 @@ function LivePhoto({snapshot:s}:{snapshot:Snapshot}){
   </>;
 }
 
+// Keep playback selection independent of the recording ID and the live map.
+function RecordingReplay({snapshot,actions}:DriveProps){
+  const choices=snapshot.history.filter(item=>item.replayable&&item.id!==snapshot.selected);
+  const [id,select]=useState('');
+  const [trip,setTrip]=useState<TripSnapshot>();
+  const [error,setError]=useState(false);
+  useLayoutEffect(()=>{
+    if(!id)return;
+    let cancelled=false;
+    actions.readTrip(id).then(data=>{
+      if(cancelled)return;
+      if(data.trip.id===id&&data.trip.state==='stopped')setTrip(data);
+      else setError(true);
+    }).catch(()=>{if(!cancelled)setError(true);});
+    return ()=>{cancelled=true;};
+  },[id,actions]);
+  if(!choices.length)return null;
+  return <section>
+    <label>{t('replay')} <select id="recording-replay" value={id} style={{maxWidth:'100%',minHeight:44}}
+      onChange={e=>{select(e.target.value);setTrip(undefined);setError(false);}}>
+      <option value="">—</option>
+      {choices.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+    </select></label>
+    {error?<p role="alert">{t('libraryError')}</p>:trip?<Replay trip={trip} readOnly/>:
+      id&&<p role="status">{t('libraryLoading')}</p>}
+  </section>;
+}
+
 export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const [editing,setEditing]=useState<ReportSelection|null>(null);
   const editDialog=useRef<HTMLDialogElement>(null);
@@ -244,6 +273,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <p>{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
         {s.mapVisible ? t('terrain') : t('noMap')}</span></p>
       <p id="cache-status">{s.offlineReady ? t('ready') : t('notReady')} · {t('cache')}</p>
+      {s.recording && <RecordingReplay snapshot={s} actions={actions}/>}
       {!s.demo && !s.recording && <section>
         {s.history.length > 0 && <label>{t('history')} <select id="history" disabled={s.busy} value={s.selected}
           style={{maxWidth:'100%',fontSize:'1rem'}} onChange={e => actions.select(e.target.value)}>
