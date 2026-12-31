@@ -138,6 +138,10 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
     return oneLine;
   },area.name.th),'Thai park name must fit one line at 390px');
   await page.setViewportSize({width:320,height:720});
+  const osm=page.locator('#credits a').first();
+  assert.ok(await osm.isVisible());
+  assert.equal(await osm.getAttribute('href'),'https://www.openstreetmap.org/copyright');
+  assert.match(await osm.innerText(),/OpenStreetMap contributors/);
   assert.equal(await page.locator('#credits details').evaluate(el=>el.open),false);
   await page.click('#credits summary');
   assert.match(await page.innerText('#credits'),/NOAA/);

@@ -160,6 +160,9 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   assert.match(await replay.locator('output').first().textContent(),/15\.00 s/);
   assert.equal(await page.textContent('#speed'),'36');
   await page.click('#close');
+  assert.equal(await page.locator('#capture').count(),0);
+  await page.click('#pull-up');
+  await page.click('#pull-up');
   await page.click('#capture');
   const frozen=await page.locator('#photo-preview canvas').evaluate(c=>c.toDataURL().split(',')[1]);
   await page.evaluate(()=>window.fix(14.0002,20));

@@ -129,7 +129,7 @@ function PinDetails({snapshot:s,choose,close}:{snapshot:Snapshot;choose:(pin:Pin
 
 function MapCredits(){
   return <div id="credits">
-    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>
+    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
     <details><summary aria-label={t('mapSources')}>Mapzen / AWS</summary>
       <div>{terrainAttribution} · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
         target="_blank" rel="noreferrer">{t('mapSources')}</a></div>
@@ -159,11 +159,8 @@ function LivePhoto({snapshot:s}:{snapshot:Snapshot}){
     },'image/png');
   }
   return <>
-    <button type="button" id="capture" aria-label={t('photo')} className="button secondary"
-      disabled={!s.car} onClick={capture}>
-      <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M2 5H7L9 2H15L17 5H22V18H2Z"/><circle cx="12" cy="11" r="4"/>
-      </svg>
+    <button type="button" id="capture" className="button secondary" disabled={!s.car} onClick={capture}>
+      {t('photo')}
     </button>
     <dialog ref={preview} id="photo-preview" aria-label={t('photo')} onClose={()=>{generation.current++;setFile(undefined);}}>
       <p>{t('photoPreview')}</p>
@@ -292,7 +289,6 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     <div id="drive" inert={expanded} style={onMap?undefined:{visibility:"hidden"}}>
       <div id="map" hidden={!s.mapVisible}/>
       <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
-      <LivePhoto snapshot={s}/>
       <button id="follow" className="button" aria-label={t('follow')} title={t('follow')} hidden={!s.mapVisible}
         data-following={s.following} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/></button>
       {s.recording && <div className="live-chip">{t('tracking')} · {kilometers(s.distance)} {t('km')}</div>}
@@ -361,6 +357,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         <div className="chart-wrap"><canvas id="chart" role="img" aria-label={t('profile')}/><p id="chart-empty">{t('empty')}</p></div>
         <div className="summary"><div>{t('low')} <strong id="low">{meters(s.low)}</strong></div><div>{t('high')} <strong id="high">{meters(s.high)}</strong></div></div>
       </section>
+      {onMap&&level===2 && <LivePhoto snapshot={s}/>}
       {(onMap||page==='details') && <button className="button primary" onClick={()=>go('myTrip')}><Icon name="route"/>{t('myTrip')}</button>}
       </div>
       <div className="page-group" hidden={page!=='myTrip'}>
