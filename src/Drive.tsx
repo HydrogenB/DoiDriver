@@ -283,9 +283,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     {s.tip && !s.notice && <small role="status" style={{position:'fixed',bottom:'4.5rem',left:'50%',
       transform:'translateX(-50%)',whiteSpace:'nowrap',background:'#14352e',color:'white',padding:'4px 8px',zIndex:5}}>
       {t('tip')}</small>}
-    <section id="dock" inert={expanded} {...gesture} onClick={e=>{
-      if(!(e.target as Element).closest('#bar'))setPage('details');
-    }}>
+    <section id="dock" inert={expanded} {...gesture} onClick={()=>setPage('details')}>
     <button id="pull-up" aria-controls="details" aria-label={t('details')}/>
     <div id="hud">
       <div><b id="altitude">{s.altitude == null ? '—' : integer.format(s.altitude)}</b><span>{t('altitude')}</span></div>
@@ -295,14 +293,18 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     </div>
     <canvas id="mini" aria-label={t('profile')}/>
     <div id="bar">
-      <button id="record" data-active={s.recording} disabled={s.busy} onClick={actions.record}>{s.recording ? t('stop') : t('start')}</button>
       <span id="gps" role="status" className={s.good ? 'good' : ''}>{s.gps}</span>
     </div>
     </section>
     <nav id="tabs" aria-label="DoiDriver">
-      {([['map','mapTab','map'],['myTrip','myTrip','route'],['more','more','more']] as const).map(([id,label,icon])=>
-        <button id={id==='map'?'map-tab':id} key={id} aria-current={(page==='details'?'map':page)===id?'page':undefined}
-          onClick={()=>setPage(id)}><Icon name={icon}/>{t(label)}</button>)}
+      {([['map','mapTab','map'],['myTrip','myTrip','route'],['record'],['details','profileTab','mountain'],['more','more','more']] as const).map(([id,label,icon])=>
+        id==='record' ?
+          <button key={id} id="record" data-active={s.recording} disabled={s.busy} onClick={()=>{
+            close();
+            actions.record();
+          }}><span className="sr">{t(s.recording?'stop':'start')}</span></button> :
+          <button id={id==='map'||id==='details'?id+'-tab':id} key={id} aria-current={page===id?'page':undefined}
+            onClick={()=>setPage(id)}><Icon name={icon}/>{t(label)}</button>)}
     </nav>
     {expanded && <div className="scrim" onClick={close}/>}
     <dialog id="details" data-page={page} ref={details} aria-label={t(page==='map'?'details':page)}>

@@ -161,6 +161,7 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
     navigator.geolocation.watchPosition = () => {throw Error('unexpected web writer');};
   });
   await page.goto('http://localhost/');
+  await page.click('#welcome-skip');
   await page.click('#record');
   await page.getByRole('button',{name:'หยุด',exact:true}).waitFor();
   const {tripId} = call('status');

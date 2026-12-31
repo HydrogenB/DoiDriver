@@ -68,6 +68,7 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
     };
   });
   await page.goto('http://localhost/');
+  await page.click('#welcome-skip');
   await page.click('#more');
   if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','en');

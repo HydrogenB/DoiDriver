@@ -130,6 +130,7 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   });
   const url = 'http://127.0.0.1:'+server.address().port;
   await page.goto(url);
+  await page.click('#welcome-skip');
   await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated' &&
     document.querySelector('#cache-status')?.textContent.includes('เปิดแอปออฟไลน์ได้'));
   await page.click('#record');
@@ -272,6 +273,7 @@ test('cache first visit recording survives a new release before worker registrat
     });
   });
   await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.click('#welcome-skip');
   await page.click('#record');
   await page.waitForFunction(()=>document.querySelector('#record').textContent==='หยุด');
   deploy=true;

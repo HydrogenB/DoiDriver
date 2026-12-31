@@ -3,6 +3,14 @@ import thailand from './thailand.json';
 export type Locale = 'th' | 'en';
 export type Choice = Locale | 'auto';
 export const messages = {
+  welcomeTitle:{th:'ทุกโค้งมีเรื่องเล่า',en:'Every turn tells a story'},
+  welcomeBody:{th:'ดูความสูงและความชันระหว่างทาง บันทึกเส้นทางไว้ดูย้อนหลัง แล้วแชร์ทริปในแบบของคุณ',en:'See elevation and grade as you drive. Record your route, replay it and share the journey.'},
+  welcomeGPS:{th:'ใช้ตำแหน่งเพื่อแสดงจุดที่คุณอยู่ ทริปจะเก็บในเครื่องเมื่อกดบันทึก',en:'Location shows where you are. Trips are saved on this device only when you press record.'},
+  welcomeAlerts:{th:'การแจ้งเตือนจะแสดงสถานะระหว่างบันทึก',en:'Notifications show your recording status.'},
+  welcomeWaiting:{th:'กำลังตรวจสิทธิ์…',en:'Checking permissions…'},
+  welcomeNext:{th:'ดำเนินการต่อ',en:'Continue'},
+  welcomeSkip:{th:'ไว้ทีหลัง',en:'Not now'},
+  profileTab:{th:'กราฟ',en:'Profile'},
   replay:{th:'เล่นย้อนหลัง',en:'Replay'},
   playReplay:{th:'เล่น',en:'Play'},
   pauseReplay:{th:'พัก',en:'Pause'},

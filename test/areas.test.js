@@ -153,6 +153,7 @@ test('areas install both pilots before first start without menus or pack downloa
   await page.route(/^https:/,route=>route.abort());
   await page.addInitScript(()=>{navigator.geolocation.watchPosition=()=>1;});
   await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.click('#welcome-skip');
   await page.waitForFunction(()=>document.querySelector('#cache-status')?.textContent.includes('Ready offline'));
   const installed=()=>page.evaluate(async()=>{
     const db=await new Promise(resolve=>{
@@ -173,7 +174,7 @@ test('areas install both pilots before first start without menus or pack downloa
   await page.waitForFunction(()=>document.querySelector('#record').textContent==='Stop');
   await page.click('#more');
   assert.equal(await page.locator('#areas').count(),0);
-  assert.equal(await page.locator('#tabs button').count(),3);
+  assert.equal(await page.locator('#tabs button').count(),5);
   if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','th');
   await page.click('#report summary');

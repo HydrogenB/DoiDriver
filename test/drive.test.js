@@ -89,6 +89,7 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
       navigator.geolocation.clearWatch = () => { delete window.fix; };
     });
     await page.goto(url);
+    await page.click('#welcome-skip');
     await page.click('#more');
     await page.click('#demo');
     const car = page.locator('.car');
@@ -150,6 +151,7 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
   const page = await browser.newPage({serviceWorkers:'block'});
   await page.route(/^https:/, route => route.abort());
   await page.goto(url);
+  await page.click('#welcome-skip');
   await page.click('#myTrip');
   await page.click('#library summary');
   await page.click('#more');
@@ -205,4 +207,33 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
   await page.click('#follow');
   await page.waitForSelector('.location-dot');
   assert.equal(await page.locator('#record').getAttribute('data-active'),'false');
+});
+
+test('welcome switches language, requests only on Continue and never starts a trip',async t=>{
+  const {browser,url}=await launch(t);
+  const page=await browser.newPage({locale:'th-TH',viewport:{width:390,height:844},serviceWorkers:'block'});
+  await page.route(/^https:/,r=>r.abort());
+  await page.addInitScript(()=>{
+    window.requests=[];
+    navigator.geolocation.getCurrentPosition=(_,fail)=>{window.requests.push('location');fail({code:1});};
+    navigator.geolocation.watchPosition=()=>{window.requests.push('record');return 1;};
+  });
+  await page.goto(url);
+  await page.click('#welcome [lang=en]');
+  assert.equal(await page.textContent('#welcome-continue'),'Continue');
+  assert.deepEqual(await page.evaluate(()=>window.requests),[]);
+  await page.click('#welcome-continue');
+  await page.waitForSelector('#record:enabled');
+  assert.deepEqual(await page.evaluate(()=>window.requests),['location']);
+  assert.equal(await page.textContent('#record'),'Start');
+  for(const [width,height] of [[390,844],[320,568],[740,360]]){
+    await page.setViewportSize({width,height});
+    const b=await page.locator('#record').boundingBox();
+    assert.ok(Math.abs(b.x+b.width/2-width/2)<1 && b.width>=44 && b.height===b.width);
+  }
+  await page.reload();
+  await page.waitForSelector('#record:enabled');
+  assert.equal(await page.locator('#welcome').count(),0);
+  assert.equal(await page.textContent('#map-tab'),'Map');
+  assert.deepEqual(await page.evaluate(()=>window.requests),[]);
 });

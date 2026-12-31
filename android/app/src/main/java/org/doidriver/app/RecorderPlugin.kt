@@ -106,20 +106,21 @@ class RecorderPlugin : Plugin() {
     @PluginMethod
     fun execute(call: PluginCall) {
         if (call.getString("op")?.startsWith("share") == true) return share(call)
-        if (call.getString("op") != "start") return submit(call)
+        if (call.getString("op") !in setOf("start","authorize")) return submit(call)
         val permissions = mutableListOf<String>()
         if (!Recording.allowed(context)) permissions.add("gps")
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(
                 Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             permissions.add("notifications")
         }
-        if (permissions.isEmpty()) submit(call)
+        if (permissions.isEmpty()) afterPermission(call)
         else requestPermissionForAliases(permissions.toTypedArray(), call, "afterPermission")
     }
 
     @PermissionCallback
     private fun afterPermission(call: PluginCall) {
-        if (Recording.allowed(context)) submit(call) else call.reject("permission")
+        if (!Recording.allowed(context)) return call.reject("permission")
+        if (call.getString("op") == "authorize") call.resolve() else submit(call)
     }
 
     private fun submit(call: PluginCall) {

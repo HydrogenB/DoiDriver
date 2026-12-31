@@ -54,6 +54,7 @@ test('issue preview, cancel, offline, manual GitHub handoff and unchanged instal
     return route.abort();
   });
   await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.click('#welcome-skip');
   await page.click('#more');
   await page.waitForSelector('#record:enabled',{state:'attached'});
   const form=page.locator('#report');

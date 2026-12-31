@@ -182,6 +182,7 @@ test('390px offline ZIP edit, overlay controls, cancellation and UHD retry with 
     return route.fulfill({path:'dist'+(url.pathname==='/'?'/index.html':url.pathname)}).catch(()=>route.abort());
   });
   await page.goto('http://localhost/');
+  await page.click('#welcome-skip');
   await page.click('#myTrip');
   await page.click('#library summary');
   await page.waitForSelector('#archive-file:enabled');

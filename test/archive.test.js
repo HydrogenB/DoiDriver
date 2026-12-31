@@ -106,6 +106,7 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
     return route.fulfill({path:'dist'+path}).catch(()=>route.abort());
   });
   await page.goto('http://localhost/');
+  await page.click('#welcome-skip');
   await page.click('#myTrip');
   await page.click('#library summary');
   await page.waitForSelector('#archive-file:enabled');

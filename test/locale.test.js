@@ -44,6 +44,7 @@ test('offline switching, persistence, live GPS override, trip details, compass a
     };
   });
   await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.click('#welcome-skip');
   await page.waitForFunction(()=>document.querySelector('#cache-status')?.textContent.includes('Ready offline'));
   await page.context().setOffline(true);
   assert.equal(await page.textContent('#record'),'Start');

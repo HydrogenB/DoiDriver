@@ -104,6 +104,7 @@ test('history UI groups open the original trip, survive reload and reflect confi
   page.setDefaultTimeout(6000);
   await page.route(/^https:/,route=>route.abort());
   await page.goto('http://127.0.0.1:'+server.address().port);
+  await page.click('#welcome-skip');
   await page.waitForSelector('#record:enabled');
   await page.evaluate(async data=>{
     const db = await new Promise(resolve=>{

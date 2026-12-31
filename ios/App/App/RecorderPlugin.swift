@@ -105,9 +105,10 @@ private final class Recorder: NSObject, CLLocationManagerDelegate {
 
     func execute(_ call: CAPPluginCall) {
         guard let op = call.getString("op"),
-              ["status","start","stop","changes","readTrip","page","list","remove","closeInterrupted","importPage","importCommit","importClear"].contains(op)
+              ["status","authorize","start","stop","changes","readTrip","page","list","remove","closeInterrupted","importPage","importCommit","importClear"].contains(op)
         else { call.reject("unsupported"); return }
-        if op == "start" && generation == nil {
+        if op == "authorize" && generation != nil { call.resolve(); return }
+        if (op == "start" || op == "authorize") && generation == nil {
             guard pending == nil else { call.reject("active"); return }
             let gps = CLLocationManager()
             manager = gps
@@ -123,6 +124,11 @@ private final class Recorder: NSObject, CLLocationManagerDelegate {
     }
 
     private func submit(_ call: CAPPluginCall) {
+        if call.getString("op") == "authorize" {
+            releaseGPS()
+            call.resolve()
+            return
+        }
         do {
             guard let options = call.options as? [String: Any] else { throw Failure.storage }
             let result = try run(options)
