@@ -1,3 +1,4 @@
+import {mesh,type Point} from './models';
 export const kinds=['arrow','sedan','pickup','motorcycle','bigBike'] as const;
 export const paints={auto:'',emerald:'#009965',ocean:'#237bff',coral:'#f43c32',sunrise:'#ffae00',tangerine:'#ff7029',violet:'#8c5aff',pink:'#ef509b',snow:'#f5f8fc',carbon:'#414954'};
 export type Kind=typeof kinds[number];
@@ -20,64 +21,86 @@ export function color(paint:Paint){
   return paints[paint] || (document.documentElement.dataset.theme==='dark'?'#00815d':'#237bff');
 }
 
-// The live SVG and the offline canvas share a north-facing 64-unit drawing.
-type Layer=[fill:string,d:string,stroke?:string,width?:number];
-const ink='#122833',glass='#294754',shine='#ffffff88',shade='#00162d42',body='currentColor';
-function shell(d:string):Layer[]{
-  return [[body,d,'white',5],[body,d,ink,1.8]];
-}
-const mirrors:Layer[]=[[ink,'M18 21L11 24V27L18 26M46 21L53 24V27L46 26']];
-const lamps:Layer[]=[['#fffbe1','M20 11L22 7L29 6L26 10ZM44 11L42 7L35 6L38 10Z'],['#ff453b','M19 53H27V57H21ZM45 53H37V57H43Z',ink,1]];
-const windscreen:Layer[]=[[ink,'M19 20Q32 14 45 20L42 29Q32 26 22 29Z'],[glass,'M21 21Q32 16 43 21L41 26H23Z'],[shine,'M24 21L30 19L25 26H23Z']];
-const tires:Layer[]=[[ink,'M28 15V6Q32 1 36 6V15ZM27 46H37V57Q32 62 27 57Z','white',3]];
-const bars:Layer[]=[[ink,'M30 22L12 17L10 22L28 26ZM34 22L52 17L54 22L36 26Z','white',2],[ink,'M16 20L13 12H10L11 16ZM48 20L51 12H54L53 16Z']];
-export const artwork:Record<Kind,Layer[]>={
-  arrow:[
-    [body,'M29 6Q32 0 35 6L56 53Q58 59 52 57L32 48L12 57Q6 59 8 53Z','white',4],
-    [shade,'M32 7L54 55L32 45Z'],[shine,'M32 7L32 45L11 55Z'],
-    [body,'M32 17L32 43L16 50Z'],['#ffffffef','M32 15L34 37L32 41L30 37Z']
-  ],
-  sedan:[
-    ...mirrors,...shell('M17 17Q17 4 27 4H37Q47 4 47 17V49Q47 60 37 60H27Q17 60 17 49Z'),
-    [shade,'M42 8Q47 11 46 31V52L41 57Z'],...windscreen,
-    [ink,'M19 25L22 32V41L19 46ZM45 25L42 32V41L45 46ZM23 43Q32 46 41 43L44 50Q32 54 20 50Z'],
-    [shine,'M24 31L39 30L25 34V41H24Z'],...lamps
-  ],
-  pickup:[
-    ...mirrors,...shell('M16 10Q16 4 22 4H42Q48 4 48 10V57Q48 60 45 60H19Q16 60 16 57Z'),
-    [shade,'M42 7H46V55H42Z'],...windscreen,
-    [shine,'M20 14V12H42V14ZM22 30H42V32H22Z'],
-    [ink,'M19 36H45V56H19Z'],[glass,'M21 38H43V54H21Z'],
-    [ink,'M24 39H26V53H24ZM29 39H31V53H29ZM34 39H36V53H34ZM39 39H41V53H39Z'],
-    ['#ff4433','M17 53H20V58H17ZM44 53H47V58H44Z']
-  ],
-  motorcycle:[
-    ...tires,...bars,...shell('M25 16Q32 10 39 16L42 25L38 32L41 47Q41 55 32 55Q23 55 23 47L26 32L22 25Z'),
-    ['#fffbe4','M26 18Q32 13 38 18L36 21H28Z'],
-    [shade,'M25 25H39L35 31H29Z'],[ink,'M27 35Q32 31 37 35L38 47Q32 51 26 47Z'],
-    [shine,'M27 36H36V38H27Z'],['#ff4e41','M28 51H36V54H28Z']
-  ],
-  bigBike:[
-    ...tires,...bars,...shell('M24 12L32 7L40 12L47 25L44 38L38 41L40 48L32 56L24 48L26 41L20 38L17 25Z'),
-    [ink,'M25 15Q32 11 39 15L37 23H27ZM20 30L27 36L24 39L20 36ZM44 30L37 36L40 39L44 36ZM26 39L32 36L38 39L36 48H28Z'],
-    ['#fffbe1','M20 23L27 26L26 29ZM44 23L37 26L38 29Z'],
-    [shine,'M29 25H35L37 32L32 35L27 32Z'],[ink,'M39 42H44V54H39Z','white',1.5],
-    ['#ff4c34','M28 49H36L32 54Z']
-  ]
-};
-
-export function drawVehicle(ctx:CanvasRenderingContext2D,x:number,y:number,size:number,bearing=0){
-  ctx.save();
-  ctx.translate(x,y);
-  ctx.rotate(bearing*Math.PI/180);
-  ctx.scale(size/64,size/64);
-  ctx.translate(-32,-32);
-  ctx.lineJoin='round';
-  for(const [fill,d,stroke,width] of artwork[vehicle.kind]){
-    const path=new Path2D(d);
-    ctx.fillStyle=fill===body?color(vehicle.paint):fill;
-    ctx.fill(path);
-    if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width??1;ctx.stroke(path);}
+// Orthographic mesh projection with a depth buffer. Render only when the
+// relative heading, camera tilt, model or paint changes.
+const N=204;
+const depth=new Float32Array(N*N);
+const sprites=new Map<string,HTMLCanvasElement>();
+function sprite(kind:Kind,tint:string,yaw:number,pitch:number){
+  // The raised arrow retains a readable tip even at a steep map pitch.
+  const angle=Math.round(yaw)%360,tilt=Math.round(kind==='arrow' ? pitch*.62 : pitch);
+  const key=[kind,tint,angle,tilt].join(':');
+  const cached=sprites.get(key);
+  if(cached)return cached;
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=N;
+  const ctx=canvas.getContext('2d')!;
+  const image=ctx.createImageData(N,N),pixels=image.data;
+  depth.fill(-Infinity);
+  const a=angle*Math.PI/180,p=tilt*Math.PI/180;
+  const ca=Math.cos(a),sa=Math.sin(a),cp=Math.cos(p),sp=Math.sin(p);
+  const arrow=kind==='arrow',bike=kind==='bigBike'||kind==='motorcycle';
+  const scale=N/(bike?4.95:5.68);
+  const project=([x,y,z]:Point):Point=>{
+    const forward=y*ca-x*sa, up=z-(arrow ? .49 : bike ? 1.25 : .92);
+    return [N/2+scale*(x*ca+y*sa),N/2-scale*(forward*cp+up*sp),up*cp-forward*sp];
+  };
+  for(const {points,material} of mesh(kind)){
+    const vertices=points.map(project);
+    const [x,y,z]=vertices[0];
+    const rgb=parseInt((material==='paint'?tint:material).slice(1),16);
+    for(let j=2;j<vertices.length;j++){
+      const [bx,by,bz]=vertices[j-1],[cx,cy,cz]=vertices[j];
+      const dx=bx-x,dy=by-y,ex=cx-x,ey=cy-y;
+      const det=dx*ey-dy*ex;
+      if(Math.abs(det)<.001)continue;
+      const nx=((bz-z)*ey-(cz-z)*dy)*scale/det;
+      const ny=((cz-z)*dx-(bz-z)*ex)*scale/det;
+      const light=Math.max(0,(.52*nx+.69*ny+.48)/Math.hypot(nx,ny,1));
+      const factor=.57+.62*light,gloss=light**6*32;
+      const r=(rgb>>16)*factor+gloss,g=((rgb>>8)&255)*factor+gloss,b=(rgb&255)*factor+gloss;
+      const left=Math.max(0,Math.floor(Math.min(x,bx,cx))),right=Math.min(N-1,Math.ceil(Math.max(x,bx,cx)));
+      const top=Math.max(0,Math.floor(Math.min(y,by,cy))),bottom=Math.min(N-1,Math.ceil(Math.max(y,by,cy)));
+      for(let v=top;v<=bottom;v++)for(let u=left;u<=right;u++){
+        const f=((u-x)*ey-(v-y)*ex)/det,h=((v-y)*dx-(u-x)*dy)/det;
+        if(f<0||h<0||f+h>1)continue;
+        const i=v*N+u,d=z+f*(bz-z)+h*(cz-z);
+        if(d<depth[i])continue;
+        depth[i]=d;
+        pixels[i*4]=r;pixels[i*4+1]=g;pixels[i*4+2]=b;pixels[i*4+3]=255;
+      }
+    }
   }
-  ctx.restore();
+  // Pale silhouette keeps dark paint legible over shaded terrain.
+  for(let i=0;i<depth.length;i++){
+    if(depth[i]===-Infinity)continue;
+    if(depth[i-1]!==-Infinity&&depth[i+1]!==-Infinity&&depth[i-N]!==-Infinity&&depth[i+N]!==-Infinity)continue;
+    const col=i%N;
+    for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){
+      const k=i+x+y*N;
+      if(x*x+y*y>16||col+x<0||col+x>=N||depth[k]!==-Infinity)continue;
+      pixels[4*k]=246;pixels[4*k+1]=252;pixels[4*k+2]=255;pixels[4*k+3]=255;
+    }
+  }
+  ctx.putImageData(image,0,0);
+  if(sprites.size>=32)sprites.delete(sprites.keys().next().value!);
+  sprites.set(key,canvas);
+  return canvas;
+}
+
+export function paintModel(canvas:HTMLCanvasElement,kind:Kind,tint:string,yaw:number,pitch:number){
+  const key=kind+':'+tint+':'+Math.round(yaw)+':'+Math.round(pitch);
+  if(canvas.dataset.view===key)return;
+  canvas.dataset.kind=kind;
+  canvas.dataset.view=key;
+  canvas.style.color=tint;
+  const model=sprite(kind,tint,yaw,pitch);
+  if(canvas.width!==N||canvas.height!==N)canvas.width=canvas.height=N;
+  const ctx=canvas.getContext('2d')!;
+  ctx.clearRect(0,0,N,N);
+  ctx.drawImage(model,0,0);
+}
+
+export function drawVehicle(ctx:CanvasRenderingContext2D,x:number,y:number,size:number,bearing=0,pitch=0){
+  ctx.drawImage(sprite(vehicle.kind,color(vehicle.paint),bearing,pitch),x-size/2,y-size/2,size,size);
 }

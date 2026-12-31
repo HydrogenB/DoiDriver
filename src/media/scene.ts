@@ -132,7 +132,7 @@ export function paintScene(c:Ctx,state:SceneState|null,r:Recipe){
     const p=state.point;
     if(r.mode==='A'){
       if(!r.terrain)throw Error('Missing terrain');
-      if(p){relief(c,r.terrain,r.camera,p,state.routes);drawVehicle(c,480,245,54,(p.heading??r.camera.bearing)-r.camera.bearing);}
+      if(p){relief(c,r.terrain,r.camera,p,state.routes);drawVehicle(c,480,245,68,(p.heading??r.camera.bearing)-r.camera.bearing,r.camera.pitch);}
     }else if(r.mode==='B')trace(c,state.routes,p,10,107,940,280);
     else if(r.layers?.map){
       const x=Math.max(0,Math.min(680,r.layers.map.x*960)),y=Math.max(0,Math.min(280,r.layers.map.y*540));

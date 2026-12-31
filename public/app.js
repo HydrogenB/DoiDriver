@@ -1,4 +1,4 @@
-import {drawVehicle} from '../src/map/vehicle.ts';
+import {drawVehicle,paintModel,vehicle,color} from '../src/map/vehicle.ts';
 import {Capacitor} from "@capacitor/core";
 import {applyTheme,chooseTheme,setCarMode} from '../src/theme.ts';
 const night=()=>document.documentElement.dataset.theme==='dark';
@@ -112,7 +112,6 @@ function render() {
   const gpsLive = good && !demo && gpsState === 'accuracy';
   applyTheme(gpsLive ? position : undefined);
   publish({
-    markerElement:marker?.getElement(),
     park: gpsLive ? currentPark(areas,parkFixes) : null,
     previewPins: !!bounds && areas.some(area => area.channel==='preview' &&
       area.pins.some(pin=>bounds.contains(pin.point))),
@@ -186,7 +185,12 @@ function initMap() {
     });
     const element = document.createElement('div');
     element.className = 'car';
-    marker = new maplibregl.Marker({ element, rotationAlignment: 'map', pitchAlignment: 'viewport' });
+    const model=document.createElement('canvas');
+    element.append(model);
+    marker = new maplibregl.Marker({element,rotationAlignment:'viewport',pitchAlignment:'viewport'});
+    const orient=()=>orientVehicle(map,model);
+    map.on('rotate',orient);
+    map.on('pitch',orient);
 
     const zoomPins = () => map.getContainer().classList.toggle('poi-names',map.getZoom()>=15);
     zoomPins();
@@ -225,6 +229,10 @@ function initMap() {
   }
 }
 
+function orientVehicle(map,model) {
+  const point=currentPoint()??currentTrip().points.at(-1);
+  if(point)paintModel(model,vehicle.kind,color(vehicle.paint),(point.heading??0)-map.getBearing(),map.getPitch());
+}
 function updateMap() {
   const map = mapRef.current;
   if (!map || !marker) return;
@@ -237,7 +245,8 @@ function updateMap() {
     type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines }
   });
   if (point) {
-    marker.setLngLat([point.lon, point.lat]).setRotation(point.heading ?? 0).addTo(map);
+    orientVehicle(map,marker.getElement().firstChild);
+    marker.setLngLat([point.lon, point.lat]).addTo(map);
   } else {
     marker.remove();
   }

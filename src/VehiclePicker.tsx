@@ -1,16 +1,12 @@
-import {createPortal} from 'react-dom';
+import {useLayoutEffect,useRef} from 'react';
 import {t} from './i18n';
-import {artwork,chooseVehicle,color,kinds,paints,vehicle,type Kind,type Paint} from './map/vehicle';
+import {paintModel,chooseVehicle,color,kinds,paints,vehicle,type Kind,type Paint} from './map/vehicle';
 
 function VehicleIcon({kind}:{kind:Kind}){
-  return <svg viewBox="0 0 64 64" aria-hidden="true" data-kind={kind} strokeLinejoin="round" style={{color:color(vehicle.paint)}}>
-    {artwork[kind].map(([fill,d,stroke,width],i)=>
-      <path key={i} d={d} fill={fill} stroke={stroke} strokeWidth={width}/>)}
-  </svg>;
-}
-
-export function MapVehicle({element}:{element?:HTMLElement}){
-  return element?createPortal(<VehicleIcon kind={vehicle.kind}/>,element):null;
+  const ref=useRef<HTMLCanvasElement>(null);
+  const tint=color(vehicle.paint);
+  useLayoutEffect(()=>paintModel(ref.current!,kind,tint,kind==='arrow'?0:31,kind==='arrow'?32:55),[kind,tint]);
+  return <canvas ref={ref} aria-hidden="true"/>;
 }
 
 export function VehiclePicker({refresh}:{refresh:()=>void}){

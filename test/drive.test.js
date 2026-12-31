@@ -25,16 +25,16 @@ async function launch(t) {
 }
 
 async function checkDrive(page) {
-  for (const selector of ['#map canvas', '.car', '#hud', '#mini', '#record', '#follow', '#more']) {
+  for (const selector of ['#map canvas.maplibregl-canvas', '.car', '#hud', '#mini', '#record', '#follow', '#more']) {
     const box = await page.locator(selector).boundingBox();
     assert.ok(box && box.width && box.height && box.x >= 0 && box.y >= 0 &&
       box.x + box.width <= page.viewportSize().width && box.y + box.height <= page.viewportSize().height, selector);
   }
   assert.deepEqual(await page.locator('#hud b').allTextContents(), ['1,201', '+13', '36']);
-  assert.equal(await page.locator('.car svg').count(),1);
+  assert.equal(await page.locator('.car canvas').count(),1);
   assert.ok(await page.locator('#mini').evaluate(c =>
     c.getContext('2d').getImageData(0, 18, c.width, c.height - 18).data.some((v, i) => i % 4 === 3 && v > 0)));
-  const shot = await page.locator('#map canvas').screenshot();
+  const shot = await page.locator('#map canvas.maplibregl-canvas').screenshot();
   const red = await page.evaluate(async data => {
     const img = new Image();
     img.src = 'data:image/png;base64,' + data;
@@ -100,18 +100,20 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
       scrollOverflow: document.documentElement.scrollHeight - innerHeight + document.documentElement.scrollWidth - innerWidth
     })));
     await checkDrive(page);
-    assert.equal(await page.getAttribute('.car svg','data-kind'),'arrow');
+    assert.equal(await page.getAttribute('.car canvas','data-kind'),'arrow');
+    const view=await page.getAttribute('.car canvas','data-view');
+    assert.equal(view.split(':').at(-1),'65');
     await page.click('#more');
     await page.click('#settings');
     await page.click('#vehicles [data-kind=pickup]');
     await page.click('#vehicles .swatches button:nth-child(6)');
-    assert.equal(await page.getAttribute('.car svg','data-kind'),'pickup');
-    assert.equal(await page.locator('.car svg').evaluate(n=>getComputedStyle(n).color),'rgb(255, 112, 41)');
+    assert.equal(await page.getAttribute('.car canvas','data-kind'),'pickup');
+    assert.equal(await page.locator('.car canvas').evaluate(n=>getComputedStyle(n).color),'rgb(255, 112, 41)');
     await page.click('#map-tab');
     await checkOfflineSummary(page);
     await page.context().setOffline(false);
     await page.locator('#network').waitFor({ state: 'hidden' });
-    await page.locator('#map canvas').waitFor();
+    await page.locator('#map canvas.maplibregl-canvas').waitFor();
     await car.waitFor();
     await page.click('#follow');
     await page.waitForFunction(() => document.querySelector('.car').getBoundingClientRect().width > 10);
@@ -259,14 +261,14 @@ test('welcome switches language, requests only on Continue and never starts a tr
   await page.click('#settings');
   for(const kind of ['sedan','pickup','motorcycle','arrow','bigBike']){
     await page.click('#vehicles [data-kind='+kind+']');
-    assert.equal(await page.getAttribute('#vehicles button[aria-pressed=true] svg','data-kind'),kind);
+    assert.equal(await page.getAttribute('#vehicles button[aria-pressed=true] canvas','data-kind'),kind);
   }
   await page.click('#vehicles .swatches button:nth-child(4)');
   await page.reload();
   await page.waitForSelector('#record:enabled');
   await page.click('#more');
   await page.click('#settings');
-  assert.equal(await page.getAttribute('#vehicles button[aria-pressed=true] svg','data-kind'),'bigBike');
+  assert.equal(await page.getAttribute('#vehicles button[aria-pressed=true] canvas','data-kind'),'bigBike');
   assert.equal(await page.getAttribute('#vehicles .swatches [aria-pressed=true]','aria-label'),'Red');
   assert.equal(await page.locator('#welcome').count(),0);
   assert.equal(await page.textContent('#map-tab'),'Map');
