@@ -153,17 +153,21 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   assert.equal(await page.evaluate(async()=> (await caches.keys()).length),1);
   version=3;
   await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()});
-  await page.waitForFunction(async()=>(await navigator.serviceWorker.ready).waiting?.state==='installed');
-  // A registration can expose the waiting slot before the release has
-  // finished committing. Ask that exact worker to verify its own shell.
+  // Observe installation and query the same worker in a single page task.
   assert.equal(await page.evaluate(async()=>{
     const registration=await navigator.serviceWorker.ready;
+    const deadline=performance.now()+15000;
+    while(registration.waiting?.state!=='installed'){
+      if(performance.now()>deadline)throw Error('waiting release not installed');
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    const worker=registration.waiting;
     const channel=new MessageChannel();
     const response=new Promise(resolve=>{
       const timer=setTimeout(()=>resolve(false),15000);
       channel.port1.onmessage=event=>{clearTimeout(timer);resolve(event.data);};
     });
-    registration.waiting.postMessage({type:'check-shell',release:'doitrip-33333333',claim:false},[channel.port2]);
+    worker.postMessage({type:'check-shell',release:'doitrip-33333333',claim:false},[channel.port2]);
     return response;
   }),true);
   assert.equal(digest(await page.evaluate(async()=> (await fetch('/style.css')).text())),digest(css));
@@ -246,6 +250,22 @@ test('cache first visit recording survives a new release before worker registrat
   await page.addInitScript(()=>{
     navigator.geolocation.watchPosition=()=>1;
     if (navigator.serviceWorker.controller) return;
+    const ports=new WeakMap();
+    window.MessageChannel=class extends MessageChannel{
+      constructor(){super();ports.set(this.port2,this.port1);}
+    };
+    const send=ServiceWorker.prototype.postMessage;
+    ServiceWorker.prototype.postMessage=function(message,transfer){
+      if(message?.type==='check-shell'){
+        const port=ports.get(transfer[0]);
+        const original=port.onmessage;
+        port.onmessage=event=>{
+          original.call(port,event);
+          window.shellReply=event.data;
+        };
+      }
+      return send.call(this,message,transfer);
+    };
     const start=navigator.serviceWorker.register.bind(navigator.serviceWorker);
     navigator.serviceWorker.register=(...args)=>new Promise(resolve=>{
       window.releaseRegistration=()=>resolve(start(...args));
@@ -257,6 +277,7 @@ test('cache first visit recording survives a new release before worker registrat
   deploy=true;
   await page.evaluate(()=>window.releaseRegistration());
   await page.waitForFunction(async()=> (await navigator.serviceWorker.ready).active.state==='activated');
+  await page.waitForFunction(()=>window.shellReply===false);
   const result=await page.evaluate(async()=>({
     media:Object.keys(await import('/media.js')).sort(),
     claimed:Boolean(navigator.serviceWorker.controller),

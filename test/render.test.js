@@ -120,6 +120,27 @@ test('offline A/B/C video dimensions, duration, brand and alpha on light and dar
   await page.context().setOffline(false);
   assert.deepEqual(requests,[]);
 });
+test('42C decoded overlay at 10, 20 and 30 seconds shows 18, 36 and 54 km/h',async t=>{
+  const page=await setup(t);
+  const {input}=await output(page,{...recipe,mode:'C',width:960,height:540,startMs:10000,endMs:40000,speed:300});
+  const pixels=inspect('ffmpeg',['-v','error','-c:v','libvpx-vp9','-i','pipe:0',
+    '-vf','crop=172:40:62:90,format=gray','-fps_mode','passthrough','-f','rawvideo','pipe:1'],input);
+  const templates=await page.evaluate(()=>[18,36,54].map(speed=>{
+    const c=new OffscreenCanvas(172,40).getContext('2d');
+    c.fillStyle='white';
+    c.font='bold 34px "Noto Sans Thai","Noto Sans",sans-serif';
+    c.fillText(speed+' km/h',0,32,172);
+    return Array.from(c.getImageData(0,0,172,40).data.filter((_,i)=>i%4===3));
+  }));
+  assert.equal(pixels.length,3*172*40);
+  for(const [i,expected] of templates.entries()){
+    const mask=pixels.subarray(i*expected.length,(i+1)*expected.length);
+    const errors=templates.map(ref=>ref.reduce((n,v,j)=>n+Number((v>128)!==(mask[j]>140)),0));
+    assert.equal(errors.indexOf(Math.min(...errors)),i);
+    assert.ok(errors[i]<100,JSON.stringify(errors));
+  }
+});
+
 test('abort and full storage do not publish partial files, retry preserves source',async t=>{
   const page=await setup(t);
   const outcomes=await page.evaluate(async r=>{
@@ -243,6 +264,15 @@ test('late GIF quota and incomplete animation never publish a partial file and a
         }
       };
       try{await render();}catch(e){errors.push(e.message);}
+      window.File=class extends original{
+        constructor(parts,name,opts){
+          // Replace the last image block without changing any length, terminator or trailer.
+          const damaged=parts.slice();
+          damaged[parts.length-2]=new Blob([new Uint8Array(parts.at(-2).size)]);
+          super(damaged,name,opts);
+        }
+      };
+      try{await render();}catch(e){errors.push(e.message);}
       window.File=original;
       const retry=await render();
       return {errors,atFailure,recovered:retry.size===baseline.size};
@@ -252,5 +282,5 @@ test('late GIF quota and incomplete animation never publish a partial file and a
       CanvasRenderingContext2D.prototype.getImageData=read;
     }
   },{...recipe,width:160,height:90,format:'gif',endMs:12000});
-  assert.deepEqual(result,{errors:['QuotaExceededError','mediaDecode'],atFailure:60,recovered:true});
+  assert.deepEqual(result,{errors:['QuotaExceededError','mediaDecode','mediaDecode'],atFailure:60,recovered:true});
 });
