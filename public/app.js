@@ -104,7 +104,6 @@ function setNotice(message) {
 function render() {
   const map = mapRef.current;
   if (!busy && areaTrip !== (recorder?.recording || '')) refreshAreas();
-  const bounds = map?.getBounds();
   const active = currentTrip();
   const point = currentPoint();
   const good = Boolean(demo || goodFix());
@@ -147,7 +146,6 @@ function render() {
 
 function paint() {
   const active = currentTrip();
-  if (!byId('trip-content').hidden) drawProfile(active);
   if (!mapAvailable()) drawTrace(active);
   else if (!mapRef.current) initMap();
   else updateMap();
@@ -268,9 +266,13 @@ function updateMap() {
     marker.remove();
   }
 }
+let pendingCenter = false;
 function centerMap(point, duration) {
   const map = mapRef.current;
   if (!mapAvailable() || !map || !point) return;
+  const panel = byId('details');
+  pendingCenter = panel?.dataset.page !== 'map' || panel.dataset.level === '2';
+  if (pendingCenter) return;
   const camera = { center: [point.lon, point.lat], zoom: 15, pitch: 65, bearing: point.heading ?? map.getBearing() };
   if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
   else map.easeTo({ ...camera, duration });
@@ -573,7 +575,10 @@ function reset() {
 export const actions = {
   choosePin: pin => { activePin = {...activePin,pin}; render(); },
   dismissPin: () => { activePin = null; render(); },
-  resizeMap:()=>mapRef.current?.resize(),
+  resizeMap:()=>{
+    mapRef.current?.resize();
+    if (pendingCenter) centerMap(currentPoint(),0);
+  },
   refreshVehicle: render,
   theme: value => { chooseTheme(value); render(); },
   language: value => { chooseLanguage(value); render(); },

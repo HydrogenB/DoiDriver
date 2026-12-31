@@ -95,7 +95,7 @@ function Compass({ heading, good }: Pick<Snapshot, 'heading' | 'good'>) {
         const major = angle % 45 === 0;
         const size = major ? 'major' : angle % 15 === 0 ? 'mid' : '';
         return <span key={tick} className={size + (ready && angle === 0 ? ' north' : '')}
-          style={{ left: 'calc(50% + ' + delta + ' * min(4px, 100% / 150))' }}>
+          style={{ transform: 'translateX(calc(-50% + ' + delta + ' * min(4px, 100vw / 150)))' }}>
           {ready && major && directions[angle / 45]}
         </span>;
       })}
@@ -233,10 +233,10 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   };
   useLayoutEffect(()=>{
     const panel=details.current!;
-    if(onMap)actions.resizeMap();
+    if(onMap&&level<2)actions.resizeMap();
     panel.scrollTop=0;
     panel.querySelector('.sheet')!.scrollTop=0;
-    if(expanded&&page!=='more')actions.profile();
+
   },[page,level,actions]);
   useLayoutEffect(()=>{
     if(!expanded)return;
@@ -273,7 +273,10 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     },
     onPointerUp:release,onPointerCancel:release
   };
-  useLayoutEffect(() => actions.paint(), [actions, s, page]);
+  useLayoutEffect(() => {
+    if(expanded&&page!=='more')actions.profile();
+    if(onMap&&level<2)actions.paint();
+  }, [actions, s, page, level]);
 
   return <>
     <svg width="0" height="0" aria-hidden="true" style={{position:'absolute'}}>
