@@ -17,8 +17,10 @@ const catalog = JSON.parse(await readFile('dist/areas/manifest.json','utf8'));
 const pilots = await Promise.all(catalog.map(async version => ({
   version, json:await readFile('dist'+version.path,'utf8')
 })));
+const android = await readFile('android/app/build.gradle','utf8');
+const preview = android.match(/versionNameSuffix "-alpha\.(\d+)"/)[1];
 await build({
-  define: { __AREA_BUNDLE__: JSON.stringify(pilots) },
+  define: { __PREVIEW__: preview, __AREA_BUNDLE__: JSON.stringify(pilots) },
   entryPoints: {app:'src/main.tsx', media:'src/media/offline.ts'}, bundle: true, minify: true, format: 'esm',
   target: 'es2022', outdir: 'dist'
 });

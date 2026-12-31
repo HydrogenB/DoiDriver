@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Map } from 'maplibre-gl';
+import {applyTheme} from './theme';
 import {Welcome,needsWelcome} from './Welcome';
 import {updateLanguage} from './i18n';
 import { Drive, type Snapshot } from './Drive';
@@ -15,5 +16,6 @@ function enter(){
   }, {native: Capacitor.isNativePlatform()});
 }
 updateLanguage();
+applyTheme();
 if(needsWelcome()) root.render(<Welcome finish={enter}/>);
 else enter();

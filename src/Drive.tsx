@@ -1,3 +1,5 @@
+import {Updates} from './Updates';
+import {theme,type Theme} from './theme';
 import { Icon } from './Icon';
 import {captureLive,liveScene} from './media/scene';
 import {share,canShare} from './archive/share';
@@ -57,6 +59,7 @@ export type DriveProps = {
     choosePin(pin:Pin):void;
     dismissPin(): void;
     language(value: Choice): void;
+    theme(value: Theme): void;
     record(): void;
     follow(): void;
     demo(): void;
@@ -254,6 +257,11 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   useLayoutEffect(() => actions.paint(), [actions, s, page]);
 
   return <>
+    <svg width="0" height="0" aria-hidden="true" style={{position:'absolute'}}>
+      <filter id="night-map" colorInterpolationFilters="sRGB">
+        <feColorMatrix type="matrix" values="0 .13 .045 0 .025  1 -.72 .06 0 .09  1.12 -.91 .21 0 .16  0 0 0 1 0"/>
+      </filter>
+    </svg>
     <Compass heading={s.heading} good={s.good}/>
     <div id="drive" inert={expanded}>
       <div id="map" hidden={!s.mapVisible}/>
@@ -356,6 +364,11 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <label>{t('language')} <select id="language" value={choice} onChange={e=>actions.language(e.target.value as Choice)}>
         <option value="auto">{t('auto')}</option><option lang="th" value="th">ไทย</option><option lang="en" value="en">English</option>
       </select></label>
+      <label>{t('theme')} <select id="theme" value={theme} onChange={e=>actions.theme(e.target.value as Theme)}>
+        {(['auto','light','dark'] as const).map(mode=><option key={mode} value={mode}>{t(mode)}</option>)}
+      </select></label>
+      <p>{t('themeHint')}</p>
+      <Updates recording={s.recording} visible={page==='more'}/>
       <p id="cache-status">{s.offlineReady ? t('ready') : t('notReady')} · {t('cache')}</p>
       </details>
         <button id="demo" disabled={s.busy} className="button secondary" hidden={s.recording} onClick={() => {
