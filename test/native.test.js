@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {runInNewContext} from 'node:vm';
+import {readFileSync} from 'node:fs';
+import {createNativeRecorder} from '../src/recorder/native.ts';
+import {initialState, reduceFix} from '../src/core/fixes.ts';
+
+function fixture(source) {
+  const db = new DatabaseSync(':memory:');
+  const context = {sql(query, params) {
+    const stmt = db.prepare(query);
+    return JSON.stringify(stmt.all(...JSON.parse(params)).map(row => Object.values(row)[0]));
+  }};
+  runInNewContext(readFileSync('dist/recorder-core.js','utf8'),context);
+  let n = 0;
+  function call(op, fields = {}) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = JSON.parse(context.Recorder.dispatch(JSON.stringify({
+        op,source,uuid:'gen'+ ++n,now:10000+n,...fields
+      })));
+      db.exec('COMMIT');
+      return result;
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+  call('boot');
+  const requests = [];
+  const bridge = {async execute(args) {
+    requests.push(args);
+    return call(args.op,args);
+  }};
+  return {call,bridge,requests,db};
+}
+const point = i => ({lat:10,lon:100+i/10000,utcMs:20000+i*1000,accuracyM:2,
+  altitudeRef:'WGS84',altitudeM:i,speedMps:4,headingDeg:45});
+
+for (const source of ['ios','android']) test('native SQL, replay and bundled core parity '+source, async () => {
+  const {call,bridge,requests,db} = fixture(source);
+  const ui = createNativeRecorder(bridge);
+  const id = await ui.start('r1');
+  assert.equal(await ui.start('r1'),id);
+  await assert.rejects(ui.start('r2'),/active/);
+  const generation = id;
+  let state = initialState();
+  const seen = [];
+  const reopened = createNativeRecorder(bridge, e => seen.push(e.state.last.seq));
+  for (let i=0;i<300;i++) {
+    const fix = point(i);
+    if (source==='ios') fix.altitudeRef = 'MSL';
+    if (i===2) fix.accuracyM = 51;
+    if (i===4) fix.utcMs = 1000;
+    call('location',{generation,fix});
+    state = reduceFix(state,{...fix,seq:state.metrics.count+1,segmentId:state.last?.segmentId ?? 1,tripId:id});
+    if (state.accepted) assert.deepEqual(JSON.parse(db.prepare('SELECT core FROM trips').get().core),state);
+    if (i===20) await reopened.attach();
+  }
+  await Promise.all([reopened.heartbeat(),reopened.heartbeat()]);
+  assert.deepEqual(seen,Array.from({length:299},(_,i)=>i+1));
+  assert.equal(requests.filter(r=>r.op==='changes')[1].afterSeq,20);
+  assert.equal((await reopened.list())[0].source,source);
+  await reopened.stop(id);
+  call('location',{generation,fix:point(301)});
+  const trip = await reopened.readTrip(id);
+  assert.equal(trip.fixes.length,299);
+  assert.deepEqual(trip.segments.map(s=>s.reason),['start','rollback']);
+  assert.equal(trip.trip.state,'stopped');
+  await reopened.remove(id,false);
+  assert.equal((await reopened.list()).length,1);
+  await reopened.remove(id,true);
+  assert.equal((await reopened.list()).length,0);
+  assert.equal(db.prepare('SELECT count(*) n FROM fixes').get().n,0);
+  db.close();
+});
+
+test('native revoke, stale callback after resume, process restart and SQL rollback',async () => {
+  const {call,bridge,db} = fixture('ios');
+  const ui = createNativeRecorder(bridge);
+  const id = await ui.start('r1');
+  await assert.rejects(ui.remove(id,true),/active/);
+  call('location',{generation:id,fix:point(0)});
+  call('interrupt',{generation:id,reason:'permission'});
+  call('location',{generation:id,fix:point(1)});
+  assert.equal((await ui.readTrip(id)).fixes.length,1);
+  const {generation} = call('start',{id,requestId:'r2'});
+  call('location',{generation:id,fix:point(2)});
+  call('location',{generation,fix:point(3)});
+  db.exec("CREATE TRIGGER fail BEFORE UPDATE ON trips BEGIN SELECT RAISE(ABORT,'disk'); END");
+  assert.throws(()=>call('location',{generation,fix:point(4)}));
+  db.exec('DROP TRIGGER fail');
+  call('boot');
+  const {fixes,segments,trip} = await ui.readTrip(id);
+  assert.equal(fixes.length,2);
+  assert.equal(segments[1].reason,'resume');
+  assert.equal(trip.state,'interrupted');
+  await ui.closeInterrupted(id);
+  assert.equal((await ui.readTrip(id)).trip.endedUTC,point(3).utcMs);
+  db.close();
+});
+
+test('native Drive reattaches after WebView reload, stops, reads and deletes history', async t => {
+  const {chromium} = await import('playwright');
+  const {call,bridge,requests,db} = fixture('android');
+  t.after(()=>db.close());
+  const browser = await chromium.launch({args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page = await browser.newPage({serviceWorkers:'block'});
+  page.setDefaultTimeout(30000);
+  await page.route('**/*',route=>{
+    const url = new URL(route.request().url());
+    if (url.host!=='localhost') return route.abort();
+    const file = url.pathname==='/' ? '/index.html' : url.pathname;
+    if (!/^\/[\w/-]+\.\w+$/.test(file)) return route.abort();
+    return route.fulfill({path:'dist'+file}).catch(()=>route.abort());
+  });
+  await page.exposeFunction('bridgeExecute',args=>bridge.execute(args));
+  await page.addInitScript(()=>{
+    window.androidBridge = {};
+    window.Capacitor = {
+      PluginHeaders:[{name:'DoiRecorder',methods:[{name:'execute',rtype:'promise'}]}],
+      nativePromise:(_plugin,_method,args)=>window.bridgeExecute(args)
+    };
+    navigator.geolocation.watchPosition = () => {throw Error('unexpected web writer');};
+  });
+  await page.goto('http://localhost/');
+  await page.click('#record');
+  await page.getByRole('button',{name:'หยุด',exact:true}).waitFor();
+  const {tripId} = call('status');
+  call('location',{generation:tripId,fix:point(0)});
+  await page.reload();
+  await page.getByRole('button',{name:'หยุด',exact:true}).waitFor();
+  assert.equal(requests.filter(e=>e.op==='start').length,1);
+  assert.ok(requests.some(e=>e.op==='changes' && e.id===tripId));
+  await page.click('#record');
+  await page.getByRole('button',{name:'เริ่ม',exact:true}).waitFor();
+  await page.click('#more');
+  assert.equal(await page.inputValue('#history'),tripId);
+  page.once('dialog',d=>d.accept());
+  await page.click('#reset');
+  await page.waitForSelector('#history',{state:'detached'});
+  assert.equal(call('list').trips.length,0);
+});

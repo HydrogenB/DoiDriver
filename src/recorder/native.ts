@@ -1,0 +1,94 @@
+import {registerPlugin} from '@capacitor/core';
+import {initialState,reduceFix} from '../core/fixes';
+import type {Fix, State, Trip} from '../core/model';
+import type {RecorderPort,Status,TripSnapshot} from './web';
+
+type Bridge = {execute(args:Record<string,unknown>):Promise<unknown>};
+type Event = {state?:State;received?:number;more?:boolean;error?:string};
+const plugin = registerPlugin<Bridge>('DoiRecorder');
+
+class NativeRecorder implements RecorderPort {
+  private state = initialState();
+  private active:string|null = null;
+  private pending?:Promise<void>;
+  constructor(private bridge:Bridge,private emit:(event:Event)=>void) {}
+  get recording() {return this.active;}
+  private call<T>(op:string,args:Record<string,unknown>={}) {
+    return this.bridge.execute({op,...args}) as Promise<T>;
+  }
+  status() {return this.call<Status>('status');}
+  async list() {return (await this.call<{trips:Trip[]}>('list')).trips;}
+  async remove(id:string,confirmed:boolean) {if (confirmed) await this.call('remove',{id});}
+  async closeInterrupted(id:string) {await this.call('closeInterrupted',{id});}
+  private async pages(id:string,afterSeq:number,end:number,op:string) {
+    const fixes:Fix[] = [];
+    while (afterSeq<end) {
+      const page = await this.call<{fixes:Fix[]}>(op,{id,afterSeq});
+      if (!page.fixes.length) throw Error('missing page');
+      for (const fix of page.fixes) {
+        if (fix.tripId!==id || fix.seq!==++afterSeq) throw Error('invalid sequence');
+        fixes.push(fix);
+        if (afterSeq===end) break;
+      }
+    }
+    return fixes;
+  }
+  async changes(afterSeq:number) {
+    const {tripId,seq} = await this.status();
+    return tripId ? this.pages(tripId,afterSeq,seq,'changes') : [];
+  }
+  async readTrip(id:string):Promise<TripSnapshot> {
+    const {trip,segments} = await this.call<{trip:Trip & {seq:number};segments:TripSnapshot['segments']}>('readTrip',{id});
+    return {trip,segments,fixes:await this.pages(id,0,trip.seq,'page')};
+  }
+  async attach() {
+    this.active = (await this.status()).tripId;
+    this.state = initialState();
+    if (this.active) await this.heartbeat();
+  }
+  async start(requestId:string,id?:string) {
+    const {tripId} = await this.call<{tripId:string}>('start',{requestId,id});
+    if (this.active!==tripId && (await this.status()).tripId===tripId) {
+      this.active = tripId;
+      this.state = initialState();
+    }
+    return tripId;
+  }
+  resume(id:string) {return this.start(crypto.randomUUID(),id);}
+  async stop(id:string) {
+    await this.call('stop',{id});
+    if (this.active===id) this.active = null;
+    // A stopped trip can disappear between a concurrent status and changes call.
+    await this.pending?.catch(()=>{});
+  }
+  heartbeat() {
+    if (!this.pending) this.pending = this.poll().finally(()=>{this.pending=undefined;});
+    return this.pending;
+  }
+  private async poll() {
+    const id = this.active;
+    if (!id) return;
+    const {tripId,seq} = await this.status();
+    if (id!==this.active) return;
+    if (id!==tripId) {
+      this.active = null;
+      const row = (await this.list()).find(t=>t.id===id) as (Trip & {error?:string})|undefined;
+      this.emit({error:row?.error || 'interrupted'});
+      return;
+    }
+    for (const fix of await this.pages(id,this.state.last?.seq ?? 0,seq,'changes')) {
+      if (this.active!==id) break;
+      await this.onLocation(fix,fix.seq<seq);
+    }
+  }
+  // UI projection only. SQLite commits and filtering happen before this callback.
+  async onLocation(fix:Fix,more=false):Promise<void> {
+    const state = reduceFix(this.state,fix);
+    if (!state.accepted || fix.tripId!==this.active) return;
+    this.state = state;
+    this.emit({state,more,received:performance.now()-Math.max(0,Date.now()-fix.utcMs)});
+  }
+}
+export function createNativeRecorder(bridge=plugin,emit:(event:Event)=>void=()=>{}) {
+  return new NativeRecorder(bridge,emit);
+}

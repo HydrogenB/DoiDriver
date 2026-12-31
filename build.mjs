@@ -13,6 +13,7 @@ await build({
   entryPoints: ['src/main.tsx'], bundle: true, minify: true, format: 'esm',
   target: 'es2022', outfile: 'dist/app.js'
 });
+await import('./scripts/bundle-core.mjs');
 const hash = createHash('sha256');
 for (const file of (await readdir('dist', { recursive: true, withFileTypes: true })).filter(entry => entry.isFile()).sort((a,b) => a.name.localeCompare(b.name))) {
   hash.update(await readFile(`${file.parentPath}/${file.name}`));

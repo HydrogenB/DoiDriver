@@ -1,0 +1,209 @@
+import Capacitor
+import CoreLocation
+import JavaScriptCore
+import SQLite3
+
+class DriveController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(RecorderPlugin())
+    }
+}
+
+@objc(RecorderPlugin)
+public class RecorderPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "RecorderPlugin"
+    public let jsName = "DoiRecorder"
+    public let pluginMethods = [CAPPluginMethod(name: "execute", returnType: CAPPluginReturnPromise)]
+
+    @objc func execute(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { Recorder.shared.execute(call) }
+    }
+}
+
+private enum Failure: Error { case storage, active }
+
+// This instance belongs to the process, never to a particular bridge or scene.
+// Core Location delegate calls and bridge requests are serialized on the main run loop.
+private final class Recorder: NSObject, CLLocationManagerDelegate {
+    static let shared = Recorder()
+    private var store: Store?
+    private var manager: CLLocationManager?
+    private var pending: CAPPluginCall?
+    private var generation: String?
+
+    private func run(_ command: [String: Any]) throws -> [String: Any] {
+        if store == nil { store = try Store() }
+        guard let store = store else { throw Failure.storage }
+        return try store.run(command)
+    }
+
+    func execute(_ call: CAPPluginCall) {
+        guard let op = call.getString("op"),
+              ["status","start","stop","changes","readTrip","page","list","remove","closeInterrupted"].contains(op)
+        else { call.reject("unsupported"); return }
+        if op == "start" && generation == nil {
+            guard pending == nil else { call.reject("active"); return }
+            let gps = CLLocationManager()
+            manager = gps
+            gps.delegate = self
+            if gps.authorizationStatus == .notDetermined {
+                pending = call
+                gps.requestWhenInUseAuthorization()
+                return
+            }
+            guard authorized(gps) else { releaseGPS(); call.reject("permission"); return }
+        }
+        submit(call)
+    }
+
+    private func submit(_ call: CAPPluginCall) {
+        do {
+            guard let options = call.options as? [String: Any] else { throw Failure.storage }
+            let result = try run(options)
+            if let token = result["generation"] as? String, let gps = manager {
+                generation = token
+                gps.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+                gps.activityType = .automotiveNavigation
+                gps.pausesLocationUpdatesAutomatically = false
+                gps.allowsBackgroundLocationUpdates = true
+                gps.showsBackgroundLocationIndicator = true
+                gps.startUpdatingLocation()
+            } else if result["stopped"] as? Bool == true ||
+                        (generation == nil && call.getString("op") == "start") {
+                releaseGPS()
+            }
+            call.resolve(result)
+        } catch {
+            if generation == nil && pending == nil { releaseGPS() }
+            call.reject((error as? Failure) == .active ? "active" : "storage")
+        }
+    }
+
+    private func authorized(_ gps: CLLocationManager) -> Bool {
+        return gps.authorizationStatus == .authorizedWhenInUse || gps.authorizationStatus == .authorizedAlways
+    }
+
+    private func releaseGPS() {
+        manager?.stopUpdatingLocation()
+        manager?.delegate = nil
+        manager = nil
+        generation = nil
+    }
+
+    private func interrupt(_ reason: String) {
+        guard let token = generation else { return }
+        releaseGPS()
+        do { _ = try run(["op":"interrupt","generation":token,"reason":reason]) }
+        catch { store = nil } // Next open recovers an abandoned writer.
+    }
+
+    func locationManagerDidChangeAuthorization(_ gps: CLLocationManager) {
+        guard gps === manager, gps.authorizationStatus != .notDetermined else { return }
+        if let call = pending {
+            pending = nil
+            if authorized(gps) { submit(call) }
+            else { releaseGPS(); call.reject("permission") }
+        } else if !authorized(gps) { interrupt("permission") }
+    }
+
+    func locationManager(_ gps: CLLocationManager, didFailWithError error: Error) {
+        guard gps === manager else { return }
+        if (error as? CLError)?.code == .denied { interrupt("permission") }
+        else if (error as? CLError)?.code != .locationUnknown { interrupt("interrupted") }
+    }
+
+    func locationManager(_ gps: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard gps === manager, let token = generation else { return }
+        guard authorized(gps) else { interrupt("permission"); return }
+        for location in locations where location.horizontalAccuracy >= 0 {
+            var fix: [String: Any] = [
+                "lat":location.coordinate.latitude, "lon":location.coordinate.longitude,
+                "utcMs":Int64(location.timestamp.timeIntervalSince1970 * 1000),
+                "accuracyM":location.horizontalAccuracy, "altitudeRef":"MSL"
+            ]
+            if location.verticalAccuracy >= 0 {
+                fix["altitudeM"] = location.altitude
+                fix["verticalAccuracyM"] = location.verticalAccuracy
+            }
+            if location.course >= 0 { fix["headingDeg"] = location.course }
+            if location.speed >= 0 { fix["speedMps"] = location.speed }
+            do { _ = try run(["op":"location","generation":token,"fix":fix]) }
+            catch { interrupt("storage"); return }
+        }
+    }
+}
+
+private final class Store {
+    private var db: OpaquePointer?
+    private let js: JSContext
+
+    init() throws {
+        guard let context = JSContext(),
+              let url = Bundle.main.url(forResource:"recorder-core",withExtension:"js",subdirectory:"public")
+        else { throw Failure.storage }
+        js = context
+        var dir = try FileManager.default.url(for:.applicationSupportDirectory, in:.userDomainMask,
+                                               appropriateFor:nil, create:true).appendingPathComponent("Recorder")
+        try FileManager.default.createDirectory(at:dir, withIntermediateDirectories:true,
+            attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try dir.setResourceValues(values)
+        guard sqlite3_open(dir.appendingPathComponent("trips.db").path, &db) == SQLITE_OK else {
+            throw Failure.storage
+        }
+        let sql: @convention(block) (String,String) -> String = { [weak self] query, params in
+            // A non-JSON result aborts JS dispatch and rolls back the entire transaction.
+            (try? self?.statement(query,params)) ?? "error"
+        }
+        js.setObject(sql, forKeyedSubscript:"sql" as NSString)
+        js.evaluateScript(try String(contentsOf:url, encoding:.utf8))
+        guard js.exception == nil else { throw Failure.storage }
+        _ = try run(["op":"boot"])
+    }
+    deinit { sqlite3_close(db) }
+
+    private func statement(_ query: String, _ params: String) throws -> String {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, query, -1, &stmt, nil) == SQLITE_OK else { throw Failure.storage }
+        defer { sqlite3_finalize(stmt) }
+        let args = try JSONDecoder().decode([String].self, from:Data(params.utf8))
+        for (index,value) in args.enumerated() {
+            guard sqlite3_bind_text(stmt, Int32(index+1), value, -1,
+                    unsafeBitCast(-1, to:sqlite3_destructor_type.self)) == SQLITE_OK else { throw Failure.storage }
+        }
+        var rows = [String]()
+        while true {
+            switch sqlite3_step(stmt) {
+            case SQLITE_ROW:
+                guard let value = sqlite3_column_text(stmt,0) else { throw Failure.storage }
+                rows.append(String(cString:value))
+            case SQLITE_DONE: return String(decoding:try JSONEncoder().encode(rows), as:UTF8.self)
+            default: throw Failure.storage
+            }
+        }
+    }
+
+    func run(_ input: [String: Any]) throws -> [String: Any] {
+        var command = input
+        command["source"] = "ios"
+        command["uuid"] = UUID().uuidString
+        command["now"] = Int64(Date().timeIntervalSince1970 * 1000)
+        let args = String(decoding:try JSONSerialization.data(withJSONObject:command), as:UTF8.self)
+        guard sqlite3_exec(db,"BEGIN IMMEDIATE",nil,nil,nil) == SQLITE_OK else { throw Failure.storage }
+        do {
+            js.exception = nil
+            let value = js.objectForKeyedSubscript("Recorder")?.invokeMethod("dispatch",withArguments:[args])
+            if let error = js.exception {
+                throw error.toString() == "Error: active" ? Failure.active : Failure.storage
+            }
+            guard let output = value?.toString(),
+                  let result = try JSONSerialization.jsonObject(with:Data(output.utf8)) as? [String: Any],
+                  sqlite3_exec(db,"COMMIT",nil,nil,nil) == SQLITE_OK else { throw Failure.storage }
+            return result
+        } catch {
+            sqlite3_exec(db,"ROLLBACK",nil,nil,nil)
+            throw error
+        }
+    }
+}
