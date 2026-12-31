@@ -21,7 +21,7 @@ test('locale uses live country including islands, then system if unknown, unless
   }
 });
 
-test('offline switching, persistence, live GPS override, assistant, compass and free controls',async ctx=>{
+test('offline switching, persistence, live GPS override, trip details, compass and free controls',async ctx=>{
   const server = createServer(async(req,res)=>{
     const path = req.url==='/' ? '/index.html' : req.url;
     try {
@@ -57,11 +57,13 @@ test('offline switching, persistence, live GPS override, assistant, compass and 
   await page.selectOption('#language','en');
   assert.equal(await page.textContent('#record'),'Stop');
   assert.match(await page.textContent('#gps'),/ m$/);
-  await page.click('.suggestions button:last-child');
-  assert.match(await page.textContent('#messages'),/Distance/);
+  assert.equal(await page.getAttribute('#more','aria-label'),'Trip details');
+  assert.doesNotMatch(await page.textContent('#details'),/Trip chat|Ask about this trip/i);
   assert.match(await page.textContent('#about'),/Free forever\. No ads\. Open source\./);
   assert.equal(await page.locator('#about button').count(),0);
   await page.selectOption('#language','th');
+  assert.equal(await page.getAttribute('#more','aria-label'),'รายละเอียดทริป');
+  assert.doesNotMatch(await page.textContent('#details'),/แชท|ถามข้อมูลทริป/);
   await page.click('#close');
   await page.click('#record');
   await page.waitForFunction(()=>document.querySelector('#record').textContent==='เริ่ม');

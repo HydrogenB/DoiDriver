@@ -5,7 +5,7 @@ import {installBundledAreas,installedAreas,areaSlots,pinAreas} from '../src/area
 import {prepareCache, terrainAttribution} from '../src/map/cache.ts';
 import {terrainRequest} from '../src/map/terrain.ts';
 import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints } from './trip.js';
-import { integer, meters, kilometers } from '../src/assistant.ts';
+import { integer, meters, kilometers } from '../src/format.ts';
 
 const byId = id => document.getElementById(id);
 import { openStore } from '../src/storage/web.ts';

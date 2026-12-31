@@ -3,16 +3,6 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
-import { demoTrip } from '../public/trip.js';
-
-test('assistant answers from the supplied snapshot without DOM or network', async () => {
-  const { answer } = await import('../src/assistant.ts');
-  const { distance, low, high, points } = demoTrip();
-  const state = { distance, low, high, count: points.length, online: false };
-  const { locale } = await import('../src/i18n.ts');
-  assert.match(answer(state, 'SUMMARY'), locale==='th' ? /ต่ำสุด 845 ม. · สูงสุด 1,201 ม./ : /Low 845 m · High 1,201 m/);
-  assert.match(answer(state, 'offline'), locale==='th' ? /ตอนนี้ออฟไลน์/ : /Offline/);
-});
 
 async function launch(t) {
   const server = createServer(async (req, res) => {
@@ -65,10 +55,9 @@ async function checkOfflineSummary(page) {
   await page.context().setOffline(true);
   await page.waitForSelector('#network');
   await page.click('#more');
-  const messages = page.locator('#messages p');
-  const previous = await messages.count();
-  await page.click('.suggestions button:last-child');
-  assert.match(await messages.nth(previous + 1).innerText(), /เดินทาง .* กม. · ต่ำสุด 845 ม. · สูงสุด 1,201 ม./);
+  assert.equal(await page.locator('#chat,#chat-form,#messages,#question,.suggestions').count(),0);
+  assert.match(await page.textContent('#low'),/845/);
+  assert.match(await page.textContent('#high'),/1,201/);
   await page.click('#close');
 }
 
@@ -189,10 +178,8 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
       assert.deepEqual(issues,[],language+' '+width+'px '+issues.join(', '));
     }
   }
-  for (const id of ['profile','chat']) {
-    await page.locator('.shortcuts button').nth(['profile','chat'].indexOf(id)).click();
-    assert.equal(await page.evaluate(()=>document.activeElement.id),id);
-    const header = await page.locator('.masthead').boundingBox();
-    assert.ok((await page.locator('#'+id).boundingBox()).y >= header.y+header.height-1);
-  }
+  await page.click('[aria-controls=profile]');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'profile');
+  const header = await page.locator('.masthead').boundingBox();
+  assert.ok((await page.locator('#profile').boundingBox()).y >= header.y+header.height-1);
 });

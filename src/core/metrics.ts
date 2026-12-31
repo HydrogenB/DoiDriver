@@ -1,5 +1,5 @@
 import type { Snapshot } from '../Drive';
-import { integer } from '../assistant';
+import { integer } from '../format';
 import { initialState, isStale, reduceFix } from './fixes';
 import type { Fix, Metrics, State } from './model';
 

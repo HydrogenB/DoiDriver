@@ -1,4 +1,4 @@
-import {integer,percent} from '../assistant';
+import {integer,percent} from '../format';
 import {routeSegments} from '../../public/trip.js';
 import {t,type Locale} from '../i18n';
 import {terrainAttribution} from '../map/cache';

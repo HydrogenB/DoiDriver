@@ -1,7 +1,6 @@
 const paths = {
   route:'M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM9 6h8a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8',
   mountain:'M2 19 9 5l5 9 3-6 5 11ZM7 9l2 2 2-2',
-  chat:'M4 4h16a1 1 0 0 1 1 1v12H9l-6 4V5a1 1 0 0 1 1-1ZM7 9h10M7 13h6',
   layers:'m2 8 10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5',
   open:'M3 7V5h7l2 2h8v4M3 7v12h16l3-8H6l-3 8',
   download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',

@@ -2,7 +2,7 @@ import { Icon } from './Icon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Replay } from './Replay';
 import { Transfer } from './archive/Transfer';
-import { kilometers, meters } from './assistant';
+import { kilometers, meters } from './format';
 import { locale,t } from './i18n';
 import { ExportMedia } from './Export';
 import thailand from './thailand.json';

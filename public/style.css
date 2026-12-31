@@ -61,15 +61,15 @@ button:disabled,fieldset:disabled button{cursor:default;opacity:.55}
 .icon{flex:none}
 h2,h3,p,dl,dd{margin:0}
 h2,h3{font-size:18px;line-height:1.45}
-h3,.button,.suggestions button,#bar button,.panel-head,.actions,.transport,.month-filter{display:flex;align-items:center;gap:8px}
+h3,.button,#bar button,.panel-head,.actions,.transport,.month-filter{display:flex;align-items:center;gap:8px}
 h3 .icon,.panel-head>.icon,summary .icon{color:var(--accent)}
-.button,.suggestions button,#bar button{justify-content:center;min-height:var(--touch);border:1px solid transparent;border-radius:var(--control);padding:8px 14px;font-weight:650;line-height:1.35;text-align:center}
+.button,#bar button{justify-content:center;min-height:var(--touch);border:1px solid transparent;border-radius:var(--control);padding:8px 14px;font-weight:650;line-height:1.35;text-align:center}
 .primary,#bar button{background:var(--sun);color:var(--pine)}
-.secondary,.suggestions button{background:var(--white);color:var(--trail);border-color:var(--line)}
+.secondary{background:var(--white);color:var(--trail);border-color:var(--line)}
 .secondary[aria-pressed=true]{background:var(--trail);color:white}
 @media(hover:hover){
   .primary:enabled:hover{background:#ffc42a}
-  .secondary:enabled:hover,.suggestions button:hover,.shortcuts button:hover{background:var(--soft)}
+  .secondary:enabled:hover{background:var(--soft)}
 }
 button:enabled:active{filter:brightness(.91)}
 .actions{flex-wrap:wrap}
@@ -121,12 +121,8 @@ dialog::backdrop{background:#071c17a8}
 #close{background:#ffffff15;border:1px solid #ffffff29;color:white;width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
 .sheet{padding:var(--pad);display:flex;flex-direction:column;gap:var(--gap)}
 .sheet>*,.sheet section{min-width:0}
-.panel,.shortcuts,#library{background:var(--white);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 2px 4px #13282405}
+.panel,#library{background:var(--white);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 2px 4px #13282405}
 .panel{padding:var(--pad)}
-.shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 0}
-.shortcuts button{display:flex;flex-direction:column;align-items:center;gap:6px;background:transparent;color:var(--trail);font-size:13px;font-weight:650;border:0;padding:4px 6px;line-height:1.4}
-.shortcuts button+button{border-left:1px solid var(--line)}
-.shortcuts .icon{width:24px;height:24px}
 .overview{display:flex;flex-direction:column;gap:6px}
 .overview label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:16px;color:var(--ink)}
 #language{width:auto;margin:0}
@@ -194,20 +190,13 @@ dd{font-size:clamp(14px,4vw,18px);font-weight:700;font-variant-numeric:tabular-n
 .stats canvas[width="500"]{max-width:400px;margin:auto}
 .stats canvas+p{text-align:center;margin:0}
 .groups .actions{margin-top:8px}
-/* Profile, messages, trip details */
+/* Profile and trip details */
 .panel-head{gap:12px;margin-bottom:10px}
 .panel-head>.icon{width:26px;height:26px}
 .chart-wrap:has(#chart-empty:not([hidden])){height:90px;background:var(--paper);border-radius:10px;margin-bottom:10px}
 .chart-wrap{position:relative;height:clamp(170px,28dvh,260px)}
 .summary{display:flex;justify-content:space-around;padding-top:10px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
 .summary strong{color:var(--ink)}
-.messages{max-height:310px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-block:8px}
-.messages .bubble{margin:0;border-radius:14px 14px 14px 3px;background:var(--soft);padding:10px 12px;max-width:90%;align-self:flex-start;color:var(--ink);font-size:15px}
-.messages .mine{align-self:flex-end;background:var(--trail);color:white;border-radius:14px 14px 3px}
-.suggestions,#chat-form{display:flex;gap:6px}
-.suggestions{flex-wrap:wrap;margin:6px 0 12px}
-.suggestions button{font-size:13px;padding-inline:10px;border-radius:24px}
-#chat-form #question{margin:0;flex:1}
 footer{text-align:center;padding-bottom:8px}
 @media(max-width:540px){
   #details{width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding-bottom:env(safe-area-inset-bottom);scroll-padding-top:calc(80px + env(safe-area-inset-top))}
@@ -227,7 +216,6 @@ footer{text-align:center;padding-bottom:8px}
   #bar button{padding:8px;gap:4px}
   #bar{gap:4px}
   #follow .icon{display:none}
-  .shortcuts button{font-size:12px}
 }
 @media(max-height:480px){
   #mini{height:40px}

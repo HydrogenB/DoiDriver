@@ -13,7 +13,7 @@ import { Report, type ReportSelection } from './Report';
 import { About } from './About';
 import { locale, t, choice, type Choice } from './i18n';
 import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
-import { answer, gradeLabel, integer, kilometers, meters, percent } from './assistant';
+import { gradeLabel, integer, kilometers, meters, percent } from './format';
 
 export type Snapshot = Readonly<{
   route: {lat:number;lon:number;segment?:number;segmentId?:number}[];
@@ -208,17 +208,6 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const editDialog=useRef<HTMLDialogElement>(null);
   useLayoutEffect(()=>{ if(editing)editDialog.current?.showModal(); },[editing]);
   const details = useRef<HTMLDialogElement>(null);
-  const log = useRef<HTMLDivElement>(null);
-  const [messages, setMessages] = useState<string[]>([]);
-  function ask(text: string) {
-    const question = text.trim();
-    if (!question) return;
-    const reply = (s.demo ? t('demo') + ' · ' : '') + answer(s, question);
-    setMessages(previous => [...previous.slice(-38), question, reply]);
-  }
-  useLayoutEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [messages]);
   useLayoutEffect(() => actions.paint(), [actions, s]);
 
   return <>
@@ -273,16 +262,13 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         </button>
       </header>
       <div className="sheet">
-      <nav className="shortcuts">
-        {([['profile','profileLink','mountain'],['chat','chat','chat']] as const).map(([id,key,icon])=>
-          <button key={id} onClick={()=>{
-            const section=document.getElementById(id);
-            section?.focus({preventScroll:true});
-            section?.scrollIntoView({block:'start'});
-          }}>
-            <Icon name={icon}/>{t(key)}
-          </button>)}
-      </nav>
+      <button className="button secondary" aria-controls="profile" onClick={()=>{
+        const section=document.getElementById('profile');
+        section?.focus({preventScroll:true});
+        section?.scrollIntoView({block:'start'});
+      }}>
+        <Icon name="mountain"/>{t('profileLink')}
+      </button>
       <section className="panel overview">
       <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
         {s.mapVisible ? t('terrain') : t('noMap')}</span></p>
@@ -318,26 +304,6 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         <div className="panel-head"><Icon name="mountain"/><div><h2>{t('elevation')}</h2><p>{t('recorded')}</p></div></div>
         <div className="chart-wrap"><canvas id="chart" role="img" aria-label={t('profile')}/><p id="chart-empty">{t('empty')}</p></div>
         <div className="summary"><div>{t('low')} <strong id="low">{meters(s.low)}</strong></div><div>{t('high')} <strong id="high">{meters(s.high)}</strong></div></div>
-      </section>
-      <section id="chat" tabIndex={-1} className="panel" aria-label={t('chat')}>
-        <div className="panel-head"><Icon name="chat"/><div><h2>{t('ask')}</h2><p>{t('assistant')}</p></div></div>
-        <div id="messages" ref={log} className="messages" role="log" aria-label={t('messages')}>
-          <p className="bubble">{t('intro')}</p>
-          {messages.map((message, i) => <p key={i} className={i % 2 ? 'bubble' : 'bubble mine'}>{message}</p>)}
-        </div>
-        <div className="suggestions">
-          {[t('askAltitude'), t('askGrade'), t('summary')].map(q =>
-            <button key={q} type="button" onClick={() => ask(q)}>{q}</button>)}
-        </div>
-        <form id="chat-form" onSubmit={event => {
-          event.preventDefault();
-          ask(event.currentTarget.question.value);
-          event.currentTarget.reset();
-        }}>
-          <label className="sr" htmlFor="question">{t('question')}</label>
-          <input id="question" name="question" required maxLength={160} placeholder={t('placeholder')} autoComplete="off"/>
-          <button className="button primary" type="submit">{t('send')}</button>
-        </form>
       </section>
       {!editing && <Report online={s.online}/>}
       <About/>
