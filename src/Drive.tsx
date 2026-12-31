@@ -297,12 +297,12 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     </div>
     </section>
     <nav id="tabs" aria-label="DoiDriver">
-      {([['map','mapTab','map'],['myTrip','myTrip','route'],['record'],['details','profileTab','mountain'],['more','more','more']] as const).map(([id,label,icon])=>
+      {([['map','mapTab','map'],['myTrip','myTrip','route'],['record'],['details','profileTab','profile'],['more','more','apps']] as const).map(([id,label,icon])=>
         id==='record' ?
           <button key={id} id="record" data-active={s.recording} disabled={s.busy} onClick={()=>{
             close();
             actions.record();
-          }}><span className="sr">{t(s.recording?'stop':'start')}</span></button> :
+          }}><span className="shutter" aria-hidden="true"/><span className="sr">{t(s.recording?'stop':'start')}</span></button> :
           <button id={id==='map'||id==='details'?id+'-tab':id} key={id} aria-current={page===id?'page':undefined}
             onClick={()=>setPage(id)}><Icon name={icon}/>{t(label)}</button>)}
     </nav>

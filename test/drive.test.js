@@ -121,6 +121,9 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     await page.waitForFunction(() => typeof window.fix === 'function');
     await page.evaluate(() => window.fix(98.478));
     await page.waitForSelector('#gps.good');
+    assert.equal(await page.getAttribute('#record','data-active'),'true');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await page.locator('#record').evaluate(n=>getComputedStyle(n,'::before').animationName),'none');
     await page.click('#more');
     await page.click('#close');
     await page.evaluate(() => window.fix(98.479));
@@ -230,6 +233,15 @@ test('welcome switches language, requests only on Continue and never starts a tr
     await page.setViewportSize({width,height});
     const b=await page.locator('#record').boundingBox();
     assert.ok(Math.abs(b.x+b.width/2-width/2)<1 && b.width>=44 && b.height===b.width);
+    const buttons=await page.locator('#tabs button').evaluateAll(nodes=>nodes.map(n=>{
+      const {left,right,width,height}=n.getBoundingClientRect();
+      return {left,right,width,height,overflow:n.scrollWidth-n.clientWidth};
+    }));
+    assert.equal(buttons.length,5);
+    buttons.forEach(({left,right,width:w,height:h,overflow},i)=>{
+      assert.ok(w>=44 && h>=44 && left>=0 && right<=width && overflow<=1);
+      if(i)assert.ok(left>=buttons[i-1].right);
+    });
   }
   await page.reload();
   await page.waitForSelector('#record:enabled');
