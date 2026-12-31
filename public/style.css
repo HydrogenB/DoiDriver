@@ -89,8 +89,8 @@ input[type=range]{width:100%;display:block;margin:0;height:44px;cursor:pointer;a
 [aria-invalid=true]{outline:2px solid #a13422}
 label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;color:var(--ink)}
 /* Driving instruments */
-#root{--tabs:calc(72px + env(safe-area-inset-bottom));display:flex;flex-direction:column;height:100dvh}
-#drive{flex:1;min-height:0;position:relative;margin-bottom:-18px}
+#root{--peek:clamp(108px,calc(9.78vw + 71px),118px);--tabs:calc(72px + env(safe-area-inset-bottom));display:flex;flex-direction:column;height:100dvh}
+#drive{flex:1;min-height:0;position:relative;margin-bottom:calc(var(--peek) - 18px)}
 #map,#trace,#trace-canvas,canvas{display:block;width:100%;height:100%}
 #map{position:absolute;inset:0}
 #trace{color:var(--ink)}
@@ -98,7 +98,7 @@ label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;min-heig
 #hud>div+div{border-left:1px solid #ffffff26}
 #hud b{display:block;font-size:clamp(28px,8.5vw,40px);line-height:1.15;font-variant-numeric:tabular-nums}
 #hud span{font-size:13px;color:#d2e0d9}
-#mini{height:clamp(40px,6dvh,64px)}
+
 #bar{display:flex;justify-content:center;padding:2px 8px 5px}
 #gps{font-size:13px;text-align:center;color:#d2e0d9}
 #gps.good::before{content:"";display:inline-block;width:7px;height:7px;margin:0 6px 2px 0;border-radius:50%;background:#6ce4a5}
@@ -128,10 +128,26 @@ dialog::backdrop{background:#071c17a8}
   max-height:none;margin:0 auto;border-radius:20px 20px 0 0;padding:0;scroll-padding-block:84px 16px;
   transform:translateY(var(--pull,0));box-shadow:0 -4px 24px #071c1733
 }
-#details[data-page=details]{height:min(70dvh,620px)}
+#details[open]{
+  --max-sheet:calc(100dvh - var(--tabs) - env(safe-area-inset-top));
+  --stop:var(--max-sheet);
+  display:flex;flex-direction:column;overflow:hidden;
+  height:clamp(var(--peek),var(--drag-height,var(--stop)),var(--max-sheet));
+  transition:height .22s ease-out;
+}
+#details[data-level="0"]{--stop:var(--peek)}
+#details[data-level="1"]{--stop:50dvh}
+#details[data-dragging]{transition:none}
+#details[data-trip=true]{width:100%;background:var(--panel)}
+#details[data-trip=true] .sheet{width:min(100%,680px);margin-inline:auto}
+#details .sheet{overflow-y:auto;overscroll-behavior:contain;min-height:0}
 #details[data-page=myTrip] .page-group:first-child{order:1}
 #details[data-page=myTrip] footer{order:2}
-#details[open]{animation:reveal .2s ease-out}
+#details[data-level="0"] #dock{padding-bottom:22px}
+#dock,.masthead{flex:none}
+#settings{display:flex;align-items:center;gap:9px}
+#details .settings{padding-block:var(--pad)}
+#alerts #gps{max-width:100%}
 @keyframes reveal{from{translate:0 12%;opacity:.55}to{translate:0 0;opacity:1}}
 .scrim{position:fixed;inset:0 0 var(--tabs);background:#071c1755;z-index:9}
 .page-group{display:flex;flex-direction:column;gap:var(--gap)}
@@ -186,8 +202,20 @@ dialog::backdrop{background:#071c17a8}
 #record .shutter{position:absolute;inset:28%;border:2.5px solid white;border-radius:50%}
 #record[data-active=true] .shutter{background:white;inset:32%;border-radius:20%}
 #details .sheet{padding-bottom:40px}
+#details[data-page=details] #profile{order:-1}
+#details[data-level="1"] #profile .panel-head p{display:none}
+#details[data-level="1"] #profile .chart-wrap{height:clamp(94px,calc(50dvh - 248px),200px)}
+#details[data-level="1"] .sheet{padding-top:8px}
+#root:has(#details[data-page=details]) #drive{margin-bottom:calc(50dvh - 18px)}
+#root:has(#details[data-level="1"]) .scrim{background:transparent}
+@media(max-height:600px){
+  #details[data-level="1"] #profile{padding-block:5px}
+  #details[data-level="1"] #profile .panel-head{display:none}
+  #details[data-level="1"] #profile .summary{padding-top:3px}
+  #details[data-level="1"] #profile .chart-wrap{height:clamp(72px,calc(50dvh - 190px),110px)}
+}
 @media(max-width:365px){#tabs button{font-size:11px}}
-@media(prefers-reduced-motion:reduce){#details[open],.live-chip::before{animation:none}}
+@media(prefers-reduced-motion:reduce){#details[open],.live-chip::before{animation:none;transition:none}}
 .masthead{touch-action:none;user-select:none;cursor:grab;box-shadow:0 12px var(--paper);display:flex;align-items:center;gap:10px;padding:16px var(--pad) 8px;position:sticky;top:0;z-index:4;background:linear-gradient(110deg,var(--pine),var(--trail));color:white}
 .masthead h2{flex:1;font-size:20px}
 #close{background:#ffffff15;border:1px solid #ffffff29;color:white;width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
@@ -291,24 +319,19 @@ footer{text-align:center;padding-bottom:8px}
   #bar{gap:4px}
 }
 @media(max-height:480px){
-  #root{--tabs:calc(46px + env(safe-area-inset-bottom))}
+  #root{--peek:66px;--tabs:calc(46px + env(safe-area-inset-bottom))}
   #tabs{--dial:44px;padding:0 6px env(safe-area-inset-bottom)}
   #tabs #record{transform:none;box-shadow:none}
   #gps{max-width:100%}
   #tabs button{height:44px;flex-direction:row;gap:5px}
   #tabs .icon{width:20px;height:20px}
-  #mini{height:26px}
-  #dock{display:grid;grid-template-columns:1fr 30%;align-items:center}
-  #pull-up{grid-column:1/-1;height:12px}
-  #bar{grid-area:2/2/4;display:grid;gap:0;padding:0 8px}
-  #gps{text-align:center;font-size:12px}
-  #details[data-page=details]{height:calc(100dvh - var(--tabs) - 10px)}
+  #pull-up{height:14px}
   .live-chip{top:calc(67px + env(safe-area-inset-top))}
   #hud b{font-size:22px}
   #hud{padding:2px 0}
   #scale{height:25px}
   #scale span{line-height:13px;font-size:12px}
-  #bar{padding-top:4px}
+
   .masthead{position:static;box-shadow:none}
   #details{scroll-padding-top:8px}
 }

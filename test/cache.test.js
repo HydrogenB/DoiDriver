@@ -212,7 +212,9 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   await reopened.waitForSelector('#map[data-terrain="missing"]');
   await reopened.evaluate(()=>window.fix(100.001));
   await reopened.waitForFunction(async()=> (await window.saved()).length===5);
-  assert.ok(await reopened.locator('#mini').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v)));
+  assert.equal(await reopened.isVisible('#chart'),false);
+  await reopened.click('#pull-up');
+  assert.ok(await reopened.locator('#chart').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v)));
   await context.setOffline(false);
   await reopened.waitForSelector('#map[data-terrain="stored"]');
   assert.deepEqual((await reopened.evaluate(()=>window.saved())).sort(),[1,1,2,2,3]);

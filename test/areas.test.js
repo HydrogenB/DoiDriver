@@ -177,11 +177,8 @@ test('areas install both pilots before first start without menus or pack downloa
   assert.equal(await page.locator('#tabs button').count(),5);
   if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','th');
-  await page.click('#report summary');
-  await page.waitForSelector('#report select[name=pin] option:nth-child(2)',{state:'attached'});
-  const options=await page.textContent('#report select[name=pin]');
-  assert.match(options,/เขาใหญ่/);
-  assert.match(options,/ดอยอินทนนท์/);
+  assert.equal(await page.locator('#report').count(),0);
+  assert.deepEqual(await installed(),['doi-inthanon','khao-yai']);
   assert.equal(downloads,0);
 });
 

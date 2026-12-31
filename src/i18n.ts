@@ -132,7 +132,7 @@ export const messages = {
   follow: {th:'กลับไปยังตำแหน่งปัจจุบัน', en:'Recenter on my location'},
   mapTab: {th:'แผนที่',en:'Map'},
   myTrip: {th:'ทริปของฉัน',en:'My Trip'},
-  more: {th:'เพิ่มเติม',en:'More'},
+  more: {th:'อื่นๆ',en:'More'},
   settings: {th:'ตั้งค่า',en:'Settings'},
   fixesLabel: {th:'จุดที่บันทึก',en:'Recorded points'},
   tracking: {th:'กำลังบันทึก',en:'Recording'},

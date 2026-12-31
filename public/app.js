@@ -43,7 +43,7 @@ let notice = '';
 /** @type {(snapshot: import('../src/Drive').Snapshot) => void} */
 let publish;
 let mapRef;
-let marker;
+let marker,boundary;
 let mapFailed = false;
 let offlineReady = false;
 let tileFailures = 0;
@@ -72,13 +72,21 @@ function refreshAreas() {
   });
 }
 
+function parkBorders(){
+  return {type:'FeatureCollection',features:areas.flatMap(area=>area.parks.map(park=>({
+    type:'Feature',properties:park.name,geometry:{type:'MultiLineString',coordinates:park.polygon}
+  })))};
+}
+
 function drawPins(map) {
   if (drawnAreas === areas && drawnMap === map && drawnLanguage === locale) return;
   removePins.forEach(remove => remove());
+  map.getSource('boundaries')?.setData(parkBorders());
   drawnMap = map;
   drawnAreas = areas;
   drawnLanguage = locale;
   removePins = areas.map(area => showMarkers(map,area,(area,pin,choices) => {
+    boundary=null;
     activePin = {area,pin,choices};
     render();
   }));
@@ -113,8 +121,7 @@ function render() {
   applyTheme(gpsLive ? position : undefined);
   publish({
     park: gpsLive ? currentPark(areas,parkFixes) : null,
-    previewPins: !!bounds && areas.some(area => area.channel==='preview' &&
-      area.pins.some(pin=>bounds.contains(pin.point))),
+    boundaryName:boundary?.[locale]||boundary?.th||boundary?.en||'',
     activePin, location: gpsLive ? position : null, route: active.points, car: point ?? null,
     altitude: point?.altitude ?? (terrain ? ground / 1.5 : null),
     gpsAltitude: point?.altitude ?? null,
@@ -140,8 +147,7 @@ function render() {
 
 function paint() {
   const active = currentTrip();
-  drawMini(active);
-  if (byId('details').open) drawProfile(active);
+  if (!byId('trip-content').hidden) drawProfile(active);
   if (!mapAvailable()) drawTrace(active);
   else if (!mapRef.current) initMap();
   else updateMap();
@@ -171,12 +177,15 @@ function initMap() {
           dem: { type: 'raster-dem', tiles: ['doi://{z}/{x}/{y}'],
             tileSize: 256, maxzoom: 14, encoding: 'terrarium', attribution: terrainAttribution +
               ' · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Sources</a>'  },
+          boundaries:{type:'geojson',data:parkBorders()},
           trail: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
         },
         layers: [
           { id: 'background', type: 'background', paint: { 'background-color': '#e5ece0' } },
           { id: 'osm', type: 'raster', source: 'osm', layout:{visibility:navigator.onLine?'visible':'none'} },
           { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': 0.6 } },
+          {id:'boundary-base',type:'line',source:'boundaries',paint:{'line-width':5,'line-color':'#eaffdc','line-opacity':.88}},
+          {id:'boundary',type:'line',source:'boundaries',paint:{'line-width':3,'line-color':'#076441','line-dasharray':[4,2]}},
           { id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: { 'line-color': '#ff3b30', 'line-width': 5 } }
         ],
@@ -196,7 +205,15 @@ function initMap() {
     zoomPins();
     map.on('zoomend',zoomPins);
     drawPins(map);
-    map.on('load',()=>{if(following&&currentPoint())centerMap(currentPoint(),0);render();});
+    map.on('click',event=>{
+      if(event.originalEvent.target.closest?.('.poi'))return;
+      const {x,y}=event.point;
+      const hit=map.queryRenderedFeatures([[x-12,y-12],[x+12,y+12]],{layers:['boundary-base']})[0];
+      boundary=hit?.properties;
+      activePin=null;
+      render();
+    });
+    map.on('load',()=>{map.getSource('boundaries')?.setData(parkBorders());if(following&&currentPoint())centerMap(currentPoint(),0);render();});
     map.on('resize',()=>{if(following&&currentPoint())centerMap(currentPoint(),0);});
     map.on('moveend', render);
     map.on('movestart', event => { if (event.originalEvent) {following = false;render();} });
@@ -311,35 +328,6 @@ function drawTrace(active) {
   const last = points.at(-1);
   drawVehicle(ctx,x(last),y(last),38,last.heading??0);
 }
-function drawMini(active) {
-  const size = surface(byId('mini'));
-  if (!size) return;
-  const { ctx, width, height } = size;
-  const points = active.points;
-  const start = points[0]?.distance ?? 0;
-  const length = active.distance - start || 1;
-  const span = Math.max(active.high - active.low, 30);
-  const x = point => (point.distance - start) / length * width;
-  const y = point => height - 4 - (point.altitude - active.low) / span * (height - 18);
-  ctx.fillStyle = night() ? '#448c66' : '#3f8f6b';
-  let previous;
-  for (const point of points) {
-    if (previous?.segment === point.segment && Number.isFinite(point.altitude)) {
-      ctx.beginPath();
-      ctx.moveTo(x(previous), height);
-      ctx.lineTo(x(previous), y(previous));
-      ctx.lineTo(x(point), y(point));
-      ctx.lineTo(x(point), height);
-      ctx.fill();
-    }
-    previous = Number.isFinite(point.altitude) ? point : null;
-  }
-  ctx.fillStyle = night() ? '#ebf7ef' : '#38564c';
-  ctx.font = '12px "Noto Sans","Noto Sans Thai",sans-serif';
-  const range = active.low === null ? '' : `  ${t('low')} ${Math.round(active.low)}  ${t('high')} ${Math.round(active.high)} m`;
-  ctx.fillText((active.distance / 1000).toFixed(1) + ' km' + range, 8, 12);
-}
-
 function drawProfile(active) {
   const data = active.points.filter(point => Number.isFinite(point.altitude));
   byId('chart-empty').hidden = data.length >= 2;
@@ -585,6 +573,7 @@ function reset() {
 export const actions = {
   choosePin: pin => { activePin = {...activePin,pin}; render(); },
   dismissPin: () => { activePin = null; render(); },
+  resizeMap:()=>mapRef.current?.resize(),
   refreshVehicle: render,
   theme: value => { chooseTheme(value); render(); },
   language: value => { chooseLanguage(value); render(); },

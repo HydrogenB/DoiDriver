@@ -29,7 +29,7 @@ test('issue form fields preserve Thai and punctuation, exclude private fields ev
     assert.throws(()=>issueUrl({action:'add',proposed:{...point,...invalid}}));
 });
 
-test('issue preview, cancel, offline, manual GitHub handoff and unchanged installed pin',async ctx=>{
+test('no public feedback or pin correction UI on More',async ctx=>{
   const server=createServer(async(req,res)=>{
     const path=req.url==='/'?'/index.html':req.url;
     try {
@@ -57,59 +57,7 @@ test('issue preview, cancel, offline, manual GitHub handoff and unchanged instal
   await page.click('#welcome-skip');
   await page.click('#more');
   await page.waitForSelector('#record:enabled',{state:'attached'});
-  const form=page.locator('#report');
-  await form.locator('summary').click();
-  const field=key=>form.locator('[name="'+key+'"]');
-  const preview=()=>form.locator('[type=submit]').click();
-  const cancel=async()=>{await form.getByText('Cancel',{exact:true}).click();await form.locator('summary').click();};
-  const link=form.locator('a');
-  assert.equal(await field('lat').inputValue(),'');
-  for(const key of ['name','lat','lng','source','details']) await field(key).fill(String(point[key]));
-  await field('category').selectOption('shops');
-  await preview();
-  assert.match(await form.innerText(),/public.*GitHub account/i);
-  assert.ok((await form.innerText()).includes(name));
-  await page.context().setOffline(true);
-  await form.getByText(/Offline/).waitFor();
-  assert.equal(await link.count(),0);
-  await cancel();
-  await page.context().setOffline(false);
-  assert.equal(requests.length,0);
-  const [area]=JSON.parse(await readFile('dist/areas/manifest.json')).sort((a,b)=>a.id.localeCompare(b.id));
-  const {pins}=JSON.parse(await readFile('dist'+area.path));
-  const index=pins.findIndex(pin=>pin.access);
-  assert.ok(index>=0);
-  const [lng,lat]=pins[index].access.point;
-  const entrance='Entrance '+lat+', '+lng;
-  const correction='Entrance 12.01, 45.01';
-  await field('pin').selectOption({index:index+1});
-  assert.ok((await form.innerText()).includes(entrance),'Current entrance visible before editing');
-  await field('details').fill(correction);
-  const original=await field('name').inputValue();
-  await field('name').fill(name);
-  await field('source').fill('Survey');
-  await preview();
-  const payload=new URL(await link.getAttribute('href')).searchParams.get('proposal');
-  const [current,proposed]=payload.split('เสนอ / Proposed');
-  assert.ok(current.includes(entrance) && proposed.includes(correction));
-  assert.ok(!current.includes(correction) && !proposed.includes(entrance));
-  assert.ok(payload.includes(original) && payload.includes(name) && payload.includes('edit'));
-  assert.equal(requests.length,0);
-  const popup=page.waitForEvent('popup');
-  await link.click();
-  await (await popup).close();
-  assert.deepEqual(requests.map(r=>r.method()),['GET']);
-  assert.equal(new URL(requests[0].url()).searchParams.get('proposal'),payload);
-  await cancel();
-  await field('pin').selectOption({index:index+1});
-  assert.equal(await field('name').inputValue(),original);
-  await field('action').selectOption('close');
-  await field('source').fill('Survey');
-  if(!await page.isVisible('#language'))await page.click('#settings');
-  await page.selectOption('#language','th');
-  await preview();
-  assert.match(await form.innerText(),/สาธารณะ/);
-  assert.match(new URL(await link.getAttribute('href')).searchParams.get('proposal'),/close/);
-  assert.equal(requests.length,1);
-  assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  assert.equal(await page.locator('#report,#edit-pin').count(),0);
+  assert.ok(await page.isVisible('#language'));
+  assert.deepEqual(requests,[]);
 });

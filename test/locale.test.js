@@ -65,7 +65,7 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   assert.equal(await page.locator('#about button').count(),0);
   if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','th');
-  assert.equal(await page.textContent('#more'),'เพิ่มเติม');
+  assert.equal(await page.textContent('#more'),'อื่นๆ');
   assert.doesNotMatch(await page.textContent('#details'),/แชท|ถามข้อมูลทริป/);
   await page.click('#close');
   await page.click('#record');

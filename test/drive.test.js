@@ -25,15 +25,15 @@ async function launch(t) {
 }
 
 async function checkDrive(page) {
-  for (const selector of ['#map canvas.maplibregl-canvas', '.car', '#hud', '#mini', '#record', '#follow', '#more']) {
+  for (const selector of ['#map canvas.maplibregl-canvas', '.car', '#hud', '#record', '#follow', '#more']) {
     const box = await page.locator(selector).boundingBox();
     assert.ok(box && box.width && box.height && box.x >= 0 && box.y >= 0 &&
       box.x + box.width <= page.viewportSize().width && box.y + box.height <= page.viewportSize().height, selector);
   }
   assert.deepEqual(await page.locator('#hud b').allTextContents(), ['1,201', '+13', '36']);
   assert.equal(await page.locator('.car canvas').count(),1);
-  assert.ok(await page.locator('#mini').evaluate(c =>
-    c.getContext('2d').getImageData(0, 18, c.width, c.height - 18).data.some((v, i) => i % 4 === 3 && v > 0)));
+  assert.equal(await page.locator('#chart').isVisible(),false);
+  assert.equal(await page.locator('#mini').count(),0);
   const shot = await page.locator('#map canvas.maplibregl-canvas').screenshot();
   const red = await page.evaluate(async data => {
     const img = new Image();
@@ -58,7 +58,8 @@ async function checkOfflineSummary(page) {
   assert.equal(await page.locator('#chat,#chat-form,#messages,#question,.suggestions').count(),0);
   assert.match(await page.textContent('#low'),/845/);
   assert.match(await page.textContent('#high'),/1,201/);
-  await page.click('#close');
+  assert.ok(await page.locator('#chart').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v)));
+  await page.click('#map-tab');
 }
 
 test('drive fits mobile screens, drag and follow, offline summary and recording', async t => {
@@ -173,8 +174,8 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
   await page.click('#library summary');
   await page.click('#more');
   await page.click('#settings');
-  await page.click('#report summary');
-  await page.waitForSelector('#report input[name=name]');
+  assert.equal(await page.locator('#report,details.settings').count(),0);
+  assert.ok(await page.isVisible('#language'));
   await page.waitForSelector('#archive-file',{state:'attached'});
   for (const language of ['th','en']) {
     await page.selectOption('#language', language);
@@ -214,12 +215,18 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
     await page.mouse.move(x,y+dy,{steps:8});
     await page.mouse.up();
   }
-  await swipe('#hud',-95);
-  await page.waitForSelector('#details[open] #profile');
-  // Wait for the opening motion before measuring the handle's hit target.
-  await page.locator('#details').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
-  await swipe('.masthead',120);
-  await page.waitForSelector('#details',{state:'hidden'});
+  const hud=await page.locator('#hud').elementHandle();
+  async function level(n){
+    await page.waitForSelector('#details[data-level="'+n+'"]');
+    await page.locator('#details').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+    assert.equal(await hud.evaluate(el=>el===document.querySelector('#hud')),true);
+    assert.equal(await page.isVisible('#chart'),n!==0);
+  }
+  await level(0);
+  await swipe('#hud',-95);await level(1);
+  await swipe('#hud',-95);await level(2);
+  await swipe('#hud',120);await level(1);
+  await swipe('#hud',120);await level(0);
   await page.evaluate(()=>{navigator.geolocation.getCurrentPosition=cb=>cb({coords:{latitude:18.58,longitude:98.49}});});
   await page.click('#follow');
   await page.waitForSelector('.location-dot');

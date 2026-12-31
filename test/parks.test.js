@@ -45,7 +45,7 @@ test('both packs display four pin categories in Thai and English, preserving lon
   for(const language of ['th','en'])assert.ok(pinLabel({name,category:'park'},language).includes(name[language]));
 });
 
-test('offline pins, bilingual park below compass, compact credits, and selected report',async ctx=>{
+test('offline pins, bilingual park below compass, compact credits, and no crossing markers',async ctx=>{
   const {chromium}=await import('playwright');
   const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
   ctx.after(()=>browser.close());
@@ -74,7 +74,9 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
   await page.selectOption('#language','en');
   await page.waitForSelector('#record:enabled',{state:'attached'});
   await page.click('#close');
-  await page.waitForSelector('#preview-pins');
+  await page.waitForSelector('.poi',{state:'attached'});
+  assert.equal(await page.locator('#preview-pins').count(),0);
+  assert.equal(await page.locator('.poi.park[title*="crossing" i]').count(),0);
 
   const pin=area.pins.find(p=>p.category==='viewpoint' && parkAt(area,[1,2].map(i=>fix(i,...p.point))));
   // A real tap on an overlapping pair should still reach both individual points.
@@ -146,7 +148,7 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
   await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
   await page.selectOption('#pin-details select',pin.id);
   await page.waitForSelector('#pin-details');
-  assert.match(await page.innerText('#pin-details'),/ทางเข้ารถ.*ไม่ทราบ/);
+  assert.doesNotMatch(await page.innerText('#pin-details'),/ไม่ทราบ|ODbL|เสนอแก้ไข/);
   const details=await page.locator('#pin-details').boundingBox();
   const hud=await page.locator('#hud').boundingBox();
   assert.ok(details.y+details.height<hud.y);
@@ -163,8 +165,6 @@ test('offline pins, bilingual park below compass, compact credits, and selected 
   await tab.close();
   assert.ok(await page.locator('#pin-details').isVisible());
   await page.click('#credits summary');
-  await page.click('#pin-details button:last-child');
-  await page.waitForSelector('#edit-pin #report form');
-  assert.equal(await page.locator('#edit-pin input[name=name]').inputValue(),pin.name.th);
+  assert.equal(await page.locator('#edit-pin,#report').count(),0);
   assert.deepEqual(errors,[]);
 });

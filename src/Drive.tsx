@@ -12,7 +12,7 @@ import type { Pin } from './areas/install';
 import { terrainAttribution } from './map/cache';
 import { distanceBetween } from '../public/trip.js';
 import type { currentPark } from './core/parks';
-import { Report, type ReportSelection } from './Report';
+import type {AreaPack} from './areas/install';
 import { About } from './About';
 import { locale, t, choice, type Choice } from './i18n';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react';
@@ -22,8 +22,8 @@ export type Snapshot = Readonly<{
   route: {lat:number;lon:number;segment?:number;segmentId?:number}[];
   car: {lat:number;lon:number}|null;
   park: ReturnType<typeof currentPark>;
-  previewPins: boolean;
-  activePin: (ReportSelection & {choices:Pin[]}) | null;
+  boundaryName:string;
+  activePin: {area:AreaPack;pin:Pin;choices:Pin[]} | null;
   location: {lat:number; lon:number} | null;
   altitude: number | null;
   gpsAltitude: number | null;
@@ -60,6 +60,7 @@ export type DriveProps = {
     choosePin(pin:Pin):void;
     dismissPin(): void;
     language(value: Choice): void;
+    resizeMap():void;
     refreshVehicle():void;
     theme(value: Theme): void;
     record(): void;
@@ -105,12 +106,12 @@ function Compass({ heading, good }: Pick<Snapshot, 'heading' | 'good'>) {
   </div>;
 }
 
-function PinDetails({snapshot:s,choose,close,edit}:{snapshot:Snapshot;choose:(pin:Pin)=>void;close:()=>void;edit:()=>void}) {
+function PinDetails({snapshot:s,choose,close}:{snapshot:Snapshot;choose:(pin:Pin)=>void;close:()=>void}) {
   if (!s.activePin) return null;
-  const {area,pin,choices}=s.activePin;
+  const {pin,choices}=s.activePin;
   const name=pin.name[locale]||pin.name.th||pin.name.en;
   const point=pin.access?.point;
-  const unknown=t('pinUnknown');
+
   return <section id="pin-details" className="panel" aria-labelledby="pin-name">
     <button className="button secondary" onClick={close}>{t('close')}</button>
     {choices.length>1 && <select aria-label={t('nearbyPins')} value={pin.id}
@@ -120,12 +121,9 @@ function PinDetails({snapshot:s,choose,close,edit}:{snapshot:Snapshot;choose:(pi
     {name && name!==t(pin.category) && <strong>{t(pin.kind??pin.category)}</strong>}
     {pin.closed && <b> · {t('pinClosed')}</b>}
     <h2 id="pin-name">{name||t(pin.kind??pin.category)}</h2>
-    {area.channel==='preview' && <b>{t('areaPreview')}</b>}
-    <p>{t('entrance')} · {point ? point[1].toFixed(5)+', '+point[0].toFixed(5) : unknown}
-      {point && s.location && <><br/>{t('straightLine')} · {meters(distanceBetween(s.location,{lat:point[1],lon:point[0]}))}</>}</p>
-    <p>{t('pinHours')} · {pin.hours||unknown}<br/>{t('pinFee')} · {pin.fee||unknown}</p>
-    <small>{area.name[locale]} · {area.version} · {pin.source} · {pin.license}</small>
-    <button className="button secondary" onClick={edit}>{t('editPin')}</button>
+    {point && s.location && <p>{t('straightLine')} · {meters(distanceBetween(s.location,{lat:point[1],lon:point[0]}))}</p>}
+    {pin.hours && <p>{t('pinHours')} · {pin.hours}</p>}
+    {pin.fee && <p>{t('pinFee')} · {pin.fee}</p>}
   </section>;
 }
 
@@ -210,49 +208,61 @@ function RecordingReplay({snapshot,actions}:DriveProps){
 }
 
 export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
-  const [editing,setEditing]=useState<ReportSelection|null>(null);
-  const editDialog=useRef<HTMLDialogElement>(null);
-  useLayoutEffect(()=>{ if(editing)editDialog.current?.showModal(); },[editing]);
   const details = useRef<HTMLDialogElement>(null);
   const [page,setPage]=useState<'map'|'details'|'myTrip'|'more'>('map');
-  const drag=useRef<{id:number;y:number}|null>(null);
+  const [full,setFull]=useState(false);
+  const drag=useRef<{id:number;y:number;height:number}|null>(null);
+  const moved=useRef(false);
   const expanded=page!=='map';
-  const close=()=>setPage('map');
+  const tripSheet=page==='map'||page==='details';
+  const level=page==='map'?0:page==='details'&&!full?1:2;
+  function go(next:typeof page){setFull(false);setPage(next);}
+  const close=()=>go('map');
+  const step=(up:boolean)=>{
+    if(!tripSheet){if(!up)close();return;}
+    if(up&&level===0)go('details');
+    else if(up)setFull(true);
+    else if(level===2)setFull(false);
+    else close();
+  };
   useLayoutEffect(()=>{
     const panel=details.current!;
-    if(page==='map') panel.close();
-    else {
-      if(!panel.open)panel.show();
-      panel.scrollTop=0;
-      actions.profile();
-    }
-  },[page,actions]);
+    actions.resizeMap();
+    panel.scrollTop=0;
+    panel.querySelector('.sheet')!.scrollTop=0;
+    if(expanded)actions.profile();
+  },[page,level,actions]);
   useLayoutEffect(()=>{
     if(!expanded)return;
-    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal'))close();};
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal'))step(false);};
     window.addEventListener('keydown',escape);
     return ()=>window.removeEventListener('keydown',escape);
-  },[expanded]);
-  function release(e:PointerEvent<HTMLElement>) {
-    if(drag.current?.id!==e.pointerId)return;
-    const delta=e.clientY-drag.current.y;
+  },[page,level]);
+  function release(e:PointerEvent<HTMLElement>){
+    const start=drag.current;
+    if(start?.id!==e.pointerId)return;
+    const delta=e.clientY-start.y;
     drag.current=null;
-    (details.current?.open?details.current:e.currentTarget)?.style.removeProperty('--pull');
-    if(e.type==='pointercancel')return;
-    if(expanded && delta>44)close();
-    if(!expanded && delta< -32)setPage('details');
+    const panel=details.current!;
+    panel.style.removeProperty('--drag-height');
+    delete panel.dataset.dragging;
+    if(e.type==='pointercancel'||Math.abs(delta)<30)return;
+    step(delta<0);
   }
   const gesture={
     onPointerDown(e:PointerEvent<HTMLElement>){
       if(!e.isPrimary||e.button!==0||(e.target as Element).closest('#close,#record'))return;
-      drag.current={id:e.pointerId,y:e.clientY};
+      moved.current=false;
+      drag.current={id:e.pointerId,y:e.clientY,height:details.current!.offsetHeight};
       e.currentTarget.setPointerCapture(e.pointerId);
     },
     onPointerMove(e:PointerEvent<HTMLElement>){
       if(drag.current?.id!==e.pointerId)return;
-      const dy=e.clientY-drag.current.y;
-      const offset=expanded?Math.max(0,dy):Math.max(-100,Math.min(0,dy));
-      (details.current?.open?details.current:e.currentTarget)?.style.setProperty('--pull',offset+'px');
+      const delta=e.clientY-drag.current.y;
+      if(Math.abs(delta)>5)moved.current=true;
+      const panel=details.current!;
+      panel.dataset.dragging='true';
+      panel.style.setProperty('--drag-height',(drag.current.height-delta)+'px');
     },
     onPointerUp:release,onPointerCancel:release
   };
@@ -275,37 +285,21 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       {s.mapVisible && <MapCredits/>}
       <div id="alerts">
         {s.park && <span id="park-name">{s.park==='uncertain' ? t('unsurePark') : <>
-          {s.park.area.channel==='preview' && <small>{t('previewPark')}</small>}
+
           <strong>{s.park.park.name[locale]||s.park.park.name.th||s.park.park.name.en}</strong>
         </>}</span>}
-        {s.previewPins && s.mapVisible && <span id="preview-pins">{t('previewPins')}</span>}
+        {s.boundaryName&&!s.park&&<span id="boundary-name">{s.boundaryName}</span>}
+        <span id="gps" role="status" className={s.good?'good':''} hidden={!s.recording}>{s.gps}</span>
         <span id="mode" hidden={!s.demo}>{t('demo')}</span>
         <span id="network" hidden={s.online}>{t('offline')}</span>
         <span id="notice" role="status" hidden={!s.notice}>{s.notice}</span>
         <button id="map-retry" hidden={!s.retry} onClick={actions.retry}>{t('retry')}</button>
       </div>
-      {s.mapVisible && <PinDetails snapshot={s} choose={actions.choosePin} close={actions.dismissPin} edit={()=>setEditing(s.activePin)}/>}
+      {s.mapVisible && <PinDetails snapshot={s} choose={actions.choosePin} close={actions.dismissPin}/>}
     </div>
-    {editing && <dialog id="edit-pin" ref={editDialog} onClose={()=>setEditing(null)} aria-label={t('editPin')}>
-      <button className="button secondary" onClick={()=>editDialog.current?.close()}>{t('close')}</button>
-      <Report key={editing.area.id+'/'+editing.pin.id} online={s.online} selected={editing}/>
-    </dialog>}
     {s.tip && !s.notice && <small role="status" style={{position:'fixed',bottom:'4.5rem',left:'50%',
       transform:'translateX(-50%)',whiteSpace:'nowrap',background:'#14352e',color:'white',padding:'4px 8px',zIndex:5}}>
       {t('tip')}</small>}
-    <section id="dock" inert={expanded} {...gesture} onClick={()=>setPage('details')}>
-    <button id="pull-up" aria-controls="details" aria-label={t('details')}/>
-    <div id="hud">
-      <div><b id="altitude">{s.altitude == null ? '—' : integer.format(s.altitude)}</b><span>{t('altitude')}</span></div>
-      <div><b id="grade">{s.grade === null ? '—' : percent.format(Math.round(s.grade))}</b>
-        <span id="grade-label">{s.grade === null ? t('grade') : gradeLabel(s.grade)} (%)</span></div>
-      <div><b id="speed">{s.speed}</b><span>km/h</span></div>
-    </div>
-    <canvas id="mini" aria-label={t('profile')}/>
-    <div id="bar">
-      <span id="gps" role="status" className={s.good ? 'good' : ''}>{s.gps}</span>
-    </div>
-    </section>
     <nav id="tabs" aria-label="DoiDriver">
       {([['map','mapTab','map'],['myTrip','myTrip','route'],['record'],['details','profileTab','profile'],['more','more','apps']] as const).map(([id,label,icon])=>
         id==='record' ?
@@ -314,18 +308,30 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
             actions.record();
           }}><span className="shutter" aria-hidden="true"/><span className="sr">{t(s.recording?'stop':'start')}</span></button> :
           <button id={id==='map'||id==='details'?id+'-tab':id} key={id} aria-current={page===id?'page':undefined}
-            onClick={()=>setPage(id)}><Icon name={icon}/>{t(label)}</button>)}
+            onClick={()=>go(id)}><Icon name={icon}/>{t(label)}</button>)}
     </nav>
     {expanded && <div className="scrim" onClick={close}/>}
-    <dialog id="details" data-page={page} ref={details} aria-label={t(page==='map'?'details':page)}>
-      <header className="masthead" {...gesture}>
+    <dialog open id="details" data-page={page} data-level={level} data-trip={tripSheet} ref={details} aria-label={t(page==='map'?'details':page)}>
+      <section id="dock" hidden={!tripSheet} {...gesture} onClick={e=>{
+        if(!moved.current||e.detail===0)step(level!==2);
+        moved.current=false;
+      }}>
+        <button id="pull-up" aria-controls="trip-content" aria-label={t(level===2?'close':'details')} aria-expanded={expanded}/>
+    <div id="hud">
+      <div><b id="altitude">{s.altitude == null ? '—' : integer.format(s.altitude)}</b><span>{t('altitude')}</span></div>
+      <div><b id="grade">{s.grade === null ? '—' : percent.format(Math.round(s.grade))}</b>
+        <span id="grade-label">{s.grade === null ? t('grade') : gradeLabel(s.grade)} (%)</span></div>
+      <div><b id="speed">{s.speed}</b><span>km/h</span></div>
+    </div>
+      </section>
+      <header className="masthead" hidden={tripSheet} {...gesture}>
         <img src="/icon.svg" width="36" height="36" alt=""/>
         <h2>{t(page==='map'?'details':page)}</h2>
         <button id="close" aria-label={t('close')} onClick={close}>
           <Icon name="close"/>
         </button>
       </header>
-      <div className="sheet">
+      <div className="sheet" id="trip-content" hidden={!expanded}>
       <div className="page-group" hidden={page==='more'}>
       <section className="panel overview">
       <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
@@ -338,7 +344,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         <div className="chart-wrap"><canvas id="chart" role="img" aria-label={t('profile')}/><p id="chart-empty">{t('empty')}</p></div>
         <div className="summary"><div>{t('low')} <strong id="low">{meters(s.low)}</strong></div><div>{t('high')} <strong id="high">{meters(s.high)}</strong></div></div>
       </section>
-      {page==='details' && <button className="button primary" onClick={()=>setPage('myTrip')}><Icon name="route"/>{t('myTrip')}</button>}
+      {page==='details' && <button className="button primary" onClick={()=>go('myTrip')}><Icon name="route"/>{t('myTrip')}</button>}
       </div>
       <div className="page-group" hidden={page!=='myTrip'}>
       {s.recording && <RecordingReplay snapshot={s} actions={actions}/>}
@@ -361,8 +367,8 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       </div>
       </div>
       <div className="page-group" hidden={page!=='more'}>
-      <details className="panel settings">
-        <summary id="settings"><Icon name="settings"/>{t('settings')}</summary>
+      <section className="panel settings">
+        <h2 id="settings"><Icon name="settings"/>{t('settings')}</h2>
       <label>{t('language')} <select id="language" value={choice} onChange={e=>actions.language(e.target.value as Choice)}>
         <option value="auto">{t('auto')}</option><option lang="th" value="th">ไทย</option><option lang="en" value="en">English</option>
       </select></label>
@@ -373,12 +379,12 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <VehiclePicker refresh={actions.refreshVehicle}/>
       <Updates recording={s.recording} visible={page==='more'}/>
       <p id="cache-status">{s.offlineReady ? t('ready') : t('notReady')} · {t('cache')}</p>
-      </details>
+      </section>
         <button id="demo" disabled={s.busy} className="button secondary" hidden={s.recording} onClick={() => {
           close();
           actions.demo();
         }}>{s.demo ? t('exitDemo') : t('tryDemo')}</button>
-      {!editing && <Report online={s.online}/>}
+
       <About/>
       </div>
       <footer>{t('safety')}</footer>
