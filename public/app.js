@@ -1,4 +1,5 @@
-import {drawVehicle,paintModel,vehicle,color} from '../src/map/vehicle.ts';
+import {drawVehicle,vehicle,color} from '../src/map/vehicle.ts';
+import {vehicleLayer} from '../src/map/vehicle-layer.ts';
 import {Capacitor} from "@capacitor/core";
 import {applyTheme,chooseTheme,setCarMode} from '../src/theme.ts';
 const night=()=>document.documentElement.dataset.theme==='dark';
@@ -192,12 +193,9 @@ function initMap() {
     });
     const element = document.createElement('div');
     element.className = 'car';
-    const model=document.createElement('canvas');
-    element.append(model);
-    marker = new maplibregl.Marker({element,rotationAlignment:'viewport',pitchAlignment:'viewport'});
-    const orient=()=>orientVehicle(map,model);
-    map.on('rotate',orient);
-    map.on('pitch',orient);
+    element.setAttribute('role','img');
+    marker = new maplibregl.Marker({element});
+    map.on('style.load',()=>map.addLayer(vehicleLayer(currentPoint,maplibregl.MercatorCoordinate)));
 
     const zoomPins = () => map.getContainer().classList.toggle('poi-names',map.getZoom()>=15);
     zoomPins();
@@ -244,10 +242,6 @@ function initMap() {
   }
 }
 
-function orientVehicle(map,model) {
-  const point=currentPoint()??currentTrip().points.at(-1);
-  if(point)paintModel(model,vehicle.kind,color(vehicle.paint),(point.heading??0)-map.getBearing(),map.getPitch());
-}
 function updateMap() {
   const map = mapRef.current;
   if (!map || !marker) return;
@@ -260,7 +254,10 @@ function updateMap() {
     type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines }
   });
   if (point) {
-    orientVehicle(map,marker.getElement().firstChild);
+    const element=marker.getElement();
+    element.setAttribute('aria-label',t('currentPosition'));
+    element.dataset.kind=vehicle.kind;
+    element.style.color=color(vehicle.paint);
     marker.setLngLat([point.lon, point.lat]).addTo(map);
   } else {
     marker.remove();

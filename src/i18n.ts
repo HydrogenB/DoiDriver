@@ -3,6 +3,7 @@ import thailand from './thailand.json';
 export type Locale = 'th' | 'en';
 export type Choice = Locale | 'auto';
 export const messages = {
+  currentPosition:{th:'ตำแหน่งปัจจุบัน',en:'Current position'},
   tripImport:{th:'นำเข้าทริป',en:'Import trip'},
   starGitHub:{th:'กดดาวบน GitHub',en:'Star on GitHub'},
   updateInstall:{th:'อัปเดตในแอป',en:'Update now'},

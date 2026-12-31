@@ -31,7 +31,7 @@ async function checkDrive(page) {
       box.x + box.width <= page.viewportSize().width && box.y + box.height <= page.viewportSize().height, selector);
   }
   assert.deepEqual(await page.locator('#hud b').allTextContents(), ['1,201', '+13', '36']);
-  assert.equal(await page.locator('.car canvas').count(),1);
+  assert.equal(await page.locator('.car canvas,.car img').count(),0);
   assert.equal(await page.locator('#chart').isVisible(),false);
   assert.equal(await page.locator('#mini').count(),0);
   const shot = await page.locator('#map canvas.maplibregl-canvas').screenshot();
@@ -100,15 +100,13 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
       scrollOverflow: document.documentElement.scrollHeight - innerHeight + document.documentElement.scrollWidth - innerWidth
     })));
     await checkDrive(page);
-    assert.equal(await page.getAttribute('.car canvas','data-kind'),'arrow');
-    const view=await page.getAttribute('.car canvas','data-view');
-    assert.equal(view.split(':').at(-1),'65');
+    assert.equal(await page.getAttribute('.car','data-kind'),'arrow');
     await page.click('#more');
     await page.click('#settings');
     await page.click('#vehicles [data-kind=pickup]');
     await page.click('#vehicles .swatches button:nth-child(6)');
-    assert.equal(await page.getAttribute('.car canvas','data-kind'),'pickup');
-    assert.equal(await page.locator('.car canvas').evaluate(n=>getComputedStyle(n).color),'rgb(255, 112, 41)');
+    assert.equal(await page.getAttribute('.car','data-kind'),'pickup');
+    assert.equal(await page.locator('.car').evaluate(n=>getComputedStyle(n).color),'rgb(255, 112, 41)');
     await page.click('#map-tab');
     await checkOfflineSummary(page);
     await page.context().setOffline(false);

@@ -120,7 +120,7 @@ label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;min-heig
 #alerts button{pointer-events:auto}
 .location-dot{width:18px;height:18px;background:#1679da;border:3px solid white;box-shadow:0 0 0 10px #1679da33;border-radius:50%;pointer-events:none}
 .car{width:68px;height:68px;pointer-events:none}
-.car canvas,#vehicles canvas{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 2px #071d1ad9)}
+#vehicles canvas{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 2px #071d1ad9)}
 #vehicles{margin:14px 0;border-block:1px solid var(--line);padding:12px 0}
 #vehicles legend{font-size:13px;color:var(--muted);padding:0}
 #vehicles strong{color:var(--ink)}
