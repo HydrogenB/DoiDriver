@@ -114,6 +114,8 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     await page.mouse.move(140, 250);
     await page.mouse.down();
     await page.mouse.move(210, 250, { steps: 15 });
+    // Hold before releasing so inertia cannot fling the trail offscreen.
+    await page.waitForTimeout(300);
     await page.mouse.up();
     await page.waitForFunction(x => document.querySelector('.car').getBoundingClientRect().x > x + 20, start.x);
     await checkDrive(page);
