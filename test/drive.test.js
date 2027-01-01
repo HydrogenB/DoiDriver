@@ -4,15 +4,38 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 
-async function launch(t) {
+async function launch(t,raster) {
   const server = createServer(async (req, res) => {
     const path = req.url === '/' ? '/index.html' : req.url;
     const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+    if (raster && /^\/fixture\/(osm|dem)\//.test(path)) {
+      raster.requests.push(path);
+      const status=raster.status?.(path)??200;
+      if(status!==200){res.writeHead(status,{'Cache-Control':'no-store'}).end();return;}
+      const zoom=Number(path.split('/')[3]);
+      const headers=path.includes('/osm/') ? {'Cache-Control':'public,max-age=3600'} :
+        zoom<=7 ? {'Last-Modified':'Wed, 29 Nov 2017 22:25:34 GMT'} : {'Cache-Control':'no-store'};
+      res.writeHead(200,{'Content-Type':'image/png',...headers});
+      res.end(raster.png);
+      return;
+    }
     try {
       if (!/^\/[\w/-]+\.\w+$/.test(path)) throw Error();
       const file = await readFile('dist' + path);
       res.setHeader('Content-Type', mime[path.split('.').pop()] ?? 'application/octet-stream');
-      res.end(file);
+      if (raster && path==='/vendor/maplibre-gl.js') {
+        res.end(file.toString() + `
+          ;{const Map = maplibregl.Map;
+          maplibregl.Map = class extends Map {
+            constructor(options) {
+              super(options);
+              window.fixtureMap=this;
+              window.mapCreations=(window.mapCreations??0)+1;
+            }
+            resize(){window.mapResizes=(window.mapResizes??0)+1;return super.resize();}
+          };}
+        `);
+      } else res.end(file);
     } catch {
       res.writeHead(404).end();
     }
@@ -56,8 +79,7 @@ async function checkOfflineSummary(page) {
   await page.waitForSelector('#network');
   await page.click('#pull-up');
   assert.equal(await page.locator('#chat,#chat-form,#messages,#question,.suggestions').count(),0);
-  assert.match(await page.textContent('#low'),/845/);
-  assert.match(await page.textContent('#high'),/1,201/);
+  assert.match(await page.getAttribute('#chart','aria-label'),/845.*1,201/);
   assert.ok(await page.locator('#chart').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v)));
   await page.click('#map-tab');
 }
@@ -152,10 +174,10 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
       };
     }));
     assert.equal(await page.evaluate(() => localStorage.getItem('doi-trip-v1')),null);
-    assert.equal(await page.textContent('#record'), 'หยุด');
+    assert.equal(await page.textContent('#record-label'), 'หยุดบันทึก');
     await page.click('#record');
-    await page.waitForFunction(() => document.querySelector('#record').textContent === 'เริ่ม');
-    assert.equal(await page.textContent('#record'), 'เริ่ม');
+    await page.waitForFunction(() => document.querySelector('#record-label').textContent === 'เริ่มบันทึก');
+    assert.equal(await page.textContent('#record-label'), 'เริ่มบันทึก');
     assert.deepEqual(errors, []);
     await page.close();
   }
@@ -264,11 +286,11 @@ test('welcome switches language, requests only on Continue and never starts a tr
   await page.click('#welcome-continue');
   await page.waitForSelector('#record:enabled');
   assert.deepEqual(await page.evaluate(()=>window.requests),['location']);
-  assert.equal(await page.textContent('#record'),'Start');
+  assert.equal(await page.textContent('#record-label'),'Start recording');
   for(const [width,height] of [[390,844],[320,568],[740,360]]){
     await page.setViewportSize({width,height});
     const b=await page.locator('#record').boundingBox();
-    assert.ok(Math.abs(b.x+b.width/2-width/2)<1 && b.width>=44 && b.height===b.width);
+    assert.ok(Math.abs(b.x+b.width/2-width/2)<1 && b.width>=90 && b.width<=110 && b.height===(height<=480?44:56));
     const buttons=await page.locator('#tabs button').evaluateAll(nodes=>nodes.map(n=>{
       const {left,right,width,height}=n.getBoundingClientRect();
       return {left,right,width,height,overflow:n.scrollWidth-n.clientWidth};
@@ -323,13 +345,20 @@ test('opens at current location, offsets the marker and switches map orientation
   await page.waitForSelector('#record:enabled');
   const marker=page.locator('.car[data-kind=arrow]');
   await marker.waitFor();
+  assert.equal(await marker.locator('path').evaluate(path=>getComputedStyle(path).fill),'rgb(244, 60, 50)');
   await page.waitForFunction(()=>{
     const dot=document.querySelector('.car[data-kind=arrow]')?.getBoundingClientRect();
     const map=document.querySelector('#map')?.getBoundingClientRect();
     return dot && map && Math.abs(dot.x+dot.width/2-map.x-map.width/2)<3 &&
       Math.abs(dot.y+dot.height/2-map.y-map.height*.64)<4;
   });
+  const needleTracksNorth = () => {
+    const rotation=new DOMMatrix(getComputedStyle(document.querySelector('.map-north-needle')).transform);
+    const angle=-window.testMap.getBearing()*Math.PI/180;
+    return Math.abs(rotation.a-Math.cos(angle))<.001 && Math.abs(rotation.b-Math.sin(angle))<.001;
+  };
   await page.waitForFunction(()=>window.testMap.getBearing()===75);
+  assert.ok(await page.evaluate(needleTracksNorth));
   assert.equal(await page.evaluate(()=>window.watchCount),0);
   assert.equal(await page.textContent('#map-direction'),'');
   const caption=page.locator('.map-direction-caption');
@@ -337,11 +366,13 @@ test('opens at current location, offsets the marker and switches map orientation
   await page.click('#map-direction');
   await page.waitForFunction(()=>window.testMap.getBearing()===0&&window.testMap.getPitch()===0);
   assert.equal(await page.getAttribute('#map-direction','data-mode'),'north');
+  assert.ok(await page.evaluate(needleTracksNorth));
   assert.equal(await caption.isVisible(),true);
   await page.click('#map-direction');
   await page.waitForFunction(()=>window.testMap.getBearing()===0&&
-    Math.abs(window.testMap.getPitch()-38)<.01&&Math.abs(window.testMap.getZoom()-13.5)<.01);
+    Math.abs(window.testMap.getPitch()-52)<.01&&Math.abs(window.testMap.getZoom()-12.5)<.01);
   assert.equal(await page.getAttribute('#map-direction','data-mode'),'overview');
+  assert.ok(await page.evaluate(needleTracksNorth));
   await page.click('#map-direction');
   await page.waitForFunction(()=>window.testMap.getBearing()===75 &&
     Math.abs(window.testMap.getPitch()-65)<.01 && window.headingFix);
@@ -351,6 +382,26 @@ test('opens at current location, offsets the marker and switches map orientation
     timestamp:Date.now(),coords:{latitude:13.751,longitude:100.501,accuracy:4,heading:105,speed:8}
   }));
   await page.waitForFunction(()=>window.testMap.getBearing()===105);
+  assert.ok(await page.evaluate(needleTracksNorth));
+  const samples=await page.evaluate(()=>new Promise(resolve=>{
+    const camera=window.testMap;
+    const angles=[];
+    const measure=()=>{
+      const matrix=new DOMMatrix(getComputedStyle(document.querySelector('.map-north-needle')).transform);
+      angles.push([camera.getBearing(),matrix.a,matrix.b]);
+    };
+    camera.on('rotate',measure);
+    camera.once('moveend',()=>{
+      camera.off('rotate',measure);
+      resolve(angles);
+    });
+    camera.easeTo({bearing:-175,duration:400,essential:true});
+  }));
+  assert.ok(samples.some(([bearing])=>bearing>105&&bearing<180));
+  for(const [bearing,a,b] of samples){
+    const radians=-bearing*Math.PI/180;
+    assert.ok(Math.abs(a-Math.cos(radians))<.001&&Math.abs(b-Math.sin(radians))<.001);
+  }
   await page.evaluate(()=>{
     Object.defineProperty(document,'hidden',{configurable:true,value:true});
     document.dispatchEvent(new Event('visibilitychange'));
@@ -388,14 +439,15 @@ test('dragging the elevation graph moves the map to a recorded point and restore
   await page.mouse.down();
   await page.mouse.move(rect.x+rect.width*.5,rect.y+25,{steps:4});
   await page.mouse.up();
-  await page.waitForSelector('.profile-value');
+  await page.waitForSelector('.profile-actions');
   const center=await page.evaluate(()=>window.testMap.getCenter().lat);
   assert.ok(center>18.579 && center<18.594);
-  assert.match(await page.textContent('.profile-value strong'),new RegExp(await page.textContent('#altitude')));
-  assert.equal(await page.getAttribute('#record','data-active'),'false');
-  await page.locator('.profile-meta button').last().click();
-  await page.waitForFunction(()=>Math.abs(window.testMap.getCenter().lat-18.594)<.00001);
   assert.equal(await page.locator('.profile-value').count(),0);
+  assert.match(await scrub.getAttribute('aria-valuetext'),new RegExp(await page.textContent('#altitude')));
+  assert.equal(await page.getAttribute('#record','data-active'),'false');
+  await page.locator('.profile-actions button').last().click();
+  await page.waitForFunction(()=>Math.abs(window.testMap.getCenter().lat-18.594)<.00001);
+  assert.equal(await page.locator('.profile-actions').count(),0);
 });
 
 
@@ -410,4 +462,254 @@ test('profile landmarks stay anchored to recorded distance and exclude distant p
   points.push(passing);
   assert.deepEqual(profileLandmarks(points,packs,'th'),[{name:'จุดชมวิว',point:passing,offset:0}]);
   assert.deepEqual(profileLandmarks(points,packs,'en'),[{name:'Lookout',point:passing,offset:0}]);
+});
+
+test('map labels the current GPS area before recording and refreshes while open', async t => {
+  const { browser, url } = await launch(t);
+  const page = await browser.newPage({locale:'th-TH', viewport:{width:390,height:844}});
+  await page.route(/^https:/, route => route.abort());
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({latitude:19.121,longitude:98.94,accuracy:6});
+  await page.goto(url);
+  await page.click('#welcome-skip');
+  const label = page.locator('#current-place');
+  await label.filter({hasText:'สันมหาพน'}).waitFor();
+  assert.match(await label.textContent(), /แม่แตง · เชียงใหม่/);
+  const box = await label.boundingBox();
+  const heading = await page.locator('#heading').boundingBox();
+  assert.ok(Math.abs(box.x+box.width/2-195)<1 && box.y>=heading.y+heading.height);
+  assert.equal(await label.evaluate(el=>getComputedStyle(el.parentElement).backgroundColor),'rgba(0, 0, 0, 0)');
+  await page.context().setGeolocation({latitude:17.96,longitude:97.93,accuracy:6});
+  await label.filter({hasText:'สบเมย'}).waitFor({timeout:35000});
+  assert.match(await label.textContent(), /แม่ฮ่องสอน/);
+  assert.equal(await page.locator('#record').getAttribute('data-active'),'false');
+});
+
+test('elevation chart names recorded places with location permission denied', async t => {
+  const {browser,url} = await launch(t);
+  const page = await browser.newPage({locale:'th-TH',viewport:{width:390,height:844},reducedMotion:'reduce'});
+  await page.route(/^https:/,route=>route.abort());
+  await page.addInitScript(() => {
+    localStorage.setItem('doi-trip-v1',JSON.stringify({version:1,points:[
+      {lat:18.7923,lon:99.00225,altitude:305,distance:0,segment:0},
+      {lat:18.92,lon:98.953,altitude:337,distance:15000,segment:0},
+      {lat:19.121,lon:98.94,altitude:381,distance:40000,segment:0},
+    ]}));
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function(text,...args) {
+      if (this.canvas.id==='chart') (window.chartText??=[]).push(text);
+      fillText.call(this,text,...args);
+    };
+  });
+  await page.goto(url);
+  await page.click('#welcome-skip');
+  await page.waitForSelector('#record:enabled');
+  await page.click('#pull-up');
+  const chart=page.locator('#chart');
+  await page.waitForFunction(()=>document.querySelector('#chart').ariaLabel?.includes('วัดเกต'));
+  assert.match(await chart.getAttribute('aria-label'),/วัดเกต.*สันมหาพน/);
+  assert.ok(await page.evaluate(()=>window.chartText.includes('วัดเกต')&&window.chartText.includes('สันมหาพน')));
+});
+
+test('one elevation graph draws altitude and recorded speed extrema inside the plot', async t=>{
+  const {browser,url}=await launch(t);
+  const page=await browser.newPage({locale:'th-TH',viewport:{width:360,height:800},reducedMotion:'reduce'});
+  await page.route(/^https:/,route=>route.abort());
+  await page.addInitScript(()=>{
+    navigator.geolocation.watchPosition=receive=>{
+      window.profileFix=(offset,altitude,speed)=>receive({timestamp:Date.now(),coords:{
+        latitude:18.7923+offset,longitude:99.00225,accuracy:5,altitude,altitudeAccuracy:5,speed
+      }});
+      return 1;
+    };
+    navigator.geolocation.clearWatch=()=>{};
+    const fillText=CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText=function(value,...args){
+      if(this.canvas.id==='chart')(window.plotText??=[]).push(value);
+      fillText.call(this,value,...args);
+    };
+    const stroke=CanvasRenderingContext2D.prototype.stroke;
+    CanvasRenderingContext2D.prototype.stroke=function(...args){
+      if(this.canvas.id==='chart'&&this.lineWidth===2.5)(window.plotColors??=new Set()).add(this.strokeStyle);
+      stroke.apply(this,args);
+    };
+  });
+  await page.goto(url);
+  await page.click('#welcome-skip');
+  await page.click('#record');
+  await page.waitForFunction(()=>window.profileFix&&document.querySelector('#record').dataset.active==='true');
+  await page.evaluate(()=>{
+    window.profileFix(0,320,0);
+    window.profileFix(.001,340,10);
+    window.profileFix(.002,365,20);
+    window.profileFix(.003,350,null);
+  });
+  await page.click('#pull-up');
+  await page.waitForFunction(()=>document.querySelector('#chart').ariaLabel?.includes('เร็วสุด 72'));
+  const labels=await page.evaluate(()=>window.plotText);
+  for(const text of ['ต่ำสุด','สูงสุด','ช้าสุด 0','เร็วสุด 72'])
+    assert.ok(labels.some(label=>label.startsWith(text)),text);
+  await page.waitForFunction(()=>window.plotColors.size>=3);
+  assert.equal(await page.locator('#profile .summary,#profile .profile-value').count(),0);
+});
+
+test('sheet glide retains the same map and reopening a warm viewport reuses tiles', async t=>{
+  const raster={requests:[],png:null};
+  const {browser,url}=await launch(t,raster);
+  const context=await browser.newContext({locale:'th-TH',viewport:{width:390,height:844},serviceWorkers:'block'});
+  await context.addInitScript(()=>{
+    const request=window.fetch.bind(window);
+    window.fetch=(input,options)=>request(typeof input==='string' ?
+      input.replace('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/',location.origin+'/fixture/dem/')
+        .replace('https://tile.openstreetmap.org/',location.origin+'/fixture/osm/') : input,options);
+    navigator.permissions.query=async()=>({state:'granted'});
+    navigator.geolocation.getCurrentPosition=callback=>setTimeout(()=>callback({
+      timestamp:Date.now(),coords:{latitude:19.121,longitude:98.94,accuracy:6,heading:0,speed:8}
+    }),650);
+  });
+  const page=await context.newPage();
+  raster.png=Buffer.from(await page.evaluate(()=>{
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=256;
+    const ctx=tile.getContext('2d');
+    ctx.fillStyle='#80a000';ctx.fillRect(0,0,256,256);
+    return tile.toDataURL().split(',')[1];
+  }),'base64');
+  await page.goto(url);
+  await page.click('#welcome-skip');
+  const ready=target=>target.waitForFunction(()=>{
+    const map=window.fixtureMap;
+    return document.querySelector('.car')&&Math.abs(map?.getCenter().lat-19.121)<.00002&&map.loaded()&&map.areTilesLoaded();
+  });
+  await ready(page);
+  assert.ok(raster.requests.some(path=>path.includes('/osm/')));
+  assert.ok(raster.requests.some(path=>path.includes('/dem/')));
+  const before=await page.evaluate(()=>{
+    window.originalCanvas=window.fixtureMap.getCanvas();
+    window.originalMapPosition=window.originalCanvas.getBoundingClientRect().top;
+    return {width:originalCanvas.width,height:originalCanvas.height,resizes:window.mapResizes};
+  });
+  const afterFirstView=raster.requests.length;
+  const handle=await page.locator('#pull-up').boundingBox();
+  const px=handle.x+handle.width/2, py=handle.y+handle.height/2;
+  await page.mouse.move(px,py);
+  await page.mouse.down();
+  await page.mouse.move(px,py-150,{steps:8});
+  await page.waitForFunction(()=>originalCanvas.getBoundingClientRect().top<originalMapPosition-70);
+  assert.ok(await page.locator('#profile').isVisible());
+  await page.mouse.up();
+  await page.waitForSelector('#details[data-level="1"]');
+  await page.click('#pull-up');
+  await page.waitForSelector('#details[data-level="2"]');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#details[data-level="0"]');
+  const after=await page.evaluate(()=>({
+    width:originalCanvas.width,height:originalCanvas.height,resizes:window.mapResizes,
+    same:originalCanvas===window.fixtureMap.getCanvas(),created:window.mapCreations
+  }));
+  assert.deepEqual(after,{...before,same:true,created:1});
+  assert.equal(raster.requests.length,afterFirstView);
+
+  await page.close();
+  const reopened=await context.newPage();
+  await reopened.goto(url);
+  await ready(reopened);
+  assert.deepEqual(raster.requests.slice(afterFirstView),[],'warm online viewport uses HTTP cache and stored terrain');
+  await context.setOffline(true);
+  await reopened.waitForFunction(()=>fixtureMap.getLayoutProperty('osm','visibility')==='none');
+  await context.setOffline(false);
+  await reopened.waitForFunction(()=>fixtureMap.getLayoutProperty('osm','visibility')==='visible');
+  assert.equal(await reopened.evaluate(()=>window.mapCreations),1);
+});
+
+
+test('Overview shows the recent part of a long trip with a tilted north-up camera',async t=>{
+  const {browser,url}=await launch(t);
+  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce',serviceWorkers:'block'});
+  await page.route(/^https:/,route=>route.abort());
+  await page.addInitScript(()=>{
+    localStorage.setItem('doi-trip-v1',JSON.stringify({version:1,points:Array.from({length:32},(_,i)=>({
+      lat:18.58,lon:98+i*.02,altitude:600+i*10,distance:i*2100,segment:0
+    }))}));
+    navigator.permissions.query=async()=>({state:'granted'});
+    navigator.geolocation.getCurrentPosition=cb=>cb({
+      timestamp:Date.now(),coords:{latitude:18.58,longitude:98.62,accuracy:5,speed:12,heading:0}
+    });
+  });
+  await page.goto(url);
+  await page.evaluate(()=>{
+    const Map=maplibregl.Map;
+    maplibregl.Map=class extends Map{
+      constructor(options){super(options);window.overviewMap=this;}
+    };
+  });
+  await page.click('#welcome-skip');
+  await page.waitForSelector('#record:enabled');
+  await page.click('#map-direction');
+  await page.click('#map-direction');
+  await page.waitForSelector('#map-direction[data-mode="overview"]');
+  const camera=await page.evaluate(()=>{
+    const map=window.overviewMap;
+    const recent=map.project([98.54,18.58]);
+    const current=map.project([98.62,18.58]);
+    const older=map.project([98,18.58]);
+    return {zoom:map.getZoom(),pitch:map.getPitch(),bearing:map.getBearing(),center:map.getCenter().lng,
+      visible:recent.x>0&&current.x<map.getCanvas().clientWidth,older:older.x};
+  });
+  assert.equal(camera.bearing,0);
+  assert.ok(camera.zoom>=11.25&&camera.zoom<12.5&&Math.abs(camera.pitch-52)<.01&&camera.visible&&camera.older<0,JSON.stringify(camera));
+  assert.ok(camera.center>98.54&&camera.center<98.61);
+  await page.click('#map-direction');
+  await page.waitForFunction(()=>Math.abs(window.overviewMap.getCenter().lng-98.62)<.00001);
+});
+
+
+test('map retries only failed visible tiles in the background without a retry button',{timeout:30000},async t=>{
+  const failed=new Map();
+  const recovered=new Set();
+  let done;
+  const complete=new Promise(resolve=>{done=resolve;});
+  const raster={requests:[],png:null,status(path){
+    if(failed.has(path)){
+      if(failed.get(path)===429)return 429;
+      recovered.add(path);
+      if(recovered.size===4)done();
+      return 200;
+    }
+    const count=[...failed.keys()].filter(tile=>tile.includes('/osm/')).length;
+    const osm=path.includes('/osm/');
+    if((osm&&count<4)||(!osm&&![...failed.keys()].some(tile=>tile.includes('/dem/')))){
+      const status=osm&&count===3?429:503;
+      failed.set(path,status);
+      return status;
+    }
+    return 200;
+  }};
+  const {browser,url}=await launch(t,raster);
+  const page=await browser.newPage({locale:'th-TH',viewport:{width:390,height:844},serviceWorkers:'block'});
+  await page.addInitScript(()=>{
+    const request=window.fetch.bind(window);
+    window.fetch=(input,options)=>request(typeof input==='string' ?
+      input.replace('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/',location.origin+'/fixture/dem/')
+        .replace('https://tile.openstreetmap.org/',location.origin+'/fixture/osm/') : input,options);
+  });
+  raster.png=Buffer.from(await page.evaluate(()=>{
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=256;
+    const ctx=tile.getContext('2d');
+    ctx.fillStyle='#800000';ctx.fillRect(0,0,256,256);
+    return tile.toDataURL().split(',')[1];
+  }),'base64');
+  await page.goto(url);
+  await page.click('#welcome-skip');
+  await page.waitForSelector('#map canvas.maplibregl-canvas');
+  const canvas=await page.locator('#map canvas.maplibregl-canvas').elementHandle();
+  await complete;
+  assert.equal(await page.locator('#map-retry').count(),0);
+  assert.equal(await canvas.evaluate(el=>el===window.fixtureMap.getCanvas()),true);
+  for(const [path,status] of failed){
+    assert.equal(raster.requests.filter(request=>request===path).length,status===429?1:2,path);
+  }
+  assert.equal(await page.evaluate(()=>window.mapCreations),1);
 });

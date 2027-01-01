@@ -55,7 +55,7 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   const {tripFile}=await import('../src/archive/format.ts');
   const browser=await chromium.launch();
   ctx.after(()=>browser.close());
-  const page=await browser.newPage({locale:'en-US',serviceWorkers:'block',viewport:{width:320,height:700}});
+  const page=await browser.newPage({locale:'en-US',serviceWorkers:'block',viewport:{width:320,height:700},hasTouch:true});
   page.setDefaultTimeout(8000);
   const requests=[];
   await page.route('**/*',route=>{
@@ -90,6 +90,45 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   assert.equal(await page.isVisible('#custom-cut'),false);
   await replay.getByRole('button',{name:'15 s',exact:true}).click();
   assert.match(await replay.locator('output').first().textContent(),/00:15/);
+  const timeline=replay.getByRole('slider',{name:'Replay',exact:true});
+  await timeline.scrollIntoViewIfNeeded();
+  const rail=await replay.locator('.timeline-track').boundingBox();
+  const sliderBox=await timeline.boundingBox();
+  const x=fraction=>Math.round(rail.x+rail.width*fraction);
+  const y=Math.round(sliderBox.y+sliderBox.height/2);
+  const at=async fraction=>{
+    const expected=Math.round(fraction*40000);
+    await page.waitForFunction(({expected})=>
+      Math.abs(document.querySelector('#replay input[type=range]').valueAsNumber-expected)<220,{expected});
+  };
+  await page.mouse.click(x(.25),y);
+  await at(.25);
+  const selected=await replay.locator('canvas').first().evaluate(canvas=>canvas.toDataURL());
+
+  await replay.getByRole('button',{name:'Play',exact:true}).click();
+  await replay.getByRole('button',{name:'Pause',exact:true}).waitFor();
+  await timeline.scrollIntoViewIfNeeded();
+  const touch=await page.context().newCDPSession(page);
+  const finger=(type,fraction)=>touch.send('Input.dispatchTouchEvent',{
+    type,touchPoints:fraction===undefined?[]:[{x:x(fraction),y}]
+  });
+  await finger('touchStart',.25);
+  await finger('touchMove',.76);
+  await at(.76);
+  assert.notEqual(await replay.locator('canvas').first().evaluate(canvas=>canvas.toDataURL()),selected);
+  await finger('touchMove',.40);
+  await at(.40);
+  await finger('touchEnd');
+  await at(.40);
+  assert.equal(await replay.getByRole('button',{name:'Play',exact:true}).isVisible(),true);
+  await finger('touchStart',.60);
+  await finger('touchEnd');
+  await at(.60);
+  await timeline.press('End');
+  assert.equal(await timeline.inputValue(),'40000');
+  await timeline.press('Home');
+  assert.equal(await timeline.inputValue(),'0');
+
   await replay.getByRole('button',{name:'Adjust',exact:true}).click();
   await replay.getByLabel('Playback rate').selectOption('32');
   const painted=await replay.getByRole('slider',{name:'Replay',exact:true}).evaluate(async slider=>{
@@ -143,6 +182,8 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   assert.deepEqual(requests,[]);
   await page.getByRole('button',{name:'Save to library',exact:true}).click();
   await page.waitForSelector('#history option[value=test]',{state:'attached'});
+  await timeline.fill('12345');
+  assert.equal(await timeline.inputValue(),'12345');
   await page.click('#close');
   await page.click('#record');
   await page.waitForFunction(()=>window.fix!==undefined);

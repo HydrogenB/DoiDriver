@@ -1,11 +1,13 @@
 import type {AreaPack,Point} from '../areas/install';
 import type {Fix} from './model';
 
+type Location = Pick<Fix, 'lat' | 'lon' | 'accuracyM'>;
+
 type Match={area:AreaPack; park:AreaPack['parks'][number]}|'uncertain'|null;
 
 // Work in a local tangent plane around the fix. Test the entire accuracy
 // circle against each edge, including inner rings and the ends of segments.
-function ringAt(ring:Point[],fix:Fix):boolean|'uncertain' {
+function ringAt(ring:Point[],fix:Location):boolean|'uncertain' {
   const east=111320*Math.cos(fix.lat*Math.PI/180);
   let inside=false;
   for(let i=1;i<ring.length;i++){
@@ -19,7 +21,7 @@ function ringAt(ring:Point[],fix:Fix):boolean|'uncertain' {
   return inside;
 }
 
-function locate(areas:AreaPack[],fix:Fix):Match {
+function locate(areas:AreaPack[],fix:Location):Match {
   if(!(fix.accuracyM>=0 && fix.accuracyM<=50))return null;
   let found:Match=null;
   for(const area of areas)for(const park of area.parks){
@@ -34,6 +36,11 @@ function locate(areas:AreaPack[],fix:Fix):Match {
     found={area,park};
   }
   return found;
+}
+
+export function parkForPosition(areas:AreaPack[], fix:Location) {
+  const match = locate(areas, fix);
+  return match && match !== 'uncertain' ? match.park : null;
 }
 
 // During replay the clock is the last sample. The drive screen also gates

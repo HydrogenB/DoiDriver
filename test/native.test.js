@@ -163,11 +163,11 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
   await page.goto('http://localhost/');
   await page.click('#welcome-skip');
   await page.click('#record');
-  await page.getByRole('button',{name:'หยุด',exact:true}).waitFor();
+  await page.getByRole('button',{name:'หยุดบันทึก',exact:true}).waitFor();
   const {tripId} = call('status');
   call('location',{generation:tripId,fix:point(0)});
   await page.reload();
-  await page.getByRole('button',{name:'หยุด',exact:true}).waitFor();
+  await page.getByRole('button',{name:'หยุดบันทึก',exact:true}).waitFor();
   assert.equal(requests.filter(e=>e.op==='start').length,1);
   assert.ok(requests.some(e=>e.op==='changes' && e.id===tripId));
   await page.click('#myTrip');
@@ -176,7 +176,7 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
   assert.equal(call('status').tripId,tripId);
   await page.click('#close');
   await page.click('#record');
-  await page.getByRole('button',{name:'เริ่ม',exact:true}).waitFor();
+  await page.getByRole('button',{name:'เริ่มบันทึก',exact:true}).waitFor();
   await page.click('#myTrip');
   await page.locator('.trip-row').first().click();
   assert.equal(await page.inputValue('#history'),tripId);

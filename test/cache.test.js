@@ -181,7 +181,7 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   await page.evaluate(()=>window.fix(98.489));
   await page.waitForFunction(async()=> (await window.saved()).length===3);
   await page.click('#record');
-  await page.waitForFunction(()=>document.querySelector('#record').textContent==='เริ่ม');
+  await page.waitForFunction(()=>document.querySelector('#record-label').textContent==='เริ่มบันทึก');
   // Closing the last page permits activation. Opening a replacement page too
   // early can legitimately keep the previous release in control.
   await closeAfterInstall(context,page,url);
@@ -197,7 +197,7 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   }),['doitrip-33333333',false,'activated',true]);
   await reopened.waitForFunction(()=>document.querySelector('#details')?.dataset.offlineReady==='true');
   await reopened.waitForSelector('#map[data-terrain="local"]');
-  await reopened.waitForSelector('.car');
+  assert.equal(await reopened.locator('.car').count(),0,'cached terrain opens without showing a stale GPS marker');
   assert.equal(requests,before);
   assert.equal(digest(await reopened.evaluate(async()=> (await fetch('/style.css')).text())),digest(next));
   assert.equal(await reopened.evaluate(async()=> (await document.fonts.load('16px "Noto Sans Thai"','ขับดอย')).length),1);
@@ -276,7 +276,7 @@ test('cache first visit recording survives a new release before worker registrat
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.click('#welcome-skip');
   await page.click('#record');
-  await page.waitForFunction(()=>document.querySelector('#record').textContent==='หยุด');
+  await page.waitForFunction(()=>document.querySelector('#record-label').textContent==='หยุดบันทึก');
   deploy=true;
   await page.evaluate(()=>window.releaseRegistration());
   await page.waitForFunction(async()=> (await navigator.serviceWorker.ready).active.state==='activated');
@@ -284,12 +284,12 @@ test('cache first visit recording survives a new release before worker registrat
   const result=await page.evaluate(async()=>({
     media:Object.keys(await import('/media.js')).sort(),
     claimed:Boolean(navigator.serviceWorker.controller),
-    recording:document.querySelector('#record').textContent,
+    recording:document.querySelector('#record-label').textContent,
     offlineReady:document.querySelector('#details')?.dataset.offlineReady==='true'
   }));
-  assert.deepEqual(result,{media:['encode','probe'],claimed:false,recording:'หยุด',offlineReady:false});
+  assert.deepEqual(result,{media:['encode','probe'],claimed:false,recording:'หยุดบันทึก',offlineReady:false});
   await page.click('#record');
-  await page.waitForFunction(()=>document.querySelector('#record').textContent==='เริ่ม');
+  await page.waitForFunction(()=>document.querySelector('#record-label').textContent==='เริ่มบันทึก');
   await page.context().setOffline(true);
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#details')?.dataset.offlineReady==='true');

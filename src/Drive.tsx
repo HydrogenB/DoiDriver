@@ -1,3 +1,4 @@
+import type {PlaceLabel} from './map/current-place';
 import {VehiclePicker} from './VehiclePicker';
 import {Updates} from './Updates';
 import {theme,type Theme} from './theme';
@@ -7,7 +8,7 @@ import {share,canShare} from './archive/share';
 import {Replay} from './Replay';
 import { History } from './History';
 import type { TripSnapshot } from './recorder/web';
-import { pinLabel } from './map/markers';
+import {pinCategories,pinLabel,type PinVisibility} from './map/markers';
 import type { Pin } from './areas/install';
 import { terrainAttribution } from './map/cache';
 import { distanceBetween } from '../public/trip.js';
@@ -18,11 +19,14 @@ import { locale, t, choice, type Choice } from './i18n';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react';
 import { gradeLabel, integer, kilometers, meters, percent } from './format';
 
+type ParkName=AreaPack['name'];
+
 export type Snapshot = Readonly<{
   route: {lat:number;lon:number;segment?:number;segmentId?:number}[];
   car: {lat:number;lon:number}|null;
   park: ReturnType<typeof currentPark>;
-  boundaryName:string;
+  boundaryName:ParkName|null;
+  currentPlace?:(PlaceLabel & {parkName?:ParkName})|null;
   activePin: {area:AreaPack;pin:Pin;choices:Pin[]} | null;
   location: {lat:number; lon:number} | null;
   altitude: number | null;
@@ -31,9 +35,9 @@ export type Snapshot = Readonly<{
   speed: string;
   heading: number | null;
   mapView: 'perspective'|'north'|'overview';
+  pinVisibility:PinVisibility;
   profilePoint: {distance:number; altitude:number; utcMs?:number; grade?:number|null; speed?:number|null}|null;
   profileSeekable: boolean;
-  profilePlace: string|null;
   distance: number;
   count: number;
   low: number | null;
@@ -49,7 +53,6 @@ export type Snapshot = Readonly<{
   mapVisible: boolean;
   canFollow: boolean;
   following: boolean;
-  retry: boolean;
   notice: string;
   busy: boolean;
   tip: boolean;
@@ -65,18 +68,19 @@ export type DriveProps = {
     dismissPin(): void;
     language(value: Choice): void;
     resizeMap():void;
+    settleMap():void;
     refreshVehicle():void;
     theme(value: Theme): void;
     record(): void;
     follow(): void;
     setMapDirection(): void;
+    setPinVisibility(category:Pin['category'],visible:boolean):void;
     reset(): void;
     saveTrip(data:TripSnapshot):Promise<void>;
     readTrip(id:string): Promise<TripSnapshot>;
     select(id:string): void;
     resume(): void;
     finish(): void;
-    retry(): void;
     paint(): void;
     profile(): void;
     inspectProfile(fraction:number): void;
@@ -107,7 +111,7 @@ function Compass({ heading, good }: Pick<Snapshot, 'heading' | 'good'>) {
       })}
     </div>
     <div id="heading" className={ready ? '' : 'waiting'}>{ready
-      ? directions[index] + ' · ' + t(directions[index]) + '  ' + String(degrees).padStart(3, '0') + '°'
+      ? t(directions[index]) + ' ' + String(degrees).padStart(3, '0') + '°'
       : good ? t('moving') : t('waiting')}</div>
   </div>;
 }
@@ -138,7 +142,8 @@ function MapCredits(){
     <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
     <details><summary aria-label={t('mapSources')}>Mapzen / AWS</summary>
       <div>{terrainAttribution} · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
-        target="_blank" rel="noreferrer">{t('mapSources')}</a></div>
+        target="_blank" rel="noreferrer">{t('mapSources')}</a><br/>
+        <a href="/places/NOTICE.txt" target="_blank" rel="noreferrer">GeoThai / OCHA COD-AB / RTSD</a></div>
     </details>
   </div>;
 }
@@ -224,20 +229,56 @@ function MapDirection({mode,cycle}:{mode:Snapshot['mapView'];cycle:()=>void}){
   return <div className="map-direction-control">
     <button id="map-direction" type="button" className="button" data-mode={mode}
       aria-label={t('mapView')+' · '+name} onClick={change}>
-      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
-        {mode==='overview'?<>
-          <path d="M5 18h3a3 3 0 0 0 0-6H7a3 3 0 1 1 0-6h10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
-          <circle cx="18" cy="6" r="2.5" fill="#a65045"/>
-          <circle cx="5" cy="18" r="1.8" fill="currentColor"/>
-        </>:<g transform={mode==='perspective'?'rotate(-35 12 12)':undefined}>
-          <path d="M12 2.5 18 13l-6-2.5L6 13Z" fill="#a65045"/>
-          <path d="M12 21.5 6 13l6 2.5 6-2.5Z" fill="currentColor"/>
-          {mode==='north'&&<circle cx="12" cy="13" r="1.15" fill="currentColor"/>}
-        </g>}
+      <svg className="map-compass" aria-hidden="true" width="30" height="30" viewBox="0 0 32 32">
+        <circle className="map-compass-ring" cx="16" cy="16" r="13.2" fill="none" stroke="currentColor"/>
+        <path d="M16 2.8v3.3M29.2 16h-2.1M16 29.2v-2.1M2.8 16h2.1" fill="none"
+          stroke="currentColor" strokeLinecap="round" strokeWidth="1.25" opacity=".58"/>
+        <g className="map-north-needle">
+          <path d="M16 26.2 10.9 16.5 16 14.6 21.1 16.5Z" fill="currentColor" opacity=".74"/>
+          <path className="map-compass-north" d="M16 5.8 21.1 15.6 16 17.5 10.9 15.6Z"/>
+          <circle cx="16" cy="16" r="1.65" className="map-compass-pivot"/>
+        </g>
       </svg>
     </button>
     <span className="map-direction-caption" role="status" hidden={!show}>{name}</span>
   </div>;
+}
+
+function MapPins({visibility,toggle}:{visibility:PinVisibility;toggle:DriveProps['actions']['setPinVisibility']}){
+  const [open,setOpen]=useState(false);
+  const button=useRef<HTMLButtonElement>(null);
+  const control=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if(!open)return;
+    const dismiss=(event:Event)=>{
+      if(event.target instanceof Node&&!control.current?.contains(event.target))setOpen(false);
+    };
+    document.addEventListener('pointerdown',dismiss,true);
+    return ()=>document.removeEventListener('pointerdown',dismiss,true);
+  },[open]);
+  return <div ref={control} className="map-layers-control" onBlur={event=>{
+    if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget))setOpen(false);
+  }} onKeyDown={event=>{
+    if(event.key==='Escape'&&open){event.stopPropagation();setOpen(false);button.current?.focus();}
+  }}>
+    <button ref={button} id="map-pins" className="button" type="button" aria-label={t('mapPins')}
+      aria-controls="map-pin-options" aria-expanded={open} onClick={()=>setOpen(value=>!value)}><Icon name="layers"/></button>
+    <div id="map-pin-options" className="map-pin-options" role="group" aria-label={t('mapPins')} hidden={!open}>
+      {pinCategories.map(category=><label key={category}>
+        {t(category==='park'?'gate':category)}
+        <input type="checkbox" checked={visibility[category]} onChange={event=>toggle(category,event.target.checked)} />
+      </label>)}
+    </div>
+  </div>;
+}
+
+function ParkSign({id,name}:{id:'park-name'|'boundary-name';name:ParkName}){
+  const title=name[locale]||name.th||name.en;
+  const subtitle=locale==='th'&&name.th&&name.en!==name.th ? name.en : '';
+  return <span id={id} className="place-label park-sign" aria-live="polite">
+    <strong>{title}</strong>
+    {subtitle&&<span className="park-translation" lang="en">{subtitle}</span>}
+  </span>;
 }
 
 function seekProfile(event:PointerEvent<HTMLInputElement>, inspect:(fraction:number)=>void){
@@ -250,8 +291,9 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const [page,setPage]=useState<'map'|'details'|'myTrip'|'more'>('map');
   const [tripDetail,setTripDetail]=useState(false);
   const [level,setLevel]=useState(0);
-  const drag=useRef<{id:number;y:number;height:number}|null>(null);
+  const drag=useRef<{id:number;y:number;height:number;nextHeight:number;frame:number}|null>(null);
   const moved=useRef(false);
+  const scrub=useRef<{x:number;y:number;horizontal:boolean}|null>(null);
   const onMap=page==='map';
   const expanded=!onMap||level>0;
   const inspecting=onMap?s.profilePoint:null;
@@ -260,13 +302,17 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const hudSpeed=inspecting?(inspecting.speed==null?'—':integer.format(inspecting.speed*3.6)):s.speed;
   const inTrip=page==='myTrip'&&tripDetail&&!s.recording&&!s.demo&&!!s.history.length;
   const title=t(onMap||inTrip?'details':page==='details'?'profileTab':page);
-  function go(next:typeof page){
-    actions.clearProfile();
+  function clearSheetDrag() {
+    if(drag.current)cancelAnimationFrame(drag.current.frame);
     drag.current=null;
     const panel=details.current!;
-    panel.style.removeProperty('--drag-height');
+    document.getElementById('root')!.style.removeProperty('--drag-height');
     delete panel.dataset.dragging;
-    delete panel.dataset.snap;
+  }
+  function go(next:typeof page){
+    actions.clearProfile();
+    clearSheetDrag();
+    delete details.current!.dataset.snap;
     setTripDetail(false);
     setLevel(0);
     setPage(next);
@@ -279,8 +325,11 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     setLevel(n=>Math.max(0,Math.min(2,n+(up?1:-1))));
   };
   useLayoutEffect(()=>{
+    if(onMap)actions.resizeMap();
+  },[onMap,actions]);
+  useLayoutEffect(()=>{
+    if(onMap&&level<2)actions.settleMap();
     const panel=details.current!;
-    if(onMap&&level<2)actions.resizeMap();
     panel.scrollTop=0;
     panel.querySelector('.sheet')!.scrollTop=0;
 
@@ -304,28 +353,40 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     const start=drag.current;
     if(start?.id!==e.pointerId)return;
     const delta=e.clientY-start.y;
-    drag.current=null;
     const panel=details.current!;
     panel.dataset.snap='true';
-    panel.style.removeProperty('--drag-height');
-    delete panel.dataset.dragging;
+    clearSheetDrag();
     if(e.type==='pointercancel'||Math.abs(delta)<30)return;
-    step(delta<0);
+    const viewport=panel.parentElement!.clientHeight;
+    const target=start.height-delta;
+    if(level===0&&target>viewport*.74)setLevel(2);
+    else if(level===2&&target<viewport*.36)setLevel(0);
+    else step(delta<0);
   }
   const gesture={
     onPointerDown(e:PointerEvent<HTMLElement>){
-      if(!e.isPrimary||e.button!==0||(e.target as Element).closest('#close,#record'))return;
+      if(!e.isPrimary||e.button!==0||drag.current||(e.target as Element).closest('#close,#record'))return;
       moved.current=false;
-      drag.current={id:e.pointerId,y:e.clientY,height:details.current!.offsetHeight};
+      const height=details.current!.getBoundingClientRect().height;
+      drag.current={id:e.pointerId,y:e.clientY,height,nextHeight:height,frame:0};
       e.currentTarget.setPointerCapture(e.pointerId);
     },
     onPointerMove(e:PointerEvent<HTMLElement>){
-      if(drag.current?.id!==e.pointerId)return;
-      const delta=e.clientY-drag.current.y;
+      const start=drag.current;
+      if(start?.id!==e.pointerId)return;
+      const delta=e.clientY-start.y;
       if(Math.abs(delta)>5)moved.current=true;
-      const panel=details.current!;
-      panel.dataset.dragging='true';
-      panel.style.setProperty('--drag-height',(drag.current.height-delta)+'px');
+      if(!moved.current)return;
+      start.nextHeight=start.height-delta;
+      if(start.frame)return;
+      start.frame=requestAnimationFrame(()=>{
+        start.frame=0;
+        const panel=details.current!;
+        const reveal=level===0&&!panel.dataset.dragging;
+        panel.dataset.dragging='true';
+        document.getElementById('root')!.style.setProperty('--drag-height',start.nextHeight+'px');
+        if(reveal)actions.profile();
+      });
     },
     onPointerUp:release,onPointerCancel:release
   };
@@ -344,21 +405,28 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     <div id="drive" inert={expanded} style={onMap?undefined:{visibility:"hidden"}}>
       <div id="map" hidden={!s.mapVisible}/>
       <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
+      {onMap&&s.mapVisible&&!expanded&&<MapPins visibility={s.pinVisibility} toggle={actions.setPinVisibility}/>}
       {onMap&&s.mapVisible&&<MapDirection mode={s.mapView} cycle={actions.setMapDirection}/>}
       <button id="follow" className="button" aria-label={t('follow')} title={t('follow')} hidden={!s.mapVisible}
         data-following={s.following} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/></button>
-      <span id="gps" role="status" className={s.good?'good':''} hidden={!s.recording}>{s.gps}</span>
-      {s.mapVisible && <MapCredits/>}
+      <div id="map-footer">
+        <span id="gps" role="status" className={s.good?'good':''} hidden={!s.recording}>{s.gps}</span>
+        {s.mapVisible && <MapCredits/>}
+      </div>
       <div id="alerts">
-        {s.park && <span id="park-name">{s.park==='uncertain' ? t('unsurePark') : <>
-
-          <strong>{s.park.park.name[locale]||s.park.park.name.th||s.park.park.name.en}</strong>
-        </>}</span>}
-        {s.boundaryName&&!s.park&&<span id="boundary-name">{s.boundaryName}</span>}
+        {(s.park||s.boundaryName||s.currentPlace)&&<div className="map-place">
+          {s.park==='uncertain' ? <span id="park-name" className="place-label">{t('unsurePark')}</span> :
+          s.park ? <ParkSign key={s.park.park.name.th||s.park.park.name.en} id="park-name" name={s.park.park.name}/> :
+          s.boundaryName ? <ParkSign key={s.boundaryName.th||s.boundaryName.en} id="boundary-name" name={s.boundaryName}/> :
+          s.currentPlace?.parkName ? <ParkSign key={s.currentPlace.title} id="park-name" name={s.currentPlace.parkName}/> :
+          s.currentPlace && <div id="current-place" className="place-label" aria-live="polite">
+            <strong>{s.currentPlace.title}</strong>
+            {s.currentPlace.detail && <span>{s.currentPlace.detail}</span>}
+          </div>}
+        </div>}
         <span id="mode" hidden={!s.demo}>{t('demo')}</span>
         <span id="network" hidden={s.online}>{t('offline')}</span>
         <span id="notice" role="status" hidden={!s.notice}>{s.notice}</span>
-        <button id="map-retry" hidden={!s.retry} onClick={actions.retry}>{t('retry')}</button>
       </div>
       {s.mapVisible && <PinDetails snapshot={s} choose={actions.choosePin} close={actions.dismissPin}/>}
     </div>
@@ -368,12 +436,17 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     <nav id="tabs" aria-label="DoiDriver">
       {([['map','mapTab','map'],['myTrip','myTrip','route'],['record'],['details','profileTab','profile'],['more','more','apps']] as const).map(([id,label,icon])=>
         id==='record' ?
-          <button key={id} id="record" data-active={s.recording} disabled={s.busy} onClick={()=>{
+          <button key={id} id="record" data-active={s.recording} aria-labelledby="record-label" disabled={s.busy} onClick={()=>{
             close();
             actions.record();
-          }}><span className="shutter" aria-hidden="true"/><span className="sr">{t(s.recording?'stop':'start')}</span></button> :
+          }}>
+            <span className="record-action"><span className="shutter" aria-hidden="true"/>
+              <span id="record-label">{t(s.recording?'stopRecord':'startRecord')}</span></span>
+            {s.recording&&<span className="record-state" aria-hidden="true">{t('recordingNow')}</span>}
+          </button> :
           <button id={id==='map'||id==='details'?id+'-tab':id} key={id} aria-current={page===id?'page':undefined}
             onClick={()=>go(id)}><Icon name={icon}/>{t(label)}</button>)}
+      <span className="sr" role="status">{s.recording?t('recordingNow'):''}</span>
     </nav>
     {onMap&&expanded && <div className="scrim" onClick={close}/>}
     <main id="details" data-offline-ready={Boolean(s.offlineReady)} data-page={page} data-level={onMap?level:undefined} ref={details} aria-label={title}>
@@ -399,7 +472,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
             new Date(item.started).toLocaleString(locale==='th'?'th-TH':'en-GB',{dateStyle:'medium',timeStyle:'medium',hourCycle:'h23'})}</option>)}
         </select>:<h2>{title}</h2>}
       </header>}
-      <div className="sheet" id="trip-content" hidden={!expanded}>
+      <div className="sheet" id="trip-content" hidden={!expanded} inert={!expanded}>
       <div className="page-group trip-summary" hidden={page==='more'||(page==='myTrip'&&!inTrip&&!s.demo&&!s.recording)}>
       <section className="panel overview">
       <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
@@ -408,7 +481,15 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <div className="trip-readings"><span>{t('fixesLabel')} <b>{integer.format(s.count)}</b></span><span>{s.gps}</span></div>
       </section>
       <section id="profile" tabIndex={-1} className="panel" aria-label={t('chart')}>
-        <div className="panel-head"><Icon name="mountain"/><div><h2>{t('elevation')}</h2><p>{t('recorded')}</p></div></div>
+        <div className="panel-head"><Icon name="mountain"/><div><h2>{t('elevation')}</h2><p>{t('recorded')}</p></div>
+          {s.profilePoint&&<div className="profile-actions">
+            {(!onMap||level===2)&&<button className="button secondary" aria-label={t('profileMap')} title={t('profileMap')} onClick={()=>{
+              setTripDetail(false);setPage('map');setLevel(1);
+            }}><Icon name="map"/></button>}
+            <button className="button secondary" aria-label={t('profileLatest')} title={t('profileLatest')}
+              onClick={actions.clearProfile}><Icon name="target"/></button>
+          </div>}
+        </div>
         <div className="chart-wrap">
           <canvas id="chart" role="img" aria-label={t('profile')}/>
           <p id="chart-empty">{t('empty')}</p>
@@ -422,27 +503,22 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
               event.preventDefault();
               event.currentTarget.focus({preventScroll:true});
               event.currentTarget.setPointerCapture(event.pointerId);
-              seekProfile(event,actions.inspectProfile);
+              scrub.current={x:event.clientX,y:event.clientY,horizontal:event.pointerType==='mouse'};
+              if(scrub.current.horizontal)seekProfile(event,actions.inspectProfile);
             }}
             onPointerMove={event=>{
-              if(event.currentTarget.hasPointerCapture(event.pointerId))seekProfile(event,actions.inspectProfile);
-            }}/>}
+              const start=scrub.current;
+              if(!start||!event.currentTarget.hasPointerCapture(event.pointerId))return;
+              if(!start.horizontal){
+                const dx=Math.abs(event.clientX-start.x),dy=Math.abs(event.clientY-start.y);
+                if(dy>7&&dy>dx){scrub.current=null;return;}
+                if(dx<=7||dx<=dy)return;
+                start.horizontal=true;
+              }
+              seekProfile(event,actions.inspectProfile);
+            }}
+            onLostPointerCapture={()=>{scrub.current=null;}}/>}
         </div>
-        {s.profileSeekable&&<div className="profile-meta">
-          {s.profilePoint?<output className="profile-value">
-            <strong>{t('profileHistory')} · {meters(s.profilePoint.altitude)}</strong>
-            <span>{kilometers(s.profilePoint.distance)} {t('km')}</span>
-            {s.profilePoint.utcMs!=null&&<time>{new Date(s.profilePoint.utcMs).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</time>}
-            {s.profilePoint.grade!=null&&<span>{percent.format(Math.round(s.profilePoint.grade))}%</span>}
-            {s.profilePlace&&<span>{t('profileNear')} {s.profilePlace}</span>}
-            {s.profilePoint.speed!=null&&<span>{integer.format(s.profilePoint.speed*3.6)} km/h</span>}
-          </output>:<span className="profile-legend"><span>↗ {t('up')}</span><span>↘ {t('down')}</span><span>● {t('high')}</span></span>}
-          {s.profilePoint&&(!onMap||level===2)&&<button className="button secondary" onClick={()=>{
-            setTripDetail(false);setPage('map');setLevel(1);
-          }}>{t('profileMap')}</button>}
-          {s.profilePoint&&<button className="button secondary" onClick={actions.clearProfile}>{t('profileLatest')}</button>}
-        </div>}
-        <div className="summary"><div>{t('low')} <strong id="low">{meters(s.low)}</strong></div><div>{t('high')} <strong id="high">{meters(s.high)}</strong></div></div>
       </section>
       {onMap&&level===2 && <LivePhoto snapshot={s}/>}
       </div>

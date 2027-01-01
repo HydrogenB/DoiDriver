@@ -68,14 +68,15 @@ export function project(c:Camera,east:number,north:number,height:number){
   return [480+s*(east*Math.cos(b)-north*Math.sin(b)),
     245-s*((east*Math.sin(b)+north*Math.cos(b))*Math.cos(p)+height*Math.sin(p))];
 }
-export function relief(ctx:CanvasRenderingContext2D,terrain:Terrain,c:Camera,car:Location,routes:Location[][]){
+export function relief(ctx:CanvasRenderingContext2D,terrain:Terrain,c:Camera,car:Location,routes:Location[][],subdivisions=24){
   const base=terrain(car.lat,car.lon),scale=metres*Math.cos(car.lat*rad);
   const sin=Math.sin(c.bearing*rad),cos=Math.cos(c.bearing*rad);
-  const step=c.distance/24;
+  const step=c.distance/subdivisions;
+  const radius=Math.ceil(subdivisions*28/24);
   let prev:number[][]=[];
-  for(let j=28;j>=-28;j--){
+  for(let j=radius;j>=-radius;j--){
     const row:number[][]=[];
-    for(let i=-28;i<=28;i++){
+    for(let i=-radius;i<=radius;i++){
       const e=(i*cos+j*sin)*step,n=(j*cos-i*sin)*step;
       const h=terrain(car.lat+n/metres,car.lon+e/scale)-base;
       const pt=[...project(c,e,n,h),h];

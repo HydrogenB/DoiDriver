@@ -11,7 +11,7 @@ function read():Selection{
     const value=JSON.parse(window.localStorage.getItem(key)??'null');
     if(kinds.includes(value?.kind)&&typeof value.paint==='string'&&Object.hasOwn(paints,value.paint))return value;
   }catch{ /* Local storage may be disabled. */ }
-  return {kind:'arrow',paint:'auto'};
+  return {kind:'arrow',paint:'coral'};
 }
 export let vehicle=read();
 export function chooseVehicle(value:Selection){

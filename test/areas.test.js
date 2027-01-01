@@ -171,7 +171,7 @@ test('areas install both pilots before first start without menus or pack downloa
   await page.context().setOffline(true);
   await page.reload();
   await page.click('#record');
-  await page.waitForFunction(()=>document.querySelector('#record').textContent==='Stop');
+  await page.waitForFunction(()=>document.querySelector('#record-label').textContent==='Stop recording');
   await page.click('#more');
   assert.equal(await page.locator('#areas').count(),0);
   assert.equal(await page.locator('#tabs button').count(),5);

@@ -138,7 +138,7 @@ function month(c:Ctx,s:Summary,lang:Locale){
   });
 }
 
-function portrait(c:Ctx,state:SceneState,r:ReplayRecipe){
+function portrait(c:Ctx,state:SceneState,r:ReplayRecipe,scrubbing:boolean){
   const p=state.point;
   if(r.mode==='A'){
     if(!r.terrain)throw Error('Missing terrain');
@@ -146,7 +146,7 @@ function portrait(c:Ctx,state:SceneState,r:ReplayRecipe){
       c.save();
       c.beginPath();c.rect(0,0,540,725);c.clip();
       c.translate(-210,105);
-      relief(c,r.terrain,r.camera,p,state.routes);
+      relief(c,r.terrain,r.camera,p,state.routes,scrubbing ? 12 : 24);
       drawVehicle(c,480,245,64,(p.heading??r.camera.bearing)-r.camera.bearing,r.camera.pitch);
       c.restore();
     }
@@ -181,13 +181,13 @@ function portrait(c:Ctx,state:SceneState,r:ReplayRecipe){
   if(r.mode==='A')text(c,terrainAttribution,189,931,15,paper,333);
 }
 
-export function paintScene(c:Ctx,state:SceneState|null,r:Recipe){
+export function paintScene(c:Ctx,state:SceneState|null,r:Recipe,scrubbing=false){
   if(r.mode!=='month'&&r.height>r.width){
     if(!state)throw Error('Missing replay state');
     c.setTransform(r.width/540,0,0,r.height/960,0,0);
     c.clearRect(0,0,540,960);
     if(r.mode!=='C'){c.fillStyle='#173c35';c.fillRect(0,0,540,960);}
-    portrait(c,state,r);
+    portrait(c,state,r,scrubbing);
     return;
   }
   c.setTransform(r.width/960,0,0,r.height/540,0,0);
@@ -199,7 +199,7 @@ export function paintScene(c:Ctx,state:SceneState|null,r:Recipe){
     const p=state.point;
     if(r.mode==='A'){
       if(!r.terrain)throw Error('Missing terrain');
-      if(p){relief(c,r.terrain,r.camera,p,state.routes);drawVehicle(c,480,245,68,(p.heading??r.camera.bearing)-r.camera.bearing,r.camera.pitch);}
+      if(p){relief(c,r.terrain,r.camera,p,state.routes,scrubbing ? 12 : 24);drawVehicle(c,480,245,68,(p.heading??r.camera.bearing)-r.camera.bearing,r.camera.pitch);}
     }else if(r.mode==='B')trace(c,state.routes,p,10,107,940,280,state);
     else if(r.layers?.map){
       const x=Math.max(0,Math.min(680,r.layers.map.x*960)),y=Math.max(0,Math.min(280,r.layers.map.y*540));

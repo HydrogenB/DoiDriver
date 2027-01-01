@@ -46,7 +46,7 @@ function rgb(hex:string){
   return [(value>>16)/255,((value>>8)&255)/255,(value&255)/255];
 }
 
-function vertices(kind:Kind){
+function vertices(kind:Exclude<Kind,'arrow'>){
   const data:number[]=[];
   for(const {points,material} of mesh(kind)){
     const a=points[0];

@@ -15,7 +15,7 @@ export async function terrainRequest({url}:{url:string}, controller:AbortControl
     if (navigator.onLine===false) throw Error('Terrain unavailable offline');
     const response = await fetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+[z,x,y].join('/')+'.png',
       {signal:controller.signal,credentials:'omit'});
-    if (!response.ok) throw Error('Terrain HTTP '+response.status);
+    if (!response.ok) throw Object.assign(Error('Terrain HTTP '+response.status),{status:response.status});
     const data = await response.arrayBuffer();
     const view = new DataView(data);
     if (view.byteLength<33 || view.getUint32(0)!==0x89504e47 || view.getUint32(16)!==256 ||

@@ -11,14 +11,34 @@ const symbols={
   viewpoint:'M3 8h5l2-3h4l2 3h5v12H3zM16 14a4 4 0 1 1-8 0 4 4 0 1 1 8 0'
 };
 
+export const pinCategories = ['toilet','shops','viewpoint','park'] as const satisfies readonly Pin['category'][];
+export type PinVisibility = Record<Pin['category'],boolean>;
+const visibilityKey = 'doidriver-map-pins';
+
+export function readPinVisibility():PinVisibility{
+  const defaults={toilet:true,shops:true,viewpoint:true,park:true};
+  try{
+    const saved=JSON.parse(localStorage.getItem(visibilityKey)??'null');
+    for(const category of pinCategories){
+      if(typeof saved?.[category]==='boolean')defaults[category]=saved[category];
+    }
+  }catch{ /* Keep the default selection. */ }
+  return defaults;
+}
+
+export function savePinVisibility(visibility:PinVisibility){
+  try{localStorage.setItem(visibilityKey,JSON.stringify(visibility));}
+  catch{ /* Keep the current session's preferences. */ }
+}
+
 export function pinLabel(pin:Pin,language:Locale=locale){
   const kind=t(pin.kind??pin.category,language);
   const name=pin.name[language]||pin.name.th||pin.name.en;
   return name && name!==kind ? kind+' · '+name : kind;
 }
 
-export function showMarkers(map:MapLibreMap,pack:AreaPack,select?:(area:AreaPack,pin:Pin,choices:Pin[])=>void){
-  const stops=pack.pins.filter(pin=>pin.category!=='park'||pin.kind==='gate');
+export function showMarkers(map:MapLibreMap,pack:AreaPack,visibility:PinVisibility,select?:(area:AreaPack,pin:Pin,choices:Pin[])=>void){
+  const stops=pack.pins.filter(pin=>visibility[pin.category]&&(pin.category!=='park'||pin.kind==='gate'));
   const markers=stops.map(pin=>{
     const element=document.createElement('button');
     element.className='poi '+pin.category;

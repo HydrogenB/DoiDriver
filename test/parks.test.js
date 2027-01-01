@@ -52,7 +52,7 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
   const page=await browser.newPage({locale:'en-US',viewport:{width:320,height:720},serviceWorkers:'block'});
   page.setDefaultTimeout(30000);
   const errors=[];
-  page.on('pageerror',e=>errors.push(e.message));
+  page.on('pageerror',e=>errors.push(e.stack??e.message));
   const area=buildArea(JSON.parse(await readFile('data/doi-inthanon.json')));
   const source='https://github.com/tilezen/joerd/blob/master/docs/attribution.md';
   await page.context().route('**/*',route=>{
@@ -68,6 +68,12 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
     };
   });
   await page.goto('http://localhost/');
+  await page.evaluate(()=>{
+    const Base=maplibregl.Map;
+    maplibregl.Map=class extends Base{
+      constructor(options){super(options);window.pinMap=this;}
+    };
+  });
   await page.click('#welcome-skip');
   await page.click('#more');
   if(!await page.isVisible('#language'))await page.click('#settings');
@@ -77,6 +83,21 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
   await page.waitForSelector('.poi',{state:'attached'});
   assert.equal(await page.locator('#preview-pins').count(),0);
   assert.equal(await page.locator('.poi.park[title*="crossing" i]').count(),0);
+  assert.equal(await page.locator('.poi:visible').count(),0);
+  await page.evaluate(()=>window.pinMap.setZoom(15));
+  await page.locator('.poi.toilet').first().waitFor();
+  await page.click('#map-pins');
+  const toilets=page.getByRole('checkbox',{name:'Restrooms'});
+  await toilets.uncheck();
+  assert.equal(await page.locator('.poi.toilet').count(),0);
+  assert.ok(await page.locator('.poi.viewpoint').count()>0);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('doidriver-map-pins')).toilet),false);
+  await toilets.check();
+  await page.click('#map-pins');
+  await page.evaluate(()=>window.pinMap.setZoom(14.3));
+  assert.equal(await page.locator('.poi:visible').count(),0);
+  await page.evaluate(()=>window.pinMap.setZoom(15));
+  await page.locator('.poi.toilet').first().waitFor();
 
   const pin=area.pins.find(p=>p.category==='viewpoint' && parkAt(area,[1,2].map(i=>fix(i,...p.point))));
   // A real tap on an overlapping pair should still reach both individual points.
@@ -95,7 +116,7 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
   await page.click('#pin-details button:first-child');
   await page.context().setOffline(true);
   await page.click('#record');
-  await page.waitForFunction(()=>window.gps && document.querySelector('#record').textContent==='Stop');
+  await page.waitForFunction(()=>window.gps && document.querySelector('#record-label').textContent==='Stop recording');
   await page.evaluate(p=>window.gps(p),pin.point);
   await page.waitForSelector('.car');
   assert.equal(await page.locator('#park-name').count(),0);
@@ -109,6 +130,10 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
     }
     await page.waitForSelector('#park-name');
     assert.equal(await page.textContent('#park-name strong'),area.parks[0].name[language]);
+    const translation=page.locator('#park-name .park-translation');
+    if(language==='th')assert.equal(await translation.textContent(),area.parks[0].name.en);
+    else assert.equal(await translation.count(),0);
+    assert.equal(await page.locator('#park-name strong').evaluate(el=>getComputedStyle(el).color),'rgb(255, 200, 97)');
     const name=await page.locator('#park-name').boundingBox();
     const compass=await page.locator('.compass').boundingBox();
     const heading=await page.locator('#heading').boundingBox();
@@ -142,6 +167,10 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
   assert.ok(await osm.isVisible());
   assert.equal(await osm.getAttribute('href'),'https://www.openstreetmap.org/copyright');
   assert.match(await osm.innerText(),/OpenStreetMap contributors/);
+  const gps = await page.locator('#gps').boundingBox();
+  const credits = await page.locator('#credits').boundingBox();
+  assert.ok(gps && credits && gps.x+gps.width<credits.x &&
+    Math.abs(gps.y+gps.height/2-credits.y-credits.height/2)<1);
   assert.equal(await page.locator('#credits details').evaluate(el=>el.open),false);
   await page.click('#credits summary');
   assert.match(await page.innerText('#credits'),/NOAA/);
@@ -157,7 +186,7 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
   const hud=await page.locator('#hud').boundingBox();
   assert.ok(details.y+details.height<hud.y);
   await page.click('#credits summary');
-  const credit=page.locator('#credits details a');
+  const credit=page.locator('#credits details a[href*=tilezen]');
   assert.ok(await credit.evaluate(el=>{
     const rect=el.getClientRects()[0];
     return el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));

@@ -4,12 +4,16 @@ import {Capacitor} from "@capacitor/core";
 import {applyTheme,chooseTheme,setCarMode} from '../src/theme.ts';
 const night=()=>document.documentElement.dataset.theme==='dark';
 import { t, locale, chooseLanguage, updateLanguage, countryAt } from '../src/i18n.ts';
-import {currentPark} from '../src/core/parks.ts';
-import {showMarkers} from '../src/map/markers.ts';
-import {profileLandmarks} from '../src/map/profile-places.ts';
+import {placeAt} from '../src/map/current-place.ts';
+import {currentPark, parkForPosition} from '../src/core/parks.ts';
+import {readPinVisibility,savePinVisibility,showMarkers} from '../src/map/markers.ts';
+import {recentRouteBounds} from '../src/map/overview.ts';
+import {drawProfileAnnotations,drawSpeedKey,speedColor,speedKnown} from '../src/map/profile-annotations.ts';
+import {profileAxisCandidates, profileLandmarks} from '../src/map/profile-places.ts';
 import {installBundledAreas,installedAreas,areaSlots,pinAreas} from '../src/areas/install.ts';
 import {prepareCache, terrainAttribution} from '../src/map/cache.ts';
 import {terrainRequest} from '../src/map/terrain.ts';
+import {retryTile,roadTileRequest} from '../src/map/tile-retry.ts';
 import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints, distanceBetween, travelHeading } from './trip.js';
 import { integer, meters, kilometers } from '../src/format.ts';
 
@@ -40,7 +44,7 @@ let following = true;
 const mapViews = {
   perspective:{pitch:65,zoom:15},
   north:{pitch:0,zoom:15},
-  overview:{pitch:38,zoom:13.5}
+  overview:{pitch:52,zoom:12.5}
 };
 const mapViewOrder = ['perspective','north','overview'];
 let mapView = 'perspective';
@@ -50,6 +54,38 @@ let headingWatchEpoch = 0;
 let deviceFixTime = 0;
 let locating = false;
 let devicePosition = null;
+let thaiPlaces, placesRequest, placesRetryAt = 0;
+let namedPosition, namedLocale, placeLabel;
+const profileAreaNames = new WeakMap();
+const placeRefreshMs = 15000;
+
+function livePlace() {
+  const fix = devicePosition;
+  if (demo || !fix || Date.now() - deviceFixTime > 2 * placeRefreshMs) return null;
+  if (!recorder?.recording) {
+    const park = parkForPosition(areas, {lat:fix.lat, lon:fix.lon, accuracyM:fix.accuracy});
+    if (park) return {title:park.name[locale] || park.name.th || park.name.en, detail:'', parkName:park.name};
+  }
+  if (!thaiPlaces || !(fix.accuracy > 0 && fix.accuracy <= 150)) return null;
+  if (namedPosition?.lat !== fix.lat || namedPosition?.lon !== fix.lon || namedLocale !== locale) {
+    namedPosition = fix;
+    namedLocale = locale;
+    placeLabel = placeAt(thaiPlaces,fix.lon,fix.lat);
+  }
+  return placeLabel;
+}
+
+function loadPlaces() {
+  if (thaiPlaces || placesRequest || Date.now() < placesRetryAt) return;
+  placesRequest = fetch('/places/th.json').then(response => {
+    if (!response.ok) throw Error('Place data unavailable');
+    return response.json();
+  }).then(data => {
+    thaiPlaces = data;
+    render();
+  }).catch(() => { placesRetryAt = Date.now() + placeRefreshMs; })
+    .finally(() => { placesRequest = null; });
+}
 let profilePoint = null;
 
 let gpsState = 'idle';
@@ -58,11 +94,35 @@ let notice = '';
 let publish;
 let mapRef;
 let marker,boundary;
+let drawnTrail, drawnVehicle;
+const lastMapKey = 'doidriver-last-map-fix';
+const savedMapLifetime = 7 * 86400000;
+let savedMapAt = 0;
+
+function readMapFix() {
+  try {
+    const fix = JSON.parse(localStorage.getItem(lastMapKey) ?? 'null');
+    const age = Date.now() - fix?.savedAt;
+    if (age >= 0 && age < savedMapLifetime && Number.isFinite(fix.lat) && Math.abs(fix.lat) <= 85 &&
+        Number.isFinite(fix.lon) && Math.abs(fix.lon) <= 180) return fix;
+  } catch { /* Storage can be unavailable. */ }
+  return null;
+}
+
+const startupMapFix = readMapFix();
+function rememberMapFix(fix) {
+  const now=Date.now();
+  if (!(fix.accuracy > 0 && fix.accuracy <= 50) || now-savedMapAt < 5000) return;
+  savedMapAt=now;
+  try {
+    localStorage.setItem(lastMapKey,JSON.stringify({
+      lat:Math.round(fix.lat*100000)/100000,lon:Math.round(fix.lon*100000)/100000,
+      heading:fix.heading,savedAt:now
+    }));
+  } catch { /* Map navigation still works without storage. */ }
+}
 let mapFailed = false;
 let offlineReady = false;
-let tileFailures = 0;
-let mapTimer;
-let connectionLost = false;
 let lastFixAt = null;
 let parkFixes = [];
 let areas = [];
@@ -70,7 +130,8 @@ let areaTrip;
 let areaRevision = 0;
 let activePin = null;
 let removePins = [];
-let drawnAreas, drawnMap, drawnLanguage;
+let drawnAreas, drawnMap, drawnLanguage, drawnPinVisibility;
+let pinVisibility=readPinVisibility();
 
 function refreshAreas() {
   const revision = ++areaRevision;
@@ -93,13 +154,15 @@ function parkBorders(){
 }
 
 function drawPins(map) {
-  if (drawnAreas === areas && drawnMap === map && drawnLanguage === locale) return;
+  if (drawnAreas === areas && drawnMap === map && drawnLanguage === locale &&
+      drawnPinVisibility === pinVisibility) return;
   removePins.forEach(remove => remove());
-  map.getSource('boundaries')?.setData(parkBorders());
+  if (drawnAreas !== areas || drawnMap !== map) map.getSource('boundaries')?.setData(parkBorders());
+  drawnPinVisibility=pinVisibility;
   drawnMap = map;
   drawnAreas = areas;
   drawnLanguage = locale;
-  removePins = areas.map(area => showMarkers(map,area,(area,pin,choices) => {
+  removePins = areas.map(area => showMarkers(map,area,pinVisibility,(area,pin,choices) => {
     boundary=null;
     activePin = {area,pin,choices};
     render();
@@ -136,16 +199,16 @@ function render() {
   applyTheme(gpsLive ? position : undefined);
   publish({
     park: gpsLive ? currentPark(areas,parkFixes) : null,
-    boundaryName:boundary?.[locale]||boundary?.th||boundary?.en||'',
+    currentPlace:livePlace(),
+    boundaryName:boundary??null,
     activePin, location: gpsLive ? position : null, route: active.points, car: point ?? null,
     altitude: point?.altitude ?? (terrain ? ground / 1.5 : null),
     gpsAltitude: point?.altitude ?? null,
     heading: good && Number.isFinite(point?.heading) ? point.heading :
       !recorder?.recording ? devicePosition?.heading ?? null : null,
-    mapView,
+    mapView, pinVisibility,
     offlineReady,
     profilePoint,
-    profilePlace: profilePoint ? localProfilePlace(active.points,profilePoint) : null,
     profileSeekable:hasProfile(active.points),
     grade: gradeValue(),
     speed: demo ? '36' : good && Number.isFinite(point?.speed) ? integer.format(point.speed * 3.6) : '—',
@@ -160,8 +223,7 @@ function render() {
     })),
     interrupted: history.find(h => h.id === selected)?.interrupted ?? false,
     recording: Boolean(recorder?.recording), demo: Boolean(demo), online: navigator.onLine,
-    mapVisible: mapAvailable(), canFollow: Boolean(mapAvailable() && map && !locating), following: following && good,
-    retry: navigator.onLine && connectionLost
+    mapVisible: mapAvailable(), canFollow: Boolean(mapAvailable() && map && !locating), following: following && good
   });
 }
 
@@ -178,20 +240,23 @@ function initMap() {
     render();
     return;
   }
-  const point = mapPoint();
+  const point = devicePosition ?? startupMapFix ?? mapPoint();
   try {
-    maplibregl.addProtocol('doi', (request,controller) =>
-      terrainRequest(request,controller,state => {
+    const visible = () => !document.hidden && byId('details')?.dataset.page === 'map';
+    maplibregl.addProtocol('doi', (request,controller) => retryTile(
+      () => terrainRequest(request,controller,state => {
         if (mapRef.current === map) byId('map').dataset.terrain = state;
-      }));
+      }), controller.signal, visible));
+    maplibregl.addProtocol('doi-road',(request,controller)=>roadTileRequest(request,controller,visible));
     const map = mapRef.current = new maplibregl.Map({
       container: 'map', attributionControl: false,
       center: point ? [point.lon, point.lat] : [98.487, 18.588],
       zoom: point ? mapViews[mapView].zoom : 12, pitch: mapViews[mapView].pitch, maxPitch: 80,
+      bearing: mapView==='perspective' && Number.isFinite(point?.heading) ? point.heading : 0,
       style: {
         version: 8,
         sources: {
-          osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256,
+          osm: { type: 'raster', tiles: ['doi-road://{z}/{x}/{y}'], tileSize: 256,
             maxzoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
           dem: { type: 'raster-dem', tiles: ['doi://{z}/{x}/{y}'],
             tileSize: 256, maxzoom: 14, encoding: 'terrarium', attribution: terrainAttribution +
@@ -211,6 +276,13 @@ function initMap() {
         terrain: { source: 'dem', exaggeration: 1.5 }, sky: {}
       }
     });
+    if (point) map.jumpTo({padding:mapPadding(map)});
+    const drive = byId('drive');
+    // The camera bearing is screen-up; its inverse points to true north.
+    // Update only the needle, with no app render on intermediate camera frames.
+    const syncNorth = () => drive.style.setProperty('--map-north-angle',(-map.getBearing())+'deg');
+    map.on('rotate',syncNorth);
+    syncNorth();
     lockMapRotation(map);
     const element = document.createElement('div');
     element.className = 'car';
@@ -226,9 +298,14 @@ function initMap() {
     marker = new maplibregl.Marker({element,rotationAlignment:'map',pitchAlignment:'viewport'});
     map.on('style.load',()=>map.addLayer(vehicleLayer(vehiclePoint,maplibregl.MercatorCoordinate)));
 
-    const zoomPins = () => map.getContainer().classList.toggle('poi-names',map.getZoom()>=15);
+    const zoomPins = () => {
+      const visible=map.getZoom()>=14.5;
+      map.getContainer().classList.toggle('poi-visible',visible);
+      map.getContainer().classList.toggle('poi-names',map.getZoom()>=15);
+      if (!visible && activePin) { activePin=null; render(); }
+    };
     zoomPins();
-    map.on('zoomend',zoomPins);
+    map.on('zoom',zoomPins);
     drawPins(map);
     map.on('click',event=>{
       if(event.originalEvent.target.closest?.('.poi'))return;
@@ -238,7 +315,12 @@ function initMap() {
       activePin=null;
       render();
     });
-    map.on('load',()=>{map.getSource('boundaries')?.setData(parkBorders());if(following&&mapPoint())centerMap(mapPoint(),0);render();});
+    map.on('load',()=>{
+      map.setLayoutProperty('osm','visibility',navigator.onLine?'visible':'none');
+      map.getSource('boundaries')?.setData(parkBorders());
+      if (following && (devicePosition || !startupMapFix)) centerMap(mapPoint(),0);
+      render();
+    });
     map.on('resize',()=>{if(following&&mapPoint())centerMap(mapPoint(),0);});
     map.on('moveend', render);
     map.on('movestart', event => { if (event.originalEvent) {following = false;syncHeadingWatch();render();} });
@@ -250,20 +332,7 @@ function initMap() {
       }
     });
     map.on('sourcedata', event => {
-      if (event.sourceId === 'osm' && event.tile?.state === 'loaded') {
-        tileFailures = 0;
-        clearTimeout(mapTimer);
-      }
       if (event.sourceId === 'dem' && event.isSourceLoaded && goodFix() && position.altitude === null) render();
-    });
-    map.on('error', event => {
-      if (event.sourceId === 'osm' && ++tileFailures === 3) {
-        clearTimeout(mapTimer);
-        mapTimer = setTimeout(() => {
-          connectionLost = tileFailures >= 3;
-          render();
-        }, 3500);
-      }
     });
   } catch {
     mapFailed = true;
@@ -277,20 +346,60 @@ function updateMap() {
   drawPins(map);
   const points = currentTrip().points;
   const point = vehiclePoint();
-  const lines = routeSegments(drawingPoints(points)).filter(segment => segment.length > 1)
-    .map(segment => segment.map(sample => [sample.lon, sample.lat]));
-  map.getSource('trail')?.setData({
-    type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines }
-  });
-  if (point) {
-    const element=marker.getElement();
-    element.setAttribute('aria-label',t(profilePoint?'profileInspect':'currentPosition'));
-    element.dataset.kind=vehicle.kind;
-    element.style.color=color(vehicle.paint);
-    marker.setLngLat([point.lon, point.lat]).setRotation(point.heading??0).addTo(map);
-  } else {
-    marker.remove();
+  const source = map.getSource('trail');
+  if (source && (drawnTrail?.source !== source || drawnTrail.points !== points || drawnTrail.count !== points.length)) {
+    const lines = routeSegments(drawingPoints(points)).filter(segment => segment.length > 1)
+      .map(segment => segment.map(sample => [sample.lon, sample.lat]));
+    source.setData({type:'Feature',properties:{},geometry:{type:'MultiLineString',coordinates:lines}});
+    drawnTrail = {source, points, count:points.length};
   }
+  if (point) {
+    const element = marker.getElement();
+    const fill = color(vehicle.paint);
+    const label = t(profilePoint?'profileInspect':'currentPosition');
+    if (drawnVehicle?.marker !== marker || drawnVehicle.point !== point || drawnVehicle.kind !== vehicle.kind ||
+        drawnVehicle.fill !== fill || drawnVehicle.label !== label) {
+      element.setAttribute('aria-label',label);
+      element.dataset.kind=vehicle.kind;
+      element.style.color=fill;
+      marker.setLngLat([point.lon,point.lat]).setRotation(point.heading??0);
+      drawnVehicle={marker,point,kind:vehicle.kind,fill,label};
+    }
+    if (!element.isConnected) marker.addTo(map);
+  } else if (drawnVehicle) {
+    marker.remove();
+    drawnVehicle = null;
+  }
+}
+
+function mapPadding(map) {
+  return {top: Math.round(map.getContainer().clientHeight * .28),bottom:0,left:0,right:0};
+}
+function cameraForPoint(map,point) {
+  const center=[point.lon,point.lat];
+  const padding=mapPadding(map);
+  if (mapView==='overview') {
+    const points=currentTrip().points;
+    const last=points.at(-1);
+    if (last && (demo || recorder?.recording || distanceBetween(last,point)<=750)) {
+      const minZoom=11.25;
+      let windowMeters=18000;
+      for (let attempt=0; attempt<3; attempt++) {
+        const bounds=recentRouteBounds(points,point,windowMeters);
+        const fit=bounds && map.cameraForBounds(bounds,{
+          bearing:0,maxZoom:mapViews.overview.zoom,
+          padding:{top:65,bottom:48,left:34,right:44}
+        });
+        if (!fit) break;
+        if (fit.zoom>=minZoom || attempt===2) {
+          return {...fit,padding,zoom:Math.max(minZoom,fit.zoom),pitch:mapViews.overview.pitch};
+        }
+        // Tighten the length of history instead of zooming out past road detail.
+        windowMeters*=Math.min(.85,2**(fit.zoom-minZoom));
+      }
+    }
+  }
+  return {center,padding,...mapViews[mapView],bearing:mapView==='perspective'?point.heading??map.getBearing():0};
 }
 let pendingCenter = false;
 function centerMap(point, duration) {
@@ -299,26 +408,18 @@ function centerMap(point, duration) {
   const panel = byId('details');
   pendingCenter = panel?.dataset.page !== 'map' || panel.dataset.level === '2';
   if (pendingCenter) return;
-  const center = [point.lon, point.lat];
-  const padding = {top: Math.round(map.getContainer().clientHeight * .28),bottom:0,left:0,right:0};
-  const camera = profilePoint === point ? {center,padding} :
-    {center,padding,...mapViews[mapView],bearing:mapView==='perspective'?point.heading??map.getBearing():0};
+  const camera = profilePoint === point ? {center:[point.lon,point.lat],padding:mapPadding(map)} :
+    cameraForPoint(map,point);
   if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
   else map.easeTo({ ...camera, duration });
 }
 function recoverMap() {
-  const map = mapRef.current;
-  if (!navigator.onLine) return;
-  connectionLost = false;
-  tileFailures = 0;
-  clearTimeout(mapTimer);
-  if (map) {
-    removePins.forEach(remove => remove());
-    removePins = [];
-    marker?.remove();
-    map.remove();
-    mapRef.current = null;
+  const map=mapRef.current;
+  if (map?.getLayer('osm') && map.getLayoutProperty('osm','visibility')==='none') {
+    map.setLayoutProperty('osm','visibility','visible');
   }
+  if (map?.getSource('dem')) map.refreshTiles('dem');
+  if (!map) mapFailed=false;
   render();
 }
 
@@ -387,35 +488,39 @@ function clearProfile() {
   render();
 }
 
-function localProfilePlace(points,point) {
-  const nearby = profileLandmarks(points,areas,locale)
-    .filter(label=>Math.abs(label.point.distance-point.distance)<=100 && distanceBetween(point,label.point)<=150)
-    .sort((a,b)=>Math.abs(a.point.distance-point.distance)-Math.abs(b.point.distance-point.distance));
-  return nearby[0]?.name ?? null;
+function profileAreaName(point) {
+  if (!thaiPlaces) return null;
+  const known = profileAreaNames.get(point);
+  if (known?.locale === locale) return known.name;
+  const name = placeAt(thaiPlaces,point.lon,point.lat)?.title ?? null;
+  profileAreaNames.set(point,{locale,name});
+  return name;
 }
 
 function drawProfile(active) {
   const points = active.points;
   const data = points.filter(point=>Number.isFinite(point.altitude));
   byId('chart-empty').hidden = data.length >= 2;
-  const size = surface(byId('chart'));
+  const canvas = byId('chart');
+  canvas.setAttribute('aria-label',t('profile'));
+  const size = surface(canvas);
   if (!size || data.length < 2) return;
+  loadPlaces();
   const {ctx,width,height} = size;
   const peak = data.reduce((a,b)=>a.altitude>=b.altitude?a:b);
   const low = data.reduce((a,b)=>a.altitude<=b.altitude?a:b);
   const floor = Math.floor(low.altitude/20)*20;
   const ceiling = Math.max(floor+40,Math.ceil(peak.altitude/20)*20);
-  const landmarks=profileLandmarks(points,areas,locale);
-  const left = 54, right = width-14, top = 13, bottom = height-(landmarks.length?41:24);
+  const speeds = points.filter(speedKnown);
+  const left = 54, right = width-14, top = speeds.length?24:13, bottom = height-24;
+  const bounds = {left,right,top,bottom};
   if (right<=left || bottom<=top) return;
   const start = points[0].distance;
   const span = Math.max(1,active.distance-start);
   const x = point=>left+(point.distance-start)/span*(right-left);
   const y = point=>bottom-(point.altitude-floor)/(ceiling-floor)*(bottom-top);
   const dark = night();
-  const up = dark?'#8ce2b0':'#087251';
-  const down = dark?'#a4d0fa':'#236b9d';
-  const gold = dark?'#ffce65':'#ad690b';
+  const noSpeed = dark?'#a4beb2':'#57746b';
   ctx.font = '11px "Noto Sans Thai","Noto Sans",sans-serif';
   ctx.strokeStyle = dark?'#bad4c222':'#102c271e';
   ctx.fillStyle = dark?'#b5cec0':'#415d52';
@@ -425,31 +530,37 @@ function drawProfile(active) {
     ctx.beginPath();ctx.moveTo(left,row);ctx.lineTo(right,row);ctx.stroke();
     ctx.fillText(meters(altitude),0,row+4,left-5);
   }
-  ctx.fillText(kilometers(start)+' '+t('km'),left,height-4);
-  ctx.textAlign = 'right';
-  ctx.fillText(kilometers(active.distance)+' '+t('km'),right,height-4);
-  let lastLabelEnd=0;
-  ctx.textAlign='center';
-  const labelWidth=Math.min(106,(right-left)/2);
-  const maxLabels=width<420?2:4;
-  let drawn=0;
-  for(const landmark of [...landmarks].sort((a,b)=>a.point.distance-b.point.distance)){
-    if(drawn>=maxLabels)break;
-    const tick=x(landmark.point);
-    const mid=Math.max(left+labelWidth/2,Math.min(right-labelWidth/2,tick));
-    if(mid-labelWidth/2<lastLabelEnd+8)continue;
-    ctx.beginPath();ctx.moveTo(tick,bottom);ctx.lineTo(tick,bottom+5);ctx.stroke();
-    const name=landmark.name;
-    const graphemes=typeof Intl.Segmenter==='function'
-      ? Array.from(new Intl.Segmenter(locale).segment(name),part=>part.segment) : Array.from(name);
-    let visible=name;
-    while(graphemes.length&&ctx.measureText(visible).width>labelWidth){
+  if (speeds.length) {
+    drawSpeedKey(ctx,bounds,dark);
+    ctx.fillStyle = dark?'#b5cec0':'#415d52';
+  }
+  const labels = profileAxisCandidates(points,profileLandmarks(points,areas,locale),profileAreaName);
+  const labelWidth = Math.min(110,(right-left)*.45);
+  const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(locale) : null;
+  const drawn = [];
+  ctx.textAlign = 'center';
+  for (const {name,point} of labels) {
+    if (drawn.length >= (width<420 ? 3 : 5)) break;
+    if (drawn.some(label=>label.name===name)) continue;
+    const tick = x(point);
+    const graphemes = segmenter ? Array.from(segmenter.segment(name),part=>part.segment) : Array.from(name);
+    let visible = name;
+    while (graphemes.length && ctx.measureText(visible).width > labelWidth) {
       graphemes.pop();
-      visible=graphemes.join('')+'…';
+      visible = graphemes.join('')+'…';
     }
-    ctx.fillText(visible,mid,bottom+17,labelWidth);
-    lastLabelEnd=mid+labelWidth/2;
-    drawn++;
+    const half = ctx.measureText(visible).width/2;
+    const mid = Math.max(left+half,Math.min(right-half,tick));
+    if (drawn.some(label=>Math.abs(label.mid-mid)<label.half+half+12 || Math.abs(label.tick-tick)<24)) continue;
+    ctx.beginPath();ctx.moveTo(tick,bottom);ctx.lineTo(tick,bottom+4);ctx.stroke();
+    ctx.fillText(visible,mid,bottom+18);
+    drawn.push({name,mid,half,tick});
+  }
+  if (!drawn.length) {
+    ctx.textAlign = 'left';
+    ctx.fillText(kilometers(start)+' '+t('km'),left,bottom+18);
+    ctx.textAlign = 'right';
+    ctx.fillText(kilometers(active.distance)+' '+t('km'),right,bottom+18);
   }
 
   const fill = ctx.createLinearGradient(0,top,0,bottom);
@@ -477,16 +588,15 @@ function drawProfile(active) {
     ctx.closePath();ctx.fill();
     for (let i=1;i<samples.length;i++) {
       const a=samples[i-1], b=samples[i];
-      ctx.strokeStyle=b.altitude>=a.altitude?up:down;
+      ctx.strokeStyle = speedKnown(a) && speedKnown(b)
+        ? speedColor((a.speed+b.speed)*1.8,dark) : noSpeed;
       ctx.beginPath();ctx.moveTo(x(a),y(a));ctx.lineTo(x(b),y(b));ctx.stroke();
     }
   }
-  ctx.fillStyle=up;
+  ctx.fillStyle=noSpeed;
   for (const endpoint of [data[0],data.at(-1)]) {
     ctx.beginPath();ctx.arc(x(endpoint),y(endpoint),3,0,Math.PI*2);ctx.fill();
   }
-  ctx.fillStyle=gold;
-  ctx.beginPath();ctx.arc(x(peak),y(peak),4,0,Math.PI*2);ctx.fill();
   const point=profilePoint??data.at(-1);
   if (profilePoint) {
     ctx.strokeStyle=dark?'#f1fff4':'#183a30';
@@ -497,6 +607,9 @@ function drawProfile(active) {
   ctx.beginPath();ctx.arc(x(point),y(point),5,0,Math.PI*2);ctx.fill();
   ctx.fillStyle=dark?'#19372c':'#f5fff8';
   ctx.beginPath();ctx.arc(x(point),y(point),2.5,0,Math.PI*2);ctx.fill();
+  const extrema = drawProfileAnnotations(ctx,bounds,data,speeds,x,y,dark);
+  const names = drawn.sort((a,b)=>a.tick-b.tick).map(label=>label.name);
+  canvas.setAttribute('aria-label',[t('profile'),...names,...extrema].join(' · '));
 }
 
 async function keepScreenOn() {
@@ -533,14 +646,13 @@ function setMapDirection() {
   mapView = mapViewOrder[(mapViewOrder.indexOf(mapView)+1)%mapViewOrder.length];
   idleHeadingEnabled = mapView === 'perspective';
   const map = mapRef.current;
-  const heading = (demo || recorder?.recording ? currentPoint() : devicePosition)?.heading;
+  const point = demo || recorder?.recording ? currentPoint() : devicePosition;
   if (map) {
     lockMapRotation(map);
-    map.easeTo({
-      ...mapViews[mapView],
-      bearing: mapView === 'perspective' ? heading ?? 0 : 0,
-      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 230
-    });
+    const camera=following && point ? cameraForPoint(map,point) : {
+      ...mapViews[mapView],bearing:mapView==='perspective'?point?.heading??map.getBearing():0
+    };
+    map.easeTo({...camera,duration:matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 230});
   }
   if (mapView !== 'perspective') syncHeadingWatch();
   else void locateOnOpen(nativeMode, true);
@@ -583,17 +695,19 @@ function useDeviceLocation(coords, duration, timestamp = Date.now()) {
   if (!Number.isFinite(coords?.latitude) || !Number.isFinite(coords?.longitude)) return;
   if (timestamp < deviceFixTime) return;
   deviceFixTime = timestamp;
-  const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : 0;
+  const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : Infinity;
   const heading = travelHeading({latitude:coords.latitude, longitude:coords.longitude,
     speed:coords.speed, heading:coords.heading, accuracy},devicePosition);
   devicePosition = {lat:coords.latitude,lon:coords.longitude,accuracy,heading:heading ?? devicePosition?.heading ?? null};
+  rememberMapFix(devicePosition);
+  loadPlaces();
   applyTheme(devicePosition);
   if (following && !demo && !profilePoint && !recorder?.recording) centerMap(devicePosition,duration);
   if (notice === 'locateFailed') notice = '';
 }
 
 function locate(automatic = false) {
-  if (locating || !navigator.geolocation || (automatic && (recorder?.recording || demo || !following))) return;
+  if (locating || !navigator.geolocation || (automatic && (recorder?.recording || demo))) return;
   // A one-shot location read never activates the recorder.
   locating = true;
   const finish = (coords,timestamp) => {
@@ -663,7 +777,7 @@ async function load(id) {
   }
   gpsState = !data ? 'idle' : data.trip.state === 'interrupted'
     ? 'interrupted' : 'saved';
-  if (following) centerMap(mapPoint(),0);
+  if (following && (devicePosition || !startupMapFix)) centerMap(mapPoint(),0);
 }
 
 let observing = false;
@@ -710,7 +824,12 @@ function onEvent({state,received,error,more,attached}) {
   } else if (state) {
     if (state.accepted) parkFixes = [...parkFixes.slice(-1),state.accepted];
     project(state);
-    if (state.accepted) { devicePosition = position; deviceFixTime = state.accepted.utcMs; }
+    if (state.accepted) {
+      devicePosition = position;
+      deviceFixTime = state.accepted.utcMs;
+      if (fresh(received,performance.now())) rememberMapFix(position);
+      loadPlaces();
+    }
     if (more) return;
     if (!nativeMode && hiddenAt !== null) pendingGap = Math.max(pendingGap, received - (lastFixAt ?? hiddenAt));
     lastFixAt = received;
@@ -774,12 +893,16 @@ function reset() {
 }
 
 export const actions = {
+  setPinVisibility: (category,visible) => {
+    pinVisibility={...pinVisibility,[category]:visible};
+    savePinVisibility(pinVisibility);
+    activePin=null;
+    render();
+  },
   choosePin: pin => { activePin = {...activePin,pin}; render(); },
   dismissPin: () => { activePin = null; render(); },
-  resizeMap:()=>{
-    mapRef.current?.resize();
-    if (pendingCenter) centerMap(mapPoint(),0);
-  },
+  resizeMap:()=>mapRef.current?.resize(),
+  settleMap:()=>{if (pendingCenter && following) centerMap(mapPoint(),0);},
   refreshVehicle: render,
   theme: value => { chooseTheme(value); render(); },
   language: value => { chooseLanguage(value); render(); },
@@ -796,12 +919,14 @@ export const actions = {
   },
   select: id => control(() => load(id)),
   finish: () => control(async () => { await recorder.closeInterrupted(selected); await refresh(selected); }),
-  reset, follow, setMapDirection, retry: recoverMap, paint,
+  reset, follow, setMapDirection, paint,
   inspectProfile, clearProfile,
   profile: () => drawProfile(currentTrip())
 };
 
-export function start(ref, onSnapshot, {appsPublished = false, native = false, initialLocation = null} = {}) {
+/** @param {{appsPublished?:boolean,native?:boolean,initialLocation?:GeolocationCoordinates|null}} [options] */
+export function start(ref, onSnapshot, options = {}) {
+  const {appsPublished = false, native = false, initialLocation = null} = options;
   updateLanguage();
   const refreshTheme=()=>{if(!document.hidden && applyTheme())render();};
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',refreshTheme);
@@ -859,7 +984,8 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false, i
   });
   window.addEventListener('online', recoverMap);
   window.addEventListener('offline', () => {
-    mapRef.current?.setLayoutProperty('osm','visibility','none');
+    const map = mapRef.current;
+    if (map?.getLayer('osm')) map.setLayoutProperty('osm','visibility','none');
     render();
   });
   window.addEventListener('resize', render);
@@ -876,7 +1002,13 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false, i
       gpsState = 'gpsLost';
       render();
     }
+    if (!document.hidden && devicePosition && Date.now() - deviceFixTime > 2 * placeRefreshMs &&
+        Date.now() - deviceFixTime <= 2 * placeRefreshMs + 1200) render();
   }, 1000);
+  setInterval(() => {
+    if (!document.hidden && !busy && !recorder?.recording && !demo && headingWatch === null)
+      void locateOnOpen(native);
+  }, placeRefreshMs);
   if (!native) setInterval(async () => {
     if (recorder?.recording) await recorder.heartbeat();
     else if (observing && !busy && !recovery && !(await recorder.status()).tripId && !recorder.recording)
