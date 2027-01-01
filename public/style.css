@@ -89,7 +89,22 @@ h3 .icon,.panel-head>.icon,summary .icon{color:var(--accent)}
   .primary:enabled:hover{background:#ffc42a}
   .secondary:enabled:hover{background:var(--soft)}
 }
-button:enabled:active{filter:brightness(.91)}
+/* Touch feedback uses the app palette. Keep keyboard focus and native input selection. */
+:where(button,a,summary,label,select,input,[role=button],.button){-webkit-tap-highlight-color:transparent}
+:where(button,a.button,label.button,summary){transition:scale 170ms ease-out,filter 140ms ease-out}
+:where(button:enabled,a.button,label.button:not(:has(:disabled)),summary):active{
+  filter:brightness(.93);transition-duration:65ms
+}
+[data-theme=dark] button:enabled:active{filter:brightness(1.18)}
+#tabs button:not(#record):enabled:active::before{opacity:1;transform:scale(.93)}
+@media(prefers-reduced-motion:no-preference){
+  :where(button:enabled:not(#tabs button,.trip-hit,.poi,#pull-up),a.button,label.button:not(:has(:disabled)),summary):active{scale:.97}
+  #record:enabled:active .record-disc{scale:.94}
+}
+@media(prefers-reduced-motion:reduce){
+  :where(button,a.button,label.button,summary){transition:none}
+  #tabs button:not(#record):active .icon,#tabs button:not(#record):enabled:active::before{transform:none}
+}
 .actions{flex-wrap:wrap}
 .actions>*{flex:1 1 auto}
 .actions:not(:has(>:not([hidden]))){display:none}
@@ -376,7 +391,7 @@ dialog::backdrop{background:#071c17a8}
 }
 #record .record-disc{
   display:grid;flex:none;place-items:center;width:46px;height:46px;border-radius:50%;
-  background:var(--record-idle);color:var(--record-ink);transition:background-color 150ms ease;
+  background:var(--record-idle);color:var(--record-ink);transition:background-color 150ms ease,scale 140ms ease-out;
 }
 #record[data-active=true] .record-disc{background:var(--record);color:#fff}
 #record .shutter{
