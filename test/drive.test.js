@@ -101,6 +101,7 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     })));
     await checkDrive(page);
     assert.equal(await page.getAttribute('.car','data-kind'),'arrow');
+    assert.ok(await page.locator('.car svg').isVisible());
     await page.click('#more');
     await page.click('#settings');
     await page.click('#vehicles [data-kind=pickup]');
@@ -243,7 +244,7 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
   await level(0);
   await page.evaluate(()=>{navigator.geolocation.getCurrentPosition=cb=>cb({coords:{latitude:18.58,longitude:98.49}});});
   await page.click('#follow');
-  await page.waitForSelector('.location-dot');
+  await page.waitForSelector('.car[data-kind=arrow]');
   assert.equal(await page.locator('#record').getAttribute('data-active'),'false');
 });
 
@@ -320,10 +321,10 @@ test('opens at current location, offsets the marker and switches map orientation
   });
   await page.click('#welcome-skip');
   await page.waitForSelector('#record:enabled');
-  const marker=page.locator('.location-dot');
+  const marker=page.locator('.car[data-kind=arrow]');
   await marker.waitFor();
   await page.waitForFunction(()=>{
-    const dot=document.querySelector('.location-dot')?.getBoundingClientRect();
+    const dot=document.querySelector('.car[data-kind=arrow]')?.getBoundingClientRect();
     const map=document.querySelector('#map')?.getBoundingClientRect();
     return dot && map && Math.abs(dot.x+dot.width/2-map.x-map.width/2)<3 &&
       Math.abs(dot.y+dot.height/2-map.y-map.height*.64)<4;

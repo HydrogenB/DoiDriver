@@ -5,7 +5,7 @@ import {paintModel,chooseVehicle,color,kinds,paints,vehicle,type Kind,type Paint
 function VehicleIcon({kind}:{kind:Kind}){
   const ref=useRef<HTMLCanvasElement>(null);
   const tint=color(vehicle.paint);
-  useLayoutEffect(()=>paintModel(ref.current!,kind,tint,kind==='arrow'?0:31,kind==='arrow'?32:55),[kind,tint]);
+  useLayoutEffect(()=>paintModel(ref.current!,kind,tint,kind==='arrow'?0:31,kind==='arrow'?0:55),[kind,tint]);
   return <canvas ref={ref} aria-hidden="true"/>;
 }
 

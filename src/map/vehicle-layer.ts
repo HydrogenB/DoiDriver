@@ -89,6 +89,7 @@ export function vehicleLayer(getPosition:()=>Position|null|undefined, coordinate
       const position=getPosition();
       if(!position)return;
       const {kind}=vehicle;
+      if (kind==='arrow') return;
       let object=buffers.get(kind);
       if(!object){
         const data=vertices(kind);

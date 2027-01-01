@@ -2,6 +2,7 @@ import {mesh,type Point} from './models';
 export const kinds=['arrow','sedan','pickup','motorcycle','bigBike'] as const;
 export const paints={auto:'',emerald:'#009965',ocean:'#237bff',coral:'#f43c32',sunrise:'#ffae00',tangerine:'#ff7029',violet:'#8c5aff',pink:'#ef509b',snow:'#f5f8fc',carbon:'#414954'};
 export type Kind=typeof kinds[number];
+export const arrowPath='M16 3 L28 27 L16 22 L4 27 Z';
 export type Paint=keyof typeof paints;
 type Selection={kind:Kind;paint:Paint};
 const key='doidriver-marker-v1';
@@ -28,21 +29,36 @@ const depth=new Float32Array(N*N);
 const sprites=new Map<string,HTMLCanvasElement>();
 function sprite(kind:Kind,tint:string,yaw:number,pitch:number){
   // The raised arrow retains a readable tip even at a steep map pitch.
-  const angle=Math.round(yaw)%360,tilt=Math.round(kind==='arrow' ? pitch*.62 : pitch);
+  const angle=Math.round(yaw)%360,tilt=kind==='arrow'?0:Math.round(pitch);
   const key=[kind,tint,angle,tilt].join(':');
   const cached=sprites.get(key);
   if(cached)return cached;
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=N;
   const ctx=canvas.getContext('2d')!;
+  if(kind==='arrow'){
+    const path=new Path2D(arrowPath);
+    ctx.translate(N/2,N/2);
+    ctx.rotate(angle*Math.PI/180);
+    ctx.scale(N/42,N/42);
+    ctx.translate(-16,-16);
+    ctx.lineWidth=1.4;
+    ctx.lineJoin='round';
+    ctx.fillStyle=tint;
+    ctx.strokeStyle='#fff';
+    ctx.fill(path);
+    ctx.stroke(path);
+    cacheSprite(key,canvas);
+    return canvas;
+  }
   const image=ctx.createImageData(N,N),pixels=image.data;
   depth.fill(-Infinity);
   const a=angle*Math.PI/180,p=tilt*Math.PI/180;
   const ca=Math.cos(a),sa=Math.sin(a),cp=Math.cos(p),sp=Math.sin(p);
-  const arrow=kind==='arrow',bike=kind==='bigBike'||kind==='motorcycle';
+  const bike=kind==='bigBike'||kind==='motorcycle';
   const scale=N/(bike?4.95:5.68);
   const project=([x,y,z]:Point):Point=>{
-    const forward=y*ca-x*sa, up=z-(arrow ? .49 : bike ? 1.25 : .92);
+    const forward=y*ca-x*sa, up=z-(bike ? 1.25 : .92);
     return [N/2+scale*(x*ca+y*sa),N/2-scale*(forward*cp+up*sp),up*cp-forward*sp];
   };
   for(const {points,material} of mesh(kind)){
@@ -83,9 +99,13 @@ function sprite(kind:Kind,tint:string,yaw:number,pitch:number){
     }
   }
   ctx.putImageData(image,0,0);
+  cacheSprite(key,canvas);
+  return canvas;
+}
+
+function cacheSprite(key:string,canvas:HTMLCanvasElement){
   if(sprites.size>=32)sprites.delete(sprites.keys().next().value!);
   sprites.set(key,canvas);
-  return canvas;
 }
 
 export function paintModel(canvas:HTMLCanvasElement,kind:Kind,tint:string,yaw:number,pitch:number){

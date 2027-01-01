@@ -1,11 +1,13 @@
 import type {Kind} from './vehicle';
 
+type MeshKind=Exclude<Kind,'arrow'>;
+
 export type Point=[number,number,number];
 type Face={points:Point[];material:string};
 const paint='paint',tire='#19232c',windowGlass='#28465a',steel='#a6b7c4',lamp='#ff3426',white='#fffbeb';
 
 // Local axes: right, forward, up. Every part is a closed solid.
-function build(kind:Kind){
+function build(kind:MeshKind){
   const faces:Face[]=[];
   const face=(material:string,...points:Point[])=>faces.push({points,material});
   function join(mat:string,a:Point[],b:Point[]){
@@ -37,16 +39,6 @@ function build(kind:Kind){
       const a=ring(-1),b=ring(1);
       face(mat,...a.slice().reverse());join(mat,a,b);face(mat,...b);
     }
-  }
-  if(kind==='arrow'){
-    // Faceted pointer with a raised central ridge and a contrasting bevel.
-    const rim:Point[]=[[0,2.5,.25],[-1.86,-1.65,.25],[0,-.92,.25],[1.86,-1.65,.25]];
-    const base:Point[]=rim.map(([x,y])=>[x,y,0]);
-    const inset:Point[]=rim.map(([x,y])=>[x*.88,y*.87,.34]);
-    join('#183338',base,rim);join(white,rim,inset);
-    const peak:Point=[0,-.44,1.42];
-    for(let i=0;i<4;i++)face(paint,inset[i],inset[(i+1)%4],peak);
-    return faces;
   }
   if(kind==='sedan'||kind==='pickup'){
     const pickup=kind==='pickup';
@@ -116,8 +108,8 @@ function build(kind:Kind){
   box(white,0,y,2.68,.16,.73,.03);
   return faces;
 }
-const meshes=new Map<Kind,Face[]>();
-export function mesh(kind:Kind){
+const meshes=new Map<MeshKind,Face[]>();
+export function mesh(kind:MeshKind){
   if(!meshes.has(kind))meshes.set(kind,build(kind));
   return meshes.get(kind)!;
 }

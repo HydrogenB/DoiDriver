@@ -1,4 +1,4 @@
-import {drawVehicle,vehicle,color} from '../src/map/vehicle.ts';
+import {drawVehicle,vehicle,color,arrowPath} from '../src/map/vehicle.ts';
 import {vehicleLayer} from '../src/map/vehicle-layer.ts';
 import {Capacitor} from "@capacitor/core";
 import {applyTheme,chooseTheme,setCarMode} from '../src/theme.ts';
@@ -51,7 +51,6 @@ let deviceFixTime = 0;
 let locating = false;
 let devicePosition = null;
 let profilePoint = null;
-let locationDot;
 
 let gpsState = 'idle';
 let notice = '';
@@ -109,7 +108,7 @@ function drawPins(map) {
 
 const currentTrip = () => demo ?? trip;
 const mapPoint = () => profilePoint ?? (demo || recorder?.recording ? currentPoint() : devicePosition ?? currentPoint());
-const vehiclePoint = () => profilePoint ?? (!demo && !recorder?.recording && devicePosition ? null : currentPoint());
+const vehiclePoint = () => profilePoint ?? (demo || recorder?.recording ? currentPoint() : devicePosition);
 const currentPoint = () => demo ? demo.points.at(-1) : position ?? trip.points.at(-1);
 const mapAvailable = () => !mapFailed;
 const goodFix = () => recorder?.recording && position && fresh(lastFixAt, performance.now());
@@ -216,7 +215,15 @@ function initMap() {
     const element = document.createElement('div');
     element.className = 'car';
     element.setAttribute('role','img');
-    marker = new maplibregl.Marker({element});
+    const namespace = 'http://www.w3.org/2000/svg';
+    const arrow = document.createElementNS(namespace,'svg');
+    arrow.setAttribute('viewBox','0 0 32 32');
+    arrow.setAttribute('aria-hidden','true');
+    const head = document.createElementNS(namespace,'path');
+    head.setAttribute('d',arrowPath);
+    arrow.append(head);
+    element.append(arrow);
+    marker = new maplibregl.Marker({element,rotationAlignment:'map',pitchAlignment:'viewport'});
     map.on('style.load',()=>map.addLayer(vehicleLayer(vehiclePoint,maplibregl.MercatorCoordinate)));
 
     const zoomPins = () => map.getContainer().classList.toggle('poi-names',map.getZoom()>=15);
@@ -270,7 +277,6 @@ function updateMap() {
   drawPins(map);
   const points = currentTrip().points;
   const point = vehiclePoint();
-  paintDeviceLocation(map);
   const lines = routeSegments(drawingPoints(points)).filter(segment => segment.length > 1)
     .map(segment => segment.map(sample => [sample.lon, sample.lat]));
   map.getSource('trail')?.setData({
@@ -281,7 +287,7 @@ function updateMap() {
     element.setAttribute('aria-label',t(profilePoint?'profileInspect':'currentPosition'));
     element.dataset.kind=vehicle.kind;
     element.style.color=color(vehicle.paint);
-    marker.setLngLat([point.lon, point.lat]).addTo(map);
+    marker.setLngLat([point.lon, point.lat]).setRotation(point.heading??0).addTo(map);
   } else {
     marker.remove();
   }
@@ -310,8 +316,6 @@ function recoverMap() {
     removePins.forEach(remove => remove());
     removePins = [];
     marker?.remove();
-    locationDot?.remove();
-    locationDot = undefined;
     map.remove();
     mapRef.current = null;
   }
@@ -575,24 +579,6 @@ function follow() {
   void locateOnOpen(nativeMode, true);
 }
 
-function paintDeviceLocation(map) {
-  if (!devicePosition || profilePoint || demo || recorder?.recording) {
-    locationDot?.remove();
-    locationDot = undefined;
-    return;
-  }
-  if (!locationDot) {
-    const dot = document.createElement('div');
-    dot.className = 'location-dot';
-    dot.setAttribute('role','img');
-    dot.setAttribute('aria-label',t('currentPosition'));
-    locationDot = new maplibregl.Marker({element:dot});
-    locationDot.setLngLat([devicePosition.lon,devicePosition.lat]).addTo(map);
-  } else {
-    locationDot.setLngLat([devicePosition.lon,devicePosition.lat]);
-  }
-}
-
 function useDeviceLocation(coords, duration, timestamp = Date.now()) {
   if (!Number.isFinite(coords?.latitude) || !Number.isFinite(coords?.longitude)) return;
   if (timestamp < deviceFixTime) return;
@@ -640,8 +626,6 @@ function project(state) {
   const fix = state.accepted;
   const m = state.metrics;
   if (!fix) return;
-  locationDot?.remove();
-  locationDot=undefined;
   position = {lat:fix.lat,lon:fix.lon,altitude:m.altitude,altitudeRef:fix.altitudeRef,verticalAccuracy:fix.verticalAccuracyM,
     heading:m.continuousHeading,speed:m.kmh === null ? null : m.kmh/3.6,accuracy:fix.accuracyM,
     segment:fix.segmentId,distance:m.distance,utcMs:fix.utcMs,grade:m.grade};

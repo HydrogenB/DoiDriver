@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
 
-test('all vehicle meshes respond to bearing, tilt and paint with transparent edges',async t=>{
+test('flat arrow ignores tilt while 3D vehicles respond to it',async t=>{
   const result=await build({entryPoints:['src/map/vehicle.ts'],bundle:true,write:false,globalName:'models'});
   const browser=await chromium.launch();
   t.after(()=>browser.close());
@@ -29,5 +29,5 @@ test('all vehicle meshes respond to bearing, tilt and paint with transparent edg
       return new Set([render(0,0),render(0,65),render(90,65),render(30,45),render(30,45,'#237bff')]).size;
     });
   });
-  assert.deepEqual(checks,[5,5,5,5,5]);
+  assert.deepEqual(checks,[4,5,5,5,5]);
 });
