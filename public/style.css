@@ -469,7 +469,7 @@ footer{text-align:center;padding-bottom:8px}
 }
 
 #details .profile-seek{position:absolute;inset:0 14px 24px 54px;width:calc(100% - 68px);height:calc(100% - 24px);opacity:0;touch-action:pan-y;cursor:ew-resize}
-.chart-wrap:focus-within{outline:2px solid var(--active);outline-offset:2px;border-radius:5px}
+.chart-wrap:has(.profile-seek:focus-visible){outline:2px solid var(--active);outline-offset:2px;border-radius:5px}
 .profile-meta{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-block:3px 6px}
 .profile-meta .button{font-size:12px;padding-inline:8px}
 .profile-value,.profile-legend{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}

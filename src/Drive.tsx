@@ -221,6 +221,10 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const moved=useRef(false);
   const onMap=page==='map';
   const expanded=!onMap||level>0;
+  const inspecting=onMap?s.profilePoint:null;
+  const hudAltitude=inspecting?inspecting.altitude:s.altitude;
+  const hudGrade=inspecting?inspecting.grade??null:s.grade;
+  const hudSpeed=inspecting?(inspecting.speed==null?'—':integer.format(inspecting.speed*3.6)):s.speed;
   const inTrip=page==='myTrip'&&tripDetail&&!s.recording&&!s.demo&&!!s.history.length;
   const title=t(onMap||inTrip?'details':page==='details'?'profileTab':page);
   function go(next:typeof page){
@@ -346,10 +350,10 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       }}>
         <button id="pull-up" aria-controls="trip-content" aria-label={t(level===2?'close':'details')} aria-expanded={expanded}/>
     <div id="hud">
-      <div><b id="altitude">{s.altitude == null ? '—' : integer.format(s.altitude)}</b><span>{t('altitude')}</span></div>
-      <div><b id="grade">{s.grade === null ? '—' : percent.format(Math.round(s.grade))}</b>
-        <span id="grade-label">{s.grade === null ? t('grade') : gradeLabel(s.grade)} (%)</span></div>
-      <div><b id="speed">{s.speed}</b><span>km/h</span></div>
+      <div><b id="altitude">{hudAltitude == null ? '—' : integer.format(hudAltitude)}</b><span>{t('altitude')}</span></div>
+      <div><b id="grade">{hudGrade === null ? '—' : percent.format(Math.round(hudGrade))}</b>
+        <span id="grade-label">{hudGrade === null ? t('grade') : gradeLabel(hudGrade)} (%)</span></div>
+      <div><b id="speed">{hudSpeed}</b><span>km/h</span></div>
     </div>
       </section>
       {!onMap&&<header className="masthead">
@@ -393,7 +397,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         </div>
         {s.profileSeekable&&<div className="profile-meta">
           {s.profilePoint?<output className="profile-value">
-            <strong>{meters(s.profilePoint.altitude)}</strong>
+            <strong>{t('profileHistory')} · {meters(s.profilePoint.altitude)}</strong>
             <span>{kilometers(s.profilePoint.distance)} {t('km')}</span>
             {s.profilePoint.utcMs!=null&&<time>{new Date(s.profilePoint.utcMs).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</time>}
             {s.profilePoint.grade!=null&&<span>{percent.format(Math.round(s.profilePoint.grade))}%</span>}

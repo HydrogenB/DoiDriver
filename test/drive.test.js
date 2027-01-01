@@ -348,6 +348,7 @@ test('dragging the elevation graph moves the map to a recorded point and restore
   await page.waitForSelector('.profile-value');
   const center=await page.evaluate(()=>window.testMap.getCenter().lat);
   assert.ok(center>18.579 && center<18.594);
+  assert.match(await page.textContent('.profile-value strong'),new RegExp(await page.textContent('#altitude')));
   assert.equal(await page.getAttribute('#record','data-active'),'false');
   await page.locator('.profile-meta button').last().click();
   await page.waitForFunction(()=>Math.abs(window.testMap.getCenter().lat-18.594)<.00001);
