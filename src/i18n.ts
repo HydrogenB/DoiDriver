@@ -4,6 +4,7 @@ export type Locale = 'th' | 'en';
 export type Choice = Locale | 'auto';
 export const messages = {
   profileInspect:{th:'เลื่อนดูความสูงตามเส้นทาง',en:'Scrub elevation along route'},
+  profileNear:{th:'ใกล้',en:'Near'},
   profileHistory:{th:'ย้อนหลัง',en:'Past point'},
   profileLatest:{th:'ล่าสุด',en:'Latest'},
   profileMap:{th:'ดูบนแผนที่',en:'Show on map'},

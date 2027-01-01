@@ -354,3 +354,17 @@ test('dragging the elevation graph moves the map to a recorded point and restore
   await page.waitForFunction(()=>Math.abs(window.testMap.getCenter().lat-18.594)<.00001);
   assert.equal(await page.locator('.profile-value').count(),0);
 });
+
+
+test('profile landmarks stay anchored to recorded distance and exclude distant places', async ()=>{
+  const {profileLandmarks}=await import('../src/map/profile-places.ts');
+  const points=[{lat:18.59,lon:98.48,distance:0}];
+  const near={category:'viewpoint',name:{th:'จุดชมวิว',en:'Lookout'},point:[98.49,18.59]};
+  const far={category:'viewpoint',name:{th:'ไกล',en:'Far'},point:[99,19]};
+  const packs=[{pins:[near,far]}];
+  assert.deepEqual(profileLandmarks(points,packs,'th'),[]);
+  const passing={lat:18.59,lon:98.49,distance:1050};
+  points.push(passing);
+  assert.deepEqual(profileLandmarks(points,packs,'th'),[{name:'จุดชมวิว',point:passing,offset:0}]);
+  assert.deepEqual(profileLandmarks(points,packs,'en'),[{name:'Lookout',point:passing,offset:0}]);
+});

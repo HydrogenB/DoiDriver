@@ -6,10 +6,11 @@ const night=()=>document.documentElement.dataset.theme==='dark';
 import { t, locale, chooseLanguage, updateLanguage, countryAt } from '../src/i18n.ts';
 import {currentPark} from '../src/core/parks.ts';
 import {showMarkers} from '../src/map/markers.ts';
+import {profileLandmarks} from '../src/map/profile-places.ts';
 import {installBundledAreas,installedAreas,areaSlots,pinAreas} from '../src/areas/install.ts';
 import {prepareCache, terrainAttribution} from '../src/map/cache.ts';
 import {terrainRequest} from '../src/map/terrain.ts';
-import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints } from './trip.js';
+import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints, distanceBetween } from './trip.js';
 import { integer, meters, kilometers } from '../src/format.ts';
 
 const byId = id => document.getElementById(id);
@@ -132,6 +133,7 @@ function render() {
     heading: good && Number.isFinite(point?.heading) ? point.heading : null,
     offlineReady,
     profilePoint,
+    profilePlace: profilePoint ? localProfilePlace(active.points,profilePoint) : null,
     profileSeekable:hasProfile(active.points),
     grade: gradeValue(),
     speed: demo ? '36' : good && Number.isFinite(point?.speed) ? integer.format(point.speed * 3.6) : '—',
@@ -365,6 +367,13 @@ function clearProfile() {
   render();
 }
 
+function localProfilePlace(points,point) {
+  const nearby = profileLandmarks(points,areas,locale)
+    .filter(label=>Math.abs(label.point.distance-point.distance)<=100 && distanceBetween(point,label.point)<=150)
+    .sort((a,b)=>Math.abs(a.point.distance-point.distance)-Math.abs(b.point.distance-point.distance));
+  return nearby[0]?.name ?? null;
+}
+
 function drawProfile(active) {
   const points = active.points;
   const data = points.filter(point=>Number.isFinite(point.altitude));
@@ -376,7 +385,8 @@ function drawProfile(active) {
   const low = data.reduce((a,b)=>a.altitude<=b.altitude?a:b);
   const floor = Math.floor(low.altitude/20)*20;
   const ceiling = Math.max(floor+40,Math.ceil(peak.altitude/20)*20);
-  const left = 54, right = width-14, top = 13, bottom = height-24;
+  const landmarks=profileLandmarks(points,areas,locale);
+  const left = 54, right = width-14, top = 13, bottom = height-(landmarks.length?41:24);
   if (right<=left || bottom<=top) return;
   const start = points[0].distance;
   const span = Math.max(1,active.distance-start);
@@ -398,6 +408,30 @@ function drawProfile(active) {
   ctx.fillText(kilometers(start)+' '+t('km'),left,height-4);
   ctx.textAlign = 'right';
   ctx.fillText(kilometers(active.distance)+' '+t('km'),right,height-4);
+  let lastLabelEnd=0;
+  ctx.textAlign='center';
+  const labelWidth=Math.min(106,(right-left)/2);
+  const maxLabels=width<420?2:4;
+  let drawn=0;
+  for(const landmark of [...landmarks].sort((a,b)=>a.point.distance-b.point.distance)){
+    if(drawn>=maxLabels)break;
+    const tick=x(landmark.point);
+    const mid=Math.max(left+labelWidth/2,Math.min(right-labelWidth/2,tick));
+    if(mid-labelWidth/2<lastLabelEnd+8)continue;
+    ctx.beginPath();ctx.moveTo(tick,bottom);ctx.lineTo(tick,bottom+5);ctx.stroke();
+    const name=landmark.name;
+    const graphemes=typeof Intl.Segmenter==='function'
+      ? Array.from(new Intl.Segmenter(locale).segment(name),part=>part.segment) : Array.from(name);
+    let visible=name;
+    while(graphemes.length&&ctx.measureText(visible).width>labelWidth){
+      graphemes.pop();
+      visible=graphemes.join('')+'…';
+    }
+    ctx.fillText(visible,mid,bottom+17,labelWidth);
+    lastLabelEnd=mid+labelWidth/2;
+    drawn++;
+  }
+
   const fill = ctx.createLinearGradient(0,top,0,bottom);
   fill.addColorStop(0,dark?'#65bc8159':'#38a37460');
   fill.addColorStop(1,dark?'#65bc8109':'#38a37408');

@@ -32,6 +32,7 @@ export type Snapshot = Readonly<{
   heading: number | null;
   profilePoint: {distance:number; altitude:number; utcMs?:number; grade?:number|null; speed?:number|null}|null;
   profileSeekable: boolean;
+  profilePlace: string|null;
   distance: number;
   count: number;
   low: number | null;
@@ -401,6 +402,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
             <span>{kilometers(s.profilePoint.distance)} {t('km')}</span>
             {s.profilePoint.utcMs!=null&&<time>{new Date(s.profilePoint.utcMs).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</time>}
             {s.profilePoint.grade!=null&&<span>{percent.format(Math.round(s.profilePoint.grade))}%</span>}
+            {s.profilePlace&&<span>{t('profileNear')} {s.profilePlace}</span>}
             {s.profilePoint.speed!=null&&<span>{integer.format(s.profilePoint.speed*3.6)} km/h</span>}
           </output>:<span className="profile-legend"><span>↗ {t('up')}</span><span>↘ {t('down')}</span><span>● {t('high')}</span></span>}
           {s.profilePoint&&(!onMap||level===2)&&<button className="button secondary" onClick={()=>{
