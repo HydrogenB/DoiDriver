@@ -130,9 +130,11 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
     }
     await page.waitForSelector('#park-name');
     assert.equal(await page.textContent('#park-name strong'),area.parks[0].name[language]);
-    const translation=page.locator('#park-name .park-translation');
-    if(language==='th')assert.equal(await translation.textContent(),area.parks[0].name.en);
-    else assert.equal(await translation.count(),0);
+    assert.equal(await page.textContent('#park-name'),area.parks[0].name[language]);
+    const viewpoint=page.locator('.poi.viewpoint').filter({
+      hasText:language==='th'?'จุดชมวิวน้ำตกสิริธาร':'Sirithan Waterfall viewing platform'
+    });
+    assert.equal(await viewpoint.count(),1);
     assert.equal(await page.locator('#park-name strong').evaluate(el=>getComputedStyle(el).color),'rgb(255, 200, 97)');
     const name=await page.locator('#park-name').boundingBox();
     const compass=await page.locator('.compass').boundingBox();

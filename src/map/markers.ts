@@ -31,9 +31,24 @@ export function savePinVisibility(visibility:PinVisibility){
   catch{ /* Keep the current session's preferences. */ }
 }
 
+const thaiPinNames:Readonly<Record<string,string>>={
+  // Thai name used by the Department of Mineral Resources' Chiang Mai survey.
+  'Sirithan Waterfall viewing platform':'จุดชมวิวน้ำตกสิริธาร',
+  'Sunset viewpoint':'จุดชมพระอาทิตย์ตก',
+  'Waterfall view to East':'จุดชมวิวน้ำตกทางทิศตะวันออก'
+};
+
+export function localizedPinName(pin:Pin,language:Locale=locale){
+  if(language==='th'){
+    if(/\p{Script=Thai}/u.test(pin.name.th))return pin.name.th;
+    return thaiPinNames[pin.name.en]??thaiPinNames[pin.name.th]??'';
+  }
+  return /\p{Script=Latin}/u.test(pin.name.en) ? pin.name.en : '';
+}
+
 export function pinLabel(pin:Pin,language:Locale=locale){
   const kind=t(pin.kind??pin.category,language);
-  const name=pin.name[language]||pin.name.th||pin.name.en;
+  const name=localizedPinName(pin,language);
   return name && name!==kind ? kind+' · '+name : kind;
 }
 
@@ -50,9 +65,10 @@ export function showMarkers(map:MapLibreMap,pack:AreaPack,visibility:PinVisibili
     path.setAttribute('d',symbols[pin.category]);
     svg.append(path);
     element.append(svg);
-    if(pin.category==='viewpoint' && (pin.name.th||pin.name.en)){
+    const name=localizedPinName(pin);
+    if(pin.category==='viewpoint' && name){
       const caption=document.createElement('span');
-      caption.textContent=pin.name[locale]||pin.name.th||pin.name.en;
+      caption.textContent=name;
       element.append(caption);
     }
     element.onclick=()=>{

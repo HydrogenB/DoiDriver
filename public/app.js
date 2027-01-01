@@ -13,7 +13,7 @@ import {profileAxisCandidates, profileLandmarks} from '../src/map/profile-places
 import {installBundledAreas,installedAreas,areaSlots,pinAreas} from '../src/areas/install.ts';
 import {prepareCache, terrainAttribution} from '../src/map/cache.ts';
 import {terrainRequest} from '../src/map/terrain.ts';
-import {retryTile,roadTileRequest} from '../src/map/tile-retry.ts';
+import {retryTile,roadTileRequest,waitForTileView} from '../src/map/tile-retry.ts';
 import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints, distanceBetween, travelHeading } from './trip.js';
 import { integer, meters, kilometers } from '../src/format.ts';
 
@@ -246,7 +246,7 @@ function initMap() {
     maplibregl.addProtocol('doi', (request,controller) => retryTile(
       () => terrainRequest(request,controller,state => {
         if (mapRef.current === map) byId('map').dataset.terrain = state;
-      }), controller.signal, visible));
+      },()=>waitForTileView(controller.signal,visible)), controller.signal, visible));
     maplibregl.addProtocol('doi-road',(request,controller)=>roadTileRequest(request,controller,visible));
     const map = mapRef.current = new maplibregl.Map({
       container: 'map', attributionControl: false,
@@ -413,8 +413,15 @@ function centerMap(point, duration) {
   if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
   else map.easeTo({ ...camera, duration });
 }
+let pendingMapRecovery=false;
 function recoverMap() {
   const map=mapRef.current;
+  if (map && (document.hidden || byId('details')?.dataset.page!=='map')) {
+    pendingMapRecovery=true;
+    render();
+    return;
+  }
+  pendingMapRecovery=false;
   if (map?.getLayer('osm') && map.getLayoutProperty('osm','visibility')==='none') {
     map.setLayoutProperty('osm','visibility','visible');
   }
@@ -901,7 +908,11 @@ export const actions = {
   },
   choosePin: pin => { activePin = {...activePin,pin}; render(); },
   dismissPin: () => { activePin = null; render(); },
-  resizeMap:()=>mapRef.current?.resize(),
+  resizeMap:()=>{
+    document.dispatchEvent(new Event('doidriver:map-view'));
+    mapRef.current?.resize();
+    if (pendingMapRecovery && navigator.onLine) recoverMap();
+  },
   settleMap:()=>{if (pendingCenter && following) centerMap(mapPoint(),0);},
   refreshVehicle: render,
   theme: value => { chooseTheme(value); render(); },
@@ -952,6 +963,7 @@ export function start(ref, onSnapshot, options = {}) {
       syncHeadingWatch();
       return;
     }
+    if (pendingMapRecovery && navigator.onLine) recoverMap();
     if (hiddenAt !== null) {
       following = true;
       profilePoint = null;

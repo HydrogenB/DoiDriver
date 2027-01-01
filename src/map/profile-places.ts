@@ -1,6 +1,7 @@
 import {distanceBetween} from '../../public/trip.js';
 import type {AreaPack} from '../areas/install';
 import type {Locale} from '../i18n';
+import {localizedPinName} from './markers';
 
 type RoutePoint = {lat:number;lon:number;distance:number};
 type Landmark = {name:string;lat:number;lon:number;point?:RoutePoint;offset:number};
@@ -18,7 +19,7 @@ export function profileLandmarks(points:readonly RoutePoint[],packs:readonly Are
     const labels:Landmark[]=[];
     for(const pack of packs)for(const pin of pack.pins){
       if(pin.category!=='viewpoint'&&pin.kind!=='gate')continue;
-      const name=pin.name[language]||pin.name.th||pin.name.en;
+      const name=localizedPinName(pin,language);
       if(name)labels.push({name,lon:pin.point[0],lat:pin.point[1],offset:nearMeters});
     }
     cache={points,packs,language,checked:0,labels};

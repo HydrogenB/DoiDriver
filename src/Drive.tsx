@@ -8,7 +8,7 @@ import {share,canShare} from './archive/share';
 import {Replay} from './Replay';
 import { History } from './History';
 import type { TripSnapshot } from './recorder/web';
-import {pinCategories,pinLabel,type PinVisibility} from './map/markers';
+import {pinCategories,pinLabel,localizedPinName,type PinVisibility} from './map/markers';
 import type { Pin } from './areas/install';
 import { terrainAttribution } from './map/cache';
 import { distanceBetween } from '../public/trip.js';
@@ -119,7 +119,7 @@ function Compass({ heading, good }: Pick<Snapshot, 'heading' | 'good'>) {
 function PinDetails({snapshot:s,choose,close}:{snapshot:Snapshot;choose:(pin:Pin)=>void;close:()=>void}) {
   if (!s.activePin) return null;
   const {pin,choices}=s.activePin;
-  const name=pin.name[locale]||pin.name.th||pin.name.en;
+  const name=localizedPinName(pin);
   const point=pin.access?.point;
 
   return <section id="pin-details" className="panel" aria-labelledby="pin-name">
@@ -273,11 +273,8 @@ function MapPins({visibility,toggle}:{visibility:PinVisibility;toggle:DriveProps
 }
 
 function ParkSign({id,name}:{id:'park-name'|'boundary-name';name:ParkName}){
-  const title=name[locale]||name.th||name.en;
-  const subtitle=locale==='th'&&name.th&&name.en!==name.th ? name.en : '';
   return <span id={id} className="place-label park-sign" aria-live="polite">
-    <strong>{title}</strong>
-    {subtitle&&<span className="park-translation" lang="en">{subtitle}</span>}
+    <strong>{name[locale]||t('park')}</strong>
   </span>;
 }
 
