@@ -67,9 +67,8 @@ class UpdatePlugin : Plugin() {
 
     private fun download(call: PluginCall, version: Int) {
         Thread({
-            val folder = File(context.cacheDir, "DoiDriverUpdates")
-            folder.mkdirs()
-            val apk = File(folder, "update.apk")
+            val apk = UpdateFinishedReceiver.updateFile(context)
+            apk.parentFile?.mkdirs()
             try {
                 fetch(version, apk)
                 validate(apk, version)
@@ -84,10 +83,12 @@ class UpdatePlugin : Plugin() {
                                 val install = Intent(Intent.ACTION_VIEW)
                                     .setDataAndType(uri, "application/vnd.android.package-archive")
                                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                UpdateFinishedReceiver.markPending(context, version)
                                 activity.startActivity(install)
                                 working.set(false)
                                 call.resolve()
                             } catch (error: Exception) {
+                                UpdateFinishedReceiver.clearPending(context)
                                 apk.delete()
                                 fail(call, "updateFailed")
                             }

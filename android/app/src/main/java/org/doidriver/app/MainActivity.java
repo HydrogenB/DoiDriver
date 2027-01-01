@@ -10,4 +10,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(UpdatePlugin.class);
         super.onCreate(savedInstanceState);
     }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        UpdateFinishedReceiver.onAppVisible(this);
+    }
 }

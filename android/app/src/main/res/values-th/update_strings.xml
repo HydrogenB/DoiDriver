@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_channel">การอัปเดตแอป</string>
+    <string name="update_completed">อัปเดต DoiDriver แล้ว</string>
+    <string name="update_open">แตะเพื่อเปิด DoiDriver</string>
+</resources>
