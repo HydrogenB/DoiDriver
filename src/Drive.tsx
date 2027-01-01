@@ -30,6 +30,8 @@ export type Snapshot = Readonly<{
   grade: number | null;
   speed: string;
   heading: number | null;
+  profilePoint: {distance:number; altitude:number; utcMs?:number; grade?:number|null; speed?:number|null}|null;
+  profileSeekable: boolean;
   distance: number;
   count: number;
   low: number | null;
@@ -74,6 +76,8 @@ export type DriveProps = {
     retry(): void;
     paint(): void;
     profile(): void;
+    inspectProfile(fraction:number): void;
+    clearProfile(): void;
   };
 };
 
@@ -203,6 +207,11 @@ function RecordingReplay({snapshot,actions}:DriveProps){
   </section>;
 }
 
+function seekProfile(event:PointerEvent<HTMLInputElement>, inspect:(fraction:number)=>void){
+  const {left,width}=event.currentTarget.getBoundingClientRect();
+  inspect((event.clientX-left)/Math.max(1,width));
+}
+
 export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const details = useRef<HTMLElement>(null);
   const [page,setPage]=useState<'map'|'details'|'myTrip'|'more'>('map');
@@ -215,6 +224,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const inTrip=page==='myTrip'&&tripDetail&&!s.recording&&!s.demo&&!!s.history.length;
   const title=t(onMap||inTrip?'details':page==='details'?'profileTab':page);
   function go(next:typeof page){
+    actions.clearProfile();
     drag.current=null;
     const panel=details.current!;
     panel.style.removeProperty('--drag-height');
@@ -362,7 +372,38 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       </section>
       <section id="profile" tabIndex={-1} className="panel" aria-label={t('chart')}>
         <div className="panel-head"><Icon name="mountain"/><div><h2>{t('elevation')}</h2><p>{t('recorded')}</p></div></div>
-        <div className="chart-wrap"><canvas id="chart" role="img" aria-label={t('profile')}/><p id="chart-empty">{t('empty')}</p></div>
+        <div className="chart-wrap">
+          <canvas id="chart" role="img" aria-label={t('profile')}/>
+          <p id="chart-empty">{t('empty')}</p>
+          {s.profileSeekable&&<input type="range" className="profile-seek" min={0} max={1000}
+            value={s.profilePoint?Math.round(s.profilePoint.distance/Math.max(1,s.distance)*1000):1000}
+            aria-label={t('profileInspect')}
+            aria-valuetext={s.profilePoint?kilometers(s.profilePoint.distance)+' '+t('km')+' · '+meters(s.profilePoint.altitude):t('profileLatest')}
+            onChange={event=>actions.inspectProfile(event.currentTarget.valueAsNumber/1000)}
+            onPointerDown={event=>{
+              if(!event.isPrimary||event.button!==0)return;
+              event.preventDefault();
+              event.currentTarget.focus({preventScroll:true});
+              event.currentTarget.setPointerCapture(event.pointerId);
+              seekProfile(event,actions.inspectProfile);
+            }}
+            onPointerMove={event=>{
+              if(event.currentTarget.hasPointerCapture(event.pointerId))seekProfile(event,actions.inspectProfile);
+            }}/>}
+        </div>
+        {s.profileSeekable&&<div className="profile-meta">
+          {s.profilePoint?<output className="profile-value">
+            <strong>{meters(s.profilePoint.altitude)}</strong>
+            <span>{kilometers(s.profilePoint.distance)} {t('km')}</span>
+            {s.profilePoint.utcMs!=null&&<time>{new Date(s.profilePoint.utcMs).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</time>}
+            {s.profilePoint.grade!=null&&<span>{percent.format(Math.round(s.profilePoint.grade))}%</span>}
+            {s.profilePoint.speed!=null&&<span>{integer.format(s.profilePoint.speed*3.6)} km/h</span>}
+          </output>:<span className="profile-legend"><span>↗ {t('up')}</span><span>↘ {t('down')}</span><span>● {t('high')}</span></span>}
+          {s.profilePoint&&(!onMap||level===2)&&<button className="button secondary" onClick={()=>{
+            setTripDetail(false);setPage('map');setLevel(1);
+          }}>{t('profileMap')}</button>}
+          {s.profilePoint&&<button className="button secondary" onClick={actions.clearProfile}>{t('profileLatest')}</button>}
+        </div>}
         <div className="summary"><div>{t('low')} <strong id="low">{meters(s.low)}</strong></div><div>{t('high')} <strong id="high">{meters(s.high)}</strong></div></div>
       </section>
       {onMap&&level===2 && <LivePhoto snapshot={s}/>}

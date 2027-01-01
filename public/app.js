@@ -38,6 +38,7 @@ let screenLock = null;
 let following = true;
 let locating = false;
 let devicePosition = null;
+let profilePoint = null;
 let locationDot;
 
 let gpsState = 'idle';
@@ -95,8 +96,8 @@ function drawPins(map) {
 }
 
 const currentTrip = () => demo ?? trip;
-const mapPoint = () => demo || recorder?.recording ? currentPoint() : devicePosition ?? currentPoint();
-const vehiclePoint = () => !demo && !recorder?.recording && devicePosition ? null : currentPoint();
+const mapPoint = () => profilePoint ?? (demo || recorder?.recording ? currentPoint() : devicePosition ?? currentPoint());
+const vehiclePoint = () => profilePoint ?? (!demo && !recorder?.recording && devicePosition ? null : currentPoint());
 const currentPoint = () => demo ? demo.points.at(-1) : position ?? trip.points.at(-1);
 const mapAvailable = () => !mapFailed;
 const goodFix = () => recorder?.recording && position && fresh(lastFixAt, performance.now());
@@ -130,6 +131,8 @@ function render() {
     gpsAltitude: point?.altitude ?? null,
     heading: good && Number.isFinite(point?.heading) ? point.heading : null,
     offlineReady,
+    profilePoint,
+    profileSeekable:hasProfile(active.points),
     grade: gradeValue(),
     speed: demo ? '36' : good && Number.isFinite(point?.speed) ? integer.format(point.speed * 3.6) : '—',
     distance: active.distance, count: active.points.length, low: active.low, high: active.high,
@@ -259,7 +262,7 @@ function updateMap() {
   });
   if (point) {
     const element=marker.getElement();
-    element.setAttribute('aria-label',t('currentPosition'));
+    element.setAttribute('aria-label',t(profilePoint?'profileInspect':'currentPosition'));
     element.dataset.kind=vehicle.kind;
     element.style.color=color(vehicle.paint);
     marker.setLngLat([point.lon, point.lat]).addTo(map);
@@ -274,7 +277,8 @@ function centerMap(point, duration) {
   const panel = byId('details');
   pendingCenter = panel?.dataset.page !== 'map' || panel.dataset.level === '2';
   if (pendingCenter) return;
-  const camera = { center: [point.lon, point.lat], zoom: 15, pitch: 65, bearing: point.heading ?? map.getBearing() };
+  const camera = profilePoint === point ? { center: [point.lon, point.lat] } :
+    { center: [point.lon, point.lat], zoom: 15, pitch: 65, bearing: point.heading ?? map.getBearing() };
   if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
   else map.easeTo({ ...camera, duration });
 }
@@ -333,46 +337,112 @@ function drawTrace(active) {
   const last = points.at(-1);
   drawVehicle(ctx,x(last),y(last),38,last.heading??0);
 }
+function hasProfile(points) {
+  let found = 0;
+  return points.some(point=>Number.isFinite(point.altitude) && ++found === 2);
+}
+
+function inspectProfile(fraction) {
+  const {points,distance} = currentTrip();
+  if (!points.length) return;
+  const target = points[0].distance + Math.max(0,Math.min(1,fraction)) *
+    Math.max(1,distance-points[0].distance);
+  let nearest = null;
+  for (const point of points) {
+    if (!Number.isFinite(point.altitude)) continue;
+    if (!nearest || Math.abs(point.distance-target) <= Math.abs(nearest.distance-target)) nearest = point;
+  }
+  if (!nearest || nearest === profilePoint) return;
+  profilePoint = nearest;
+  centerMap(profilePoint,0);
+  render();
+}
+
+function clearProfile() {
+  if (!profilePoint) return;
+  profilePoint = null;
+  if (following) centerMap(mapPoint(),0);
+  render();
+}
+
 function drawProfile(active) {
-  const data = active.points.filter(point => Number.isFinite(point.altitude));
+  const points = active.points;
+  const data = points.filter(point=>Number.isFinite(point.altitude));
   byId('chart-empty').hidden = data.length >= 2;
   const size = surface(byId('chart'));
   if (!size || data.length < 2) return;
-  const { ctx, width, height } = size;
-  const floor = Math.floor(Math.min(...data.map(point => point.altitude)) / 20) * 20;
-  const ceiling = Math.max(floor + 40, Math.ceil(Math.max(...data.map(point => point.altitude)) / 20) * 20);
-  const left = 55, right = width - 18, top = 19, bottom = height - 30;
-  const start = active.points[0].distance;
-  const span = Math.max(1, active.distance - start);
-  const x = point => left + (point.distance - start) / span * (right - left);
-  const y = point => bottom - (point.altitude - floor) / (ceiling - floor) * (bottom - top);
-  ctx.font = '12px "Noto Sans","Noto Sans Thai",sans-serif';
-  ctx.fillStyle = night() ? '#afc9b9' : '#4c6259';
-  ctx.strokeStyle = '#d7dfd4';
-  for (let i = 0; i <= 4; i++) {
-    const level = floor + (ceiling - floor) * i / 4;
-    const row = y({ altitude: level });
-    ctx.beginPath();
-    ctx.moveTo(left, row);
-    ctx.lineTo(right, row);
-    ctx.stroke();
-    ctx.fillText(meters(level), 0, row + 4);
+  const {ctx,width,height} = size;
+  const peak = data.reduce((a,b)=>a.altitude>=b.altitude?a:b);
+  const low = data.reduce((a,b)=>a.altitude<=b.altitude?a:b);
+  const floor = Math.floor(low.altitude/20)*20;
+  const ceiling = Math.max(floor+40,Math.ceil(peak.altitude/20)*20);
+  const left = 54, right = width-14, top = 13, bottom = height-24;
+  if (right<=left || bottom<=top) return;
+  const start = points[0].distance;
+  const span = Math.max(1,active.distance-start);
+  const x = point=>left+(point.distance-start)/span*(right-left);
+  const y = point=>bottom-(point.altitude-floor)/(ceiling-floor)*(bottom-top);
+  const dark = night();
+  const up = dark?'#8ce2b0':'#087251';
+  const down = dark?'#a4d0fa':'#236b9d';
+  const gold = dark?'#ffce65':'#ad690b';
+  ctx.font = '11px "Noto Sans Thai","Noto Sans",sans-serif';
+  ctx.strokeStyle = dark?'#bad4c222':'#102c271e';
+  ctx.fillStyle = dark?'#b5cec0':'#415d52';
+  for (let i=0;i<=2;i++) {
+    const altitude = floor+(ceiling-floor)*i/2;
+    const row = y({altitude});
+    ctx.beginPath();ctx.moveTo(left,row);ctx.lineTo(right,row);ctx.stroke();
+    ctx.fillText(meters(altitude),0,row+4,left-5);
   }
-  ctx.fillText(kilometers(start) + ' ' + t('km'), left, height - 8);
+  ctx.fillText(kilometers(start)+' '+t('km'),left,height-4);
   ctx.textAlign = 'right';
-  ctx.fillText(kilometers(active.distance) + ' ' + t('km'), right, height - 8);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = night() ? '#82e3ad' : '#08644f';
-  let previous = null;
-  for (const point of active.points) {
-    if (previous?.segment === point.segment && Number.isFinite(point.altitude)) {
-      ctx.beginPath();
-      ctx.moveTo(x(previous), y(previous));
-      ctx.lineTo(x(point), y(point));
-      ctx.stroke();
+  ctx.fillText(kilometers(active.distance)+' '+t('km'),right,height-4);
+  const fill = ctx.createLinearGradient(0,top,0,bottom);
+  fill.addColorStop(0,dark?'#65bc8159':'#38a37460');
+  fill.addColorStop(1,dark?'#65bc8109':'#38a37408');
+  const runs = [];
+  let run = [];
+  for (const point of points) {
+    if (!Number.isFinite(point.altitude) || (run.length && run.at(-1).segment !== point.segment)) {
+      if (run.length) runs.push(run);
+      run = [];
     }
-    previous = Number.isFinite(point.altitude) ? point : null;
+    if (Number.isFinite(point.altitude)) run.push(point);
   }
+  if (run.length) runs.push(run);
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  for (const samples of runs) {
+    if (samples.length<2) continue;
+    ctx.fillStyle=fill;
+    ctx.beginPath();
+    ctx.moveTo(x(samples[0]),bottom);
+    for (const point of samples) ctx.lineTo(x(point),y(point));
+    ctx.lineTo(x(samples.at(-1)),bottom);
+    ctx.closePath();ctx.fill();
+    for (let i=1;i<samples.length;i++) {
+      const a=samples[i-1], b=samples[i];
+      ctx.strokeStyle=b.altitude>=a.altitude?up:down;
+      ctx.beginPath();ctx.moveTo(x(a),y(a));ctx.lineTo(x(b),y(b));ctx.stroke();
+    }
+  }
+  ctx.fillStyle=up;
+  for (const endpoint of [data[0],data.at(-1)]) {
+    ctx.beginPath();ctx.arc(x(endpoint),y(endpoint),3,0,Math.PI*2);ctx.fill();
+  }
+  ctx.fillStyle=gold;
+  ctx.beginPath();ctx.arc(x(peak),y(peak),4,0,Math.PI*2);ctx.fill();
+  const point=profilePoint??data.at(-1);
+  if (profilePoint) {
+    ctx.strokeStyle=dark?'#f1fff4':'#183a30';
+    ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(x(point),top);ctx.lineTo(x(point),bottom);ctx.stroke();
+  }
+  ctx.fillStyle=dark?'#f1fff4':'#183a30';
+  ctx.beginPath();ctx.arc(x(point),y(point),5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=dark?'#19372c':'#f5fff8';
+  ctx.beginPath();ctx.arc(x(point),y(point),2.5,0,Math.PI*2);ctx.fill();
 }
 
 async function keepScreenOn() {
@@ -385,6 +455,7 @@ async function keepScreenOn() {
   } catch {}
 }
 function toggleDemo() {
+  profilePoint = null;
   demo = demo ? null : demoTrip();
   if (demo) demo.points.at(-1).heading = 0;
   render();
@@ -401,7 +472,7 @@ function follow() {
 }
 
 function paintDeviceLocation(map) {
-  if (!devicePosition || demo || recorder?.recording) {
+  if (!devicePosition || profilePoint || demo || recorder?.recording) {
     locationDot?.remove();
     locationDot = undefined;
     return;
@@ -461,12 +532,13 @@ function project(state) {
   locationDot=undefined;
   position = {lat:fix.lat,lon:fix.lon,altitude:m.altitude,altitudeRef:fix.altitudeRef,verticalAccuracy:fix.verticalAccuracyM,
     heading:m.continuousHeading,speed:m.kmh === null ? null : m.kmh/3.6,accuracy:fix.accuracyM,
-    segment:fix.segmentId,distance:m.distance};
+    segment:fix.segmentId,distance:m.distance,utcMs:fix.utcMs,grade:m.grade};
   trip.points.push(position);
   Object.assign(trip,{distance:m.distance,low:m.low,high:m.high,segment:fix.segmentId});
 }
 
 function clearTrip() {
+  profilePoint = null;
   trip = emptyTrip();
   live = initialState();
   position = null;
@@ -547,7 +619,7 @@ function onEvent({state,received,error,more,attached}) {
     lastFixAt = received;
     if (fresh(received,performance.now())) updateLanguage(countryAt(position.lat,position.lon));
     gpsState = 'accuracy';
-    if (following) centerMap(position,600);
+    if (following && !profilePoint) centerMap(position,600);
   } else if (error === 'signal') {
     parkFixes = [];
     gpsState = 'retryGps';
@@ -628,6 +700,7 @@ export const actions = {
   select: id => control(() => load(id)),
   finish: () => control(async () => { await recorder.closeInterrupted(selected); await refresh(selected); }),
   reset, follow, retry: recoverMap, paint,
+  inspectProfile, clearProfile,
   profile: () => drawProfile(currentTrip())
 };
 

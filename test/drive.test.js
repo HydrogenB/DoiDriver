@@ -322,3 +322,34 @@ test('opens at current location with GPS permission and leaves recording stopped
   await marker.waitFor();
   assert.equal(await page.getAttribute('#record','data-active'),'false');
 });
+
+
+test('dragging the elevation graph moves the map to a recorded point and restores latest', async t=>{
+  const {browser,url} = await launch(t);
+  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844},reducedMotion:'reduce'});
+  await page.route(/^https:/,route=>route.abort());
+  await page.goto(url);
+  await page.evaluate(()=>{
+    const Original=window.maplibregl.Map;
+    window.maplibregl.Map=class extends Original {
+      constructor(options){super(options);window.testMap=this;}
+    };
+  });
+  await page.click('#welcome-skip');
+  await page.waitForSelector('#record:enabled');
+  await page.evaluate(()=>dispatchEvent(new Event('doidriver:test-demo')));
+  await page.click('#pull-up');
+  const scrub=page.locator('.profile-seek');
+  const rect=await scrub.boundingBox();
+  await page.mouse.move(rect.x+rect.width*.15,rect.y+25);
+  await page.mouse.down();
+  await page.mouse.move(rect.x+rect.width*.5,rect.y+25,{steps:4});
+  await page.mouse.up();
+  await page.waitForSelector('.profile-value');
+  const center=await page.evaluate(()=>window.testMap.getCenter().lat);
+  assert.ok(center>18.579 && center<18.594);
+  assert.equal(await page.getAttribute('#record','data-active'),'false');
+  await page.locator('.profile-meta button').last().click();
+  await page.waitForFunction(()=>Math.abs(window.testMap.getCenter().lat-18.594)<.00001);
+  assert.equal(await page.locator('.profile-value').count(),0);
+});
