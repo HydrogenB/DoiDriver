@@ -11,6 +11,8 @@ export type Summary = {
   high:number|null;
   maxGrade:number|null;
   ascent:number;
+  descent:number;
+  hasElevationPair:boolean;
   routes:Point[][];
 };
 
@@ -31,8 +33,13 @@ const finite = (value:number|null)=>Number.isFinite(value) ? value : null;
 // and ascent, without resetting the grade window at midnight.
 export function summarize(trips:TripSnapshot[],month?:string):Summary {
   const [start,end] = bounds(month);
-  const sum:Summary = {month,tripCount:0,distance:0,driveMs:0,high:null,maxGrade:null,ascent:0,routes:[]};
+  const sum:Summary = {month,tripCount:0,distance:0,driveMs:0,high:null,maxGrade:null,ascent:0,descent:0,hasElevationPair:false,routes:[]};
   const seen = new Set<string>();
+  function elevationChange(delta:number){
+    sum.hasElevationPair=true;
+    sum.ascent+=Math.max(0,delta);
+    sum.descent+=Math.max(0,-delta);
+  }
   function height(h:number|null) {
     if (h!==null) sum.high = Math.max(sum.high??h,h);
   }
@@ -64,7 +71,7 @@ export function summarize(trips:TripSnapshot[],month?:string):Summary {
         route.push({lat:p.lat,lon:p.lon});
         sum.distance+=Math.max(0,p.distance-prev.distance);
         if (finite(p.altitude)!==null && finite(prev.altitude)!==null)
-          sum.ascent+=Math.max(0,p.altitude!-prev.altitude!);
+          elevationChange(p.altitude!-prev.altitude!);
       }
       continue;
     }
@@ -101,7 +108,7 @@ export function summarize(trips:TripSnapshot[],month?:string):Summary {
       if (h!==null && altitude!==null && p.altitudeRef===prev.altitudeRef) {
         height(lerp(h,altitude,a));
         height(lerp(h,altitude,b));
-        sum.ascent+=Math.max(0,altitude-h)*(b-a);
+        elevationChange((altitude-h)*(b-a));
       }
       if (!route.length) {
         route.push(between(prev,p,a));

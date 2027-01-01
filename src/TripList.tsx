@@ -43,12 +43,13 @@ function RouteTile({lines}:{lines:string[]}){
   </svg>;
 }
 
-type DisplaySummary=Pick<Summary,'routes'|'distance'|'driveMs'|'high'>&{lines:string[]};
+type DisplaySummary=Pick<Summary,'routes'|'distance'|'driveMs'|'high'|'ascent'|'descent'|'hasElevationPair'>&{lines:string[]};
 type ReadSummary=(id:string)=>Promise<DisplaySummary|null>;
 function summarizeForList(trip:Awaited<ReturnType<DriveProps['actions']['readTrip']>>):DisplaySummary{
   const summary=tripDetails(trip);
   const endpoints=[summary.routes[0]?.[0],summary.routes.at(-1)?.at(-1)].filter(p=>p!==undefined);
   return {distance:summary.distance,driveMs:summary.driveMs,high:summary.high,
+    ascent:summary.ascent,descent:summary.descent,hasElevationPair:summary.hasElevationPair,
     lines:miniature(summary),routes:endpoints.length?[endpoints]:[]};
 }
 type LocalPlaces=Awaited<ReturnType<typeof localPlaces>>;
@@ -123,7 +124,7 @@ export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open
   const candidates=ordered.filter(item=>!activeMonth||monthKey(item.started)===activeMonth);
   const ids=JSON.stringify(candidates.map(item=>item.id));
   useEffect(()=>{
-    if(!visible||!query||!ids)return;
+    if(!visible)return;
     let cancelled=false;
     const queue=JSON.parse(ids) as string[];
     const worker=async()=>{
@@ -131,7 +132,7 @@ export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open
     };
     void Promise.all([worker(),worker()]);
     return ()=>{cancelled=true;};
-  },[query,ids,read,visible]);
+  },[ids,read,visible]);
   const matches=candidates.filter(item=>{
     if(!query)return true;
     const summary=summaries[item.id];
@@ -141,7 +142,19 @@ export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open
     return [local,date,iso,item.label,item.started===null?t('oldTrip'):''].some(value=>
       typeof value==='string'&&value.toLocaleLowerCase(locale).includes(query));
   });
-  const searching=!!query&&candidates.some(item=>summaries[item.id]===undefined);
+  const pending=candidates.some(item=>summaries[item.id]===undefined);
+  const searching=!!query&&pending;
+  const totals={distance:0,ascent:0,descent:0,elevation:false,readable:0};
+  for(const item of matches){
+    const data=summaries[item.id];
+    if(!data)continue;
+    totals.distance+=data.distance;
+    totals.ascent+=data.ascent;
+    totals.descent+=data.descent;
+    totals.elevation||=data.hasElevationPair;
+    totals.readable++;
+  }
+  const partial=candidates.some(item=>summaries[item.id]===null);
   const months=new Map<string,Item[]>();
   for(const item of matches){
     const key=monthKey(item.started);
@@ -161,6 +174,15 @@ export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open
         {[...monthOptions].map(([key,name])=><option key={key} value={key}>{name}</option>)}
       </select>
     </div>
+    {(matches.length>0||pending)&&<section className="trip-list-totals" aria-labelledby="trip-list-totals-title" aria-busy={pending}>
+      <h3 id="trip-list-totals-title">{t('tripListTotals')}</h3>
+      <dl>
+        <div><dt>{t('distance')}</dt><dd>{pending||!totals.readable?'—':kilometers(totals.distance)+' '+t('km')}</dd></div>
+        <div><dt>{t('ascent')}</dt><dd>{pending||!totals.elevation?'—':meters(totals.ascent)}</dd></div>
+        <div><dt>{t('descent')}</dt><dd>{pending||!totals.elevation?'—':meters(totals.descent)}</dd></div>
+      </dl>
+      {!pending&&partial&&<p>{t('tripListPartial')}</p>}
+    </section>}
     {searching&&<p role="status">{t('tripSearchWorking')}</p>}
     {!searching&&!matches.length&&<p>{t('tripNoResults')}</p>}
     {[...months].map(([key,items])=><section key={key} className="trip-month">

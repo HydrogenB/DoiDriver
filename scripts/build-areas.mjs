@@ -46,7 +46,10 @@ export function describeArea(pack) {
 export async function buildAreas(approvals={}) {
   await mkdir('dist/areas',{recursive:true});
   const manifest=[];
-  for (const id of ['khao-yai','doi-inthanon']) {
+  for (const id of [
+    'khao-yai','doi-inthanon','hat-noppharat-thara-mu-ko-phi-phi','khao-laem-ya-mu-ko-samet',
+    'bua-tong-nam-phu-chet-si','khao-khitchakut','erawan','doi-suthep-pui','khao-sok','khlong-lan'
+  ]) {
     const rejected=[];
     const pack=buildArea(JSON.parse(await readFile('data/'+id+'.json','utf8')),rejected,approvals[id]);
     if (pack.id!==id || rejected.length) throw Error('Quarantine '+id+' '+JSON.stringify(rejected));

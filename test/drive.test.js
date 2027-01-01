@@ -176,8 +176,8 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     assert.equal(await page.evaluate(() => localStorage.getItem('doi-trip-v1')),null);
     assert.equal(await page.textContent('#record-label'), 'หยุดบันทึก');
     await page.click('#record');
-    await page.waitForFunction(() => document.querySelector('#record-label').textContent === 'เริ่มบันทึก');
-    assert.equal(await page.textContent('#record-label'), 'เริ่มบันทึก');
+    await page.waitForFunction(() => document.querySelector('#record-label').textContent === 'บันทึก');
+    assert.equal(await page.textContent('#record-label'), 'บันทึก');
     assert.deepEqual(errors, []);
     await page.close();
   }
@@ -247,7 +247,7 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
   await swipe('#hud',-95);await level(2);
   await swipe('#hud',120);await level(1);
   await swipe('#hud',120);await level(0);
-  for(const tab of ['details-tab','more','myTrip']){
+  for(const tab of ['obd','more','myTrip']){
     await page.click('#'+tab);
     assert.equal(await page.getAttribute('#'+tab,'aria-current'),'page');
     assert.equal(await page.isVisible('#drive'),false);
@@ -285,7 +285,7 @@ test('welcome switches language, requests only on Continue and never starts a tr
   await page.click('#welcome-continue');
   await page.waitForSelector('#record:enabled');
   assert.deepEqual(await page.evaluate(()=>window.requests),['location']);
-  assert.equal(await page.textContent('#record-label'),'Start recording');
+  assert.equal(await page.textContent('#record-label'),'Record');
   for(const [width,height] of [[390,844],[320,568],[740,360]]){
     await page.setViewportSize({width,height});
     const b=await page.locator('#record').boundingBox();
@@ -519,7 +519,7 @@ test('elevation chart names recorded places with location permission denied', as
   assert.ok(await page.evaluate(()=>window.chartText.includes('วัดเกต')&&window.chartText.includes('สันมหาพน')));
 });
 
-test('one elevation graph draws altitude and recorded speed extrema inside the plot', async t=>{
+test('one elevation graph draws altitude extrema and top speed inside the plot', async t=>{
   const {browser,url}=await launch(t);
   const page=await browser.newPage({locale:'th-TH',viewport:{width:360,height:800},reducedMotion:'reduce'});
   await page.route(/^https:/,route=>route.abort());
@@ -547,7 +547,7 @@ test('one elevation graph draws altitude and recorded speed extrema inside the p
   await page.click('#record');
   await page.waitForFunction(()=>window.profileFix&&document.querySelector('#record').dataset.active==='true');
   await page.evaluate(()=>{
-    window.profileFix(0,320,0);
+    window.profileFix(0,320,5);
     window.profileFix(.001,340,10);
     window.profileFix(.002,365,20);
     window.profileFix(.003,350,null);
@@ -555,8 +555,10 @@ test('one elevation graph draws altitude and recorded speed extrema inside the p
   await page.click('#pull-up');
   await page.waitForFunction(()=>document.querySelector('#chart').ariaLabel?.includes('เร็วสุด 72'));
   const labels=await page.evaluate(()=>window.plotText);
-  for(const text of ['ต่ำสุด','สูงสุด','ช้าสุด 0','เร็วสุด 72'])
+  for(const text of ['ต่ำสุด','สูงสุด','เร็วสุด 72'])
     assert.ok(labels.some(label=>label.startsWith(text)),text);
+  assert.ok(labels.includes('18') && labels.includes('72 กม./ชม.'));
+  assert.ok(!labels.some(label=>label.startsWith('ช้าสุด')));
   await page.waitForFunction(()=>window.plotColors.size>=3);
   assert.equal(await page.locator('#profile .summary,#profile .profile-value').count(),0);
 });

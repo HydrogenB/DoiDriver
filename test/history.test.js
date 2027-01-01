@@ -65,9 +65,11 @@ test('history 46B filtered maxima, gap-safe climbing and Thai midnight interpola
   const expected = metrics(data.fixes.slice(0,2));
   data.fixes.push({...data.fixes[3],seq:5,accuracyM:51,altitudeM:9999});
   const total = summarize([data]);
-  assert.deepEqual([total.high,total.maxGrade,total.ascent],[400,expected.grade,10]);
+  assert.deepEqual([total.high,total.maxGrade,total.ascent,total.descent,total.hasElevationPair],
+    [400,expected.grade,10,2,true]);
   const dec = summarize([data],'2026-12'), jan = summarize([data],'2027-01');
   assert.deepEqual([dec.driveMs,dec.ascent,dec.high,jan.driveMs,jan.ascent],[5000,5,15,15000,5]);
+  assert.deepEqual([dec.descent,jan.descent],[0,2]);
   assert.deepEqual(dec.routes[0].at(-1),jan.routes[0][0]);
   assert.ok(Math.abs(dec.distance+jan.distance-total.distance)<1e-6);
   assert.equal(summarize([data],'2027-02').tripCount,0);

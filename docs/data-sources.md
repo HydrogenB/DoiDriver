@@ -39,16 +39,23 @@ npm run build
 node --import tsx --test test/areas.test.js
 ```
 
-The 2026-12-31 check covers extraction, schema and data links. Both packs are
-**unreviewed previews**. No maintainer or field approval is recorded.
+The two original areas were checked on 2026-12-31 and eight additions on 2027-01-01. Checks cover extraction, schema and data links. All ten remain **previews** pending independent field review. Pin counts include road crossings, which are hidden on the map.
 
-| Park relation | POI and road window (west, south, east, north) | Pins | Ways |
+| OSM boundary | POI and road window (west, south, east, north) | Pins | Ways |
 | --- | --- | ---: | ---: |
 | [Khao Yai](https://www.openstreetmap.org/relation/2971358) | 101.33, 14.20, 101.48, 14.55 | 28 | 1450 |
 | [Doi Inthanon](https://www.openstreetmap.org/relation/5625486) | 98.45, 18.43, 98.68, 18.61 | 69 | 723 |
+| [Hat Noppharat Thara–Mu Ko Phi Phi National Park](https://www.openstreetmap.org/relation/2969526) | 98.73, 7.67, 98.86, 8.09 | 120 | 1220 |
+| [Khao Laem Ya–Mu Ko Samet National Park](https://www.openstreetmap.org/relation/3277604) | 101.39, 12.51, 101.49, 12.64 | 35 | 807 |
+| [Khao Khitchakut National Park](https://www.openstreetmap.org/relation/5625532) | 102.08, 12.79, 102.21, 12.93 | 7 | 375 |
+| [Doi Suthep–Pui National Park](https://www.openstreetmap.org/relation/5944548) | 98.84, 18.75, 98.95, 18.92 | 151 | 2076 |
+| [Khlong Lan National Park](https://www.openstreetmap.org/relation/6009652) | 99.22, 16.06, 99.34, 16.21 | 20 | 450 |
+| [Khao Sok National Park](https://www.openstreetmap.org/relation/12095603) | 98.49, 8.85, 98.85, 9.01 | 35 | 499 |
+| [Erawan National Park](https://www.openstreetmap.org/relation/12124530) | 99.07, 14.32, 99.19, 14.43 | 22 | 196 |
+| [Bua Tong Waterfall–Nam Phu Chet Si](https://www.openstreetmap.org/way/920174697) | 99.04, 19.035, 99.13, 19.11 | 6 | 65 |
 
 Each pack includes the full mapped boundary and interior rings. OSM marks
-Doi Inthanon approximate. Polygon POIs use an interior representative point.
+Doi Inthanon and Bua Tong approximate. The latter uses a standalone OSM way and a neutral place name. Separate outer rings are handled individually. Selected named attractions share the camera layer. Polygon POIs use an interior representative point.
 IDs prefixed n, w and r refer to OSM nodes, ways and relations. Derived road
 crossings join the way and relation IDs with their order along the way.
 The selected checkpoint nodes on approach roads are candidates. Crossings
@@ -59,8 +66,7 @@ crossings get access coordinates. No access is guessed from proximity.
 
 Roads are selected whole ways within each window. Consecutive coordinates
 are segments, in traversal order when oneway is true and reversible otherwise.
-Turn rules reference from/to ways and a shared via node. No matching
-restriction relations occurred in these two windows. Coverage excludes
+Turn rules reference from/to ways and a shared via node. Coverage excludes
 roads cut by the window, complex conditional access and via-way routing.
 Do not use these samples for navigation. Map images are separate.
 

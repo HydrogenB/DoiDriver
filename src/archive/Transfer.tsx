@@ -5,6 +5,7 @@ import {t} from '../i18n';
 import {seaLevel} from '../core/fixes';
 import {openTrip,pack,tripFile,tripZip} from './format';
 import {canShare,share} from './share';
+import {nameExport} from './export-name';
 
 function message(e:unknown) {
   if (e instanceof Error && ['archiveVersion','archiveMissing','archiveCollision','archiveSpace','archiveInvalid'].includes(e.message)) return e.message;
@@ -34,9 +35,9 @@ export function ExportTrip({trip,media,includeMedia=false}:{trip:TripSnapshot;me
     try {
       if (ready) await share(ready);
       else {
-        const file=mode==='zip' ? await tripZip(trip) :
-          mode==='both' && media ? await pack([tripFile(trip),media]) :
-          mode==='video' && media ? media : tripFile(trip);
+        const file=mode==='zip' ? nameExport(await tripZip(trip),'trip',trip.trip) :
+          mode==='both' && media ? nameExport(await pack([tripFile(trip),media]),'media-and-gps',trip.trip) :
+          mode==='video' && media ? media : nameExport(tripFile(trip),'gps',trip.trip);
         if (token===generation.current) setReady(file);
       }
     } catch (e) {if (token===generation.current) setError(message(e));}
@@ -44,7 +45,7 @@ export function ExportTrip({trip,media,includeMedia=false}:{trip:TripSnapshot;me
   }
   return <fieldset disabled={busy} className="transfer">
     <label>{t('export')} <select value={mode} onChange={e=>{setReady(undefined);setError('');setMode(e.target.value);}}>
-      <option value="raw">{t('raw')} · trip.json</option>
+      <option value="raw">{t('raw')} · JSON</option>
       <option value="zip">{t('archiveEdit')}</option>
       {media && <option value="video">{mediaLabel} · {media.name}</option>}
       {media && <option value="both">{mediaLabel} + {t('raw')} · ZIP</option>}

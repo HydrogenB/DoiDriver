@@ -145,7 +145,7 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   await page.locator('#library').getByRole('button',{name:'Download',exact:true}).click();
   const {readFile}=await import('node:fs/promises');
   const raw=await download;
-  assert.equal(raw.suggestedFilename(),'trip.json');
+  assert.equal(raw.suggestedFilename(),'DoiDriver_1970-01-01_07-00-01_test_gps.json');
   assert.deepEqual(await openTrip(new File([await readFile(await raw.path())],'trip.json')),make());
   assert.equal(await page.locator('#library input[accept="video/*"]').count(),0);
   await page.context().setOffline(true);

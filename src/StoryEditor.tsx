@@ -3,6 +3,7 @@ import {locale,t} from './i18n';
 import {Icon} from './Icon';
 import {canShare,saveMedia,share} from './archive/share';
 import {ExportTrip} from './archive/Transfer';
+import {nameExport} from './archive/export-name';
 import {duration} from './media/timeline';
 import {paintStoryImage,paintStoryVideo,prepareStoryTerrain,renderStory,storyCamera,storySummary,
   type Crop,type StoryDesign,type StoryVideo} from './media/story';
@@ -17,8 +18,9 @@ type Progress={controller:AbortController;amount:number};
 
 export function StoryEditor({trip,title,summary}:Props){
   const total=duration(trip);
-  const [mode,setMode]=useState<Format>('image');
+  const [mode,setMode]=useState<Format>(total>0?'video':'image');
   const [seconds,setSeconds]=useState<StoryVideo['seconds']>(15);
+  const [advanced,setAdvanced]=useState(false);
   const [use3D,setUse3D]=useState(true);
   const [camera,setCamera]=useState(storyCamera);
   const [range,setRange]=useState({start:0,end:total});
@@ -100,7 +102,7 @@ export function StoryEditor({trip,title,summary}:Props){
     setFile(undefined);setError('');setSaved(false);
   }
   function seek(value:number){setPlaying(false);current.current=value;setNow(value);}
-  function changeMode(format:Format){seek(0);invalidate();setMode(format);}
+  function changeMode(format:Format){if(format===mode)return;seek(0);invalidate();setMode(format);}
   async function photo(file:File|undefined){
     if(!file)return;
     const request=++photoGeneration.current;
@@ -140,7 +142,7 @@ export function StoryEditor({trip,title,summary}:Props){
     try{
       const result=await renderStory(design,mode==='video'?scene:undefined,image,crop,abort.signal,
         amount=>{if(!abort.signal.aborted)setJob({controller:abort,amount});},resolution);
-      if(!abort.signal.aborted)setFile(result);
+      if(!abort.signal.aborted)setFile(nameExport(result,mode==='video'?'story-'+seconds+'s':'story-photo',trip.trip));
     }catch(e){
       if(!abort.signal.aborted)setError(e instanceof Error&&['mediaSettings','archiveSpace','mediaMemory','mediaDecode','storyOfferHD'].includes(e.message)
         ? e.message:'archiveFailed');
@@ -158,6 +160,10 @@ export function StoryEditor({trip,title,summary}:Props){
     }finally{setDelivering(false);}
   }
 
+  const checking=mode==='video'&&validVideo&&terrain===undefined&&use3D;
+  const renderLabel=mode==='image'?t('storyMakeImage'):
+    checking?t('storyCheckingTerrain'):
+    [t('storyMakeVideo'),scene.terrain?'3D':'2D','·',seconds+t('storySeconds')].join(' ');
   return <section className="story-editor" aria-label={t('storyCreate')}>
     <fieldset disabled={locked} className="story-controls">
       <div className="trip-tabs" role="group" aria-label={t('export')}>
@@ -175,23 +181,20 @@ export function StoryEditor({trip,title,summary}:Props){
           {image&&<button type="button" className="button secondary" onClick={()=>{photoGeneration.current++;setImage(undefined);invalidate();}}>{t('storyGradient')}</button>}
         </div>
         {image&&<div className="story-sliders">
-          {(['zoom','x','y'] as const).map((key,index)=><label key={key}>{t(['storyZoom','storyCropX','storyCropY'][index])}
-            <input type="range" min={key==='zoom'?1:0} max={key==='zoom'?3:1} step={.01} value={crop[key]}
-              onChange={event=>{invalidate();setCrop({...crop,[key]:event.currentTarget.valueAsNumber});}}/></label>)}
+          <label>{t('storyZoom')}
+            <input type="range" min={1} max={3} step={.01} value={crop.zoom}
+              onChange={event=>{invalidate();setCrop({...crop,zoom:event.currentTarget.valueAsNumber});}}/></label>
+          <details><summary>{t('storyMove')}</summary>
+            {(['x','y'] as const).map(key=><label key={key}>{t(key==='x'?'storyCropX':'storyCropY')}
+              <input type="range" min={0} max={1} step={.01} value={crop[key]}
+                onChange={event=>{invalidate();setCrop({...crop,[key]:event.currentTarget.valueAsNumber});}}/></label>)}
+          </details>
         </div>}
       </>:total<=0?<p role="status">{t('storyVideoUnavailable')}</p>:<>
-        {terrain===undefined?<p role="status">{t('storyCheckingTerrain')}</p>:
-          terrain===null?<><p role="status">{t('story2DNotice')}</p>
-            {use3D&&<button type="button" className="button secondary" onClick={()=>{invalidate();setUse3D(false);}}>
-              {t('storyUse2D')}
-            </button>}
-          </>:
-          <button type="button" className="button secondary" onClick={()=>{invalidate();setUse3D(!use3D);}}>
-            {t(use3D?'storyUse2D':'storyUse3D')}
-          </button>}
         <div className="durations" role="group" aria-label={t('clipLength')}>
           {([15,30,60] as const).map(value=><button key={value} type="button" aria-pressed={seconds===value}
-            onClick={()=>{seek(0);invalidate();setSeconds(value);}}>{value} s</button>)}
+            onClick={()=>{if(seconds!==value){seek(0);invalidate();setSeconds(value);}}}>{value}{t('storySeconds')}</button>)}
+          <button type="button" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{t('customCut')}</button>
         </div>
         <div className="story-play">
           <button type="button" className="button secondary" disabled={!validVideo} onClick={()=>setPlaying(!playing)}
@@ -199,7 +202,11 @@ export function StoryEditor({trip,title,summary}:Props){
           <input type="range" min={0} max={1} step={.001} value={now} aria-label={t('storyScrub')}
             onChange={event=>seek(event.currentTarget.valueAsNumber)}/>
         </div>
-        <details><summary>{t('customCut')}</summary>
+        {terrain===null&&validVideo&&<p className="story-note" role="status">{t('story2DNotice')}</p>}
+        {advanced&&<div className="story-adjust">
+          {terrain&&<button type="button" className="button secondary" onClick={()=>{invalidate();setUse3D(!use3D);}}>
+            {t(use3D?'storyUse2D':'storyUse3D')}
+          </button>}
           <div className="story-sliders">
             {(['start','end'] as const).map(key=><label key={key}>{t(key==='start'?'inTime':'outTime')}
               <input type="number" min={0} max={total/1000} step={.001} value={range[key]/1000}
@@ -210,25 +217,27 @@ export function StoryEditor({trip,title,summary}:Props){
               <input type="range" min={[0,10,300][i]} max={[360,65,760][i]} value={camera[key]}
                 onChange={event=>{seek(0);invalidate();setCamera({...camera,[key]:event.currentTarget.valueAsNumber});}}/></label>)}
           </div>
-        </details>
+        </div>}
         {!validVideo&&<p role="alert">{t('invalidReplay')}</p>}
       </>}
     </fieldset>
     {file&&!!trip.fixes.length&&<details className="trip-data">
       <summary>{t('storyZipWithGps')}</summary>
+      <small className="story-file-name">{file.name}</small>
       <ExportTrip trip={trip} media={file} includeMedia/>
     </details>}
     <div className="story-actions">
-      {job?<><label>{t('storyRendering')} <progress max={1} value={job.amount}/></label>
+      {job?<><label>{t('storyRendering')} · {Math.floor(job.amount*100)}% <progress max={1} value={job.amount}/></label>
         <button type="button" className="button secondary" onClick={()=>job.controller.abort()}>{t('storyCancel')}</button></>:
         file?<><p role="status">{t(saved?'storySaved':'storyResult')} · {file.type==='video/mp4'?'MP4':'PNG'}</p>
+
           <div className="actions">
             {canShare(file)&&<button type="button" className="button primary" disabled={delivering} onClick={()=>void send(false)}>{t('storyShare')}</button>}
-            <button type="button" className="button secondary" disabled={delivering} onClick={()=>void send(true)}>{t('storySave')}</button>
-          </div><small>{t('storyOpenInstagram')}</small></>:
-          <button type="button" className="button primary" disabled={locked||(mode==='video'&&(!validVideo||terrain===undefined||(terrain===null&&use3D)))}
+            <button type="button" className={canShare(file)?'button secondary':'button primary'} disabled={delivering} onClick={()=>void send(true)}>{t('storySave')}</button>
+          </div>{saved&&<small>{t('storyOpenInstagram')}</small>}</>:
+          <button type="button" className="button primary" disabled={locked||checking||(mode==='video'&&!validVideo)}
             onClick={()=>void render(error==='storyOfferHD'?720:1080)}><Icon name="download"/>
-            {t(error==='storyOfferHD'?'storyExportHD':'storyRender')}</button>}
+            {error==='storyOfferHD'?t('storyExportHD'):renderLabel}</button>}
       {error&&<p role="alert">{t(error)}</p>}
     </div>
   </section>;

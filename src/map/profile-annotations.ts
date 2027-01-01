@@ -4,30 +4,49 @@ import {t} from '../i18n';
 type Sample = {distance:number; altitude:number|null; speed?:number|null};
 type Bounds = {left:number; right:number; top:number; bottom:number};
 type Label = {point:Sample; text:string; color:string; speed:boolean};
-const maxScaleKmh = 100;
+type SpeedRange = {min:number; max:number; fast:Sample};
 const speedStops = {
   day:[[36,107,170],[0,126,95],[180,74,33]],
   night:[[132,185,255],[111,226,176],[255,167,108]],
 };
 export const speedKnown = (sample:Sample) => Number.isFinite(sample.speed) && sample.speed! >= 0;
 
-export function speedColor(kmh:number,dark:boolean) {
+export function speedRange(points:readonly Sample[]):SpeedRange|null {
+  const speeds=points.filter(speedKnown);
+  if (!speeds.length) return null;
+  const [slow,fast]=extremes(speeds,point=>point.speed!);
+  return {min:slow.speed!*3.6,max:fast.speed!*3.6,fast};
+}
+
+export function speedColor(kmh:number,dark:boolean,{min,max}:SpeedRange) {
+  const fraction=Math.round(min)===Math.round(max) ? .5 : (kmh-min)/(max-min);
+  return rampColor(fraction,dark);
+}
+
+function rampColor(fraction:number,dark:boolean) {
   const stops = dark ? speedStops.night : speedStops.day;
-  const position = Math.min(1,Math.max(0,kmh/maxScaleKmh))*2;
+  const position = Math.min(1,Math.max(0,fraction))*2;
   const index = Math.min(1,Math.floor(position));
   const mix = position-index;
   return 'rgb('+stops[index].map((value,i)=>Math.round(value+(stops[index+1][i]-value)*mix)).join(',')+')';
 }
 
-export function drawSpeedKey(ctx:CanvasRenderingContext2D, {left,right}:Bounds,dark:boolean) {
-  const end = '100+ '+t('profileKmh');
+export function drawSpeedKey(ctx:CanvasRenderingContext2D, {left,right}:Bounds,dark:boolean,{min,max}:SpeedRange) {
+  const start = integer.format(min);
+  const end = integer.format(max)+' '+t('profileKmh');
+  if (Math.round(min)===Math.round(max)) {
+    ctx.textAlign='right';
+    ctx.fillStyle=rampColor(.5,dark);
+    ctx.fillText(end,right,13);
+    return;
+  }
   const barWidth = Math.min(80,(right-left)*.32);
   const after = right-ctx.measureText(end).width;
   const begin = after-barWidth-7;
   const ramp = ctx.createLinearGradient(begin,0,begin+barWidth,0);
-  for (const fraction of [0,.5,1]) ramp.addColorStop(fraction,speedColor(fraction*maxScaleKmh,dark));
+  for (const fraction of [0,.5,1]) ramp.addColorStop(fraction,rampColor(fraction,dark));
   ctx.textAlign='right';
-  ctx.fillText('0',begin-7,13);
+  ctx.fillText(start,begin-7,13);
   ctx.textAlign='left';
   ctx.fillText(end,after,13);
   ctx.fillStyle=ramp;
@@ -44,7 +63,7 @@ function extremes(points:readonly Sample[], value:(point:Sample)=>number):[Sampl
 }
 
 export function drawProfileAnnotations(
-  ctx:CanvasRenderingContext2D,bounds:Bounds, altitudes:readonly Sample[],speeds:readonly Sample[],
+  ctx:CanvasRenderingContext2D,bounds:Bounds, altitudes:readonly Sample[],range:SpeedRange|null,
   x:(point:Sample)=>number,y:(point:Sample)=>number,dark:boolean
 ) {
   const {left,right,top,bottom}=bounds;
@@ -55,14 +74,10 @@ export function drawProfileAnnotations(
     ({point,text:t(key)+' '+meters(point.altitude),color:ink,speed:false});
   const labels = low===high ? [elevationLabel(low,'profileAltitude')] :
     [elevationLabel(low,'low'),elevationLabel(high,'high')];
-  if (speeds.length) {
-    const [slow,fast] = extremes(speeds,point=>point.speed!);
-    const speedLabel = (point:Sample,key:'speed'|'profileSlowest'|'profileFastest'):Label => {
-      const kmh = point.speed!*3.6;
-      return {point,text:t(key)+' '+integer.format(kmh)+' '+t('profileKmh'),color:speedColor(kmh,dark),speed:true};
-    };
-    labels.push(...(slow===fast ? [speedLabel(slow,'speed')] :
-      [speedLabel(slow,'profileSlowest'),speedLabel(fast,'profileFastest')]));
+  if (range) {
+    const {fast,max:kmh}=range;
+    labels.push({point:fast,text:t('profileFastest')+' '+integer.format(kmh)+' '+t('profileKmh'),
+      color:speedColor(kmh,dark,range),speed:true});
   }
 
   const boxes:{x:number;y:number;w:number;anchorX:number;anchorY:number;label:Label}[] = [];

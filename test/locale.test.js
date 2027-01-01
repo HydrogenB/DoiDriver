@@ -47,7 +47,7 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   await page.click('#welcome-skip');
   await page.waitForFunction(()=>document.querySelector('#details')?.dataset.offlineReady==='true');
   await page.context().setOffline(true);
-  assert.equal(await page.textContent('#record-label'),'Start recording');
+  assert.equal(await page.textContent('#record-label'),'Record');
   await page.click('#record');
   await page.waitForFunction(()=>window.fix !== undefined);
   await page.evaluate(()=>window.fix());
@@ -65,8 +65,8 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   assert.equal(await page.locator('#record').innerText(),'หยุดบันทึก');
   assert.ok(await page.getByRole('button',{name:'หยุดบันทึก'}).isVisible());
 
-  assert.equal(await page.textContent('#heading'),'045°');
-  assert.equal(await page.locator('#scale').textContent(),'');
+  assert.equal(await page.textContent('#heading'),'NE · 045°');
+  assert.deepEqual((await page.locator('#scale .major').allTextContents()).filter(Boolean),['NW','N','NE','E','SE']);
   assert.ok(await page.locator('#scale').evaluate(el => getComputedStyle(el,'::after').width==='3px'));
   assert.ok(await page.locator('#heading').evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().bottom<=document.querySelector('#alerts').getBoundingClientRect().top));
   await page.click('#more');
@@ -75,7 +75,7 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   assert.equal(await page.textContent('#record-label'),'Stop recording');
   assert.equal(await page.locator('#record').innerText(),'Stop recording');
   assert.match(await page.textContent('#gps'),/ m$/);
-  assert.equal(await page.textContent('#more'),'Profile');
+  assert.equal(await page.textContent('#more'),'More');
   assert.doesNotMatch(await page.textContent('#details'),/Trip chat|Ask about this trip/i);
   assert.match(await page.textContent('#about'),/Free forever\. No ads\. Open source\./);
   assert.equal(await page.locator('#about button').count(),0);
@@ -96,16 +96,21 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   assert.equal(await page.getAttribute('#record','data-active'),'true');
   await page.click('#map-tab');
   await page.evaluate(()=>window.fix());
-  await page.waitForFunction(()=>document.querySelector('#heading')?.textContent==='045°');
+  await page.waitForFunction(()=>document.querySelector('#heading')?.textContent==='NE · 045°');
   await page.click('#more');
   if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','th');
-  assert.equal(await page.textContent('#more'),'โปรไฟล์');
+  assert.equal(await page.textContent('#more'),'อื่นๆ');
   assert.doesNotMatch(await page.textContent('#details'),/แชท|ถามข้อมูลทริป/);
   await page.click('#close');
+  await page.click('#obd');
+  assert.equal(await page.getAttribute('#record','data-active'),'true');
+  assert.ok(await page.isVisible('.obd-status'));
+  assert.equal(await page.isVisible('#profile'),false);
   await page.click('#record');
-  await page.waitForFunction(()=>document.querySelector('#record-label').textContent==='เริ่มบันทึก');
-  assert.equal(await page.locator('#record').innerText(),'เริ่มบันทึก');
+  await page.waitForFunction(()=>document.querySelector('#record-label').textContent==='บันทึก');
+  assert.deepEqual(await page.locator('#tabs button').allTextContents(),['แผนที่','OBD','บันทึก','ทริปของฉัน','อื่นๆ']);
+  assert.equal(await page.locator('#record').innerText(),'บันทึก');
   assert.equal(await page.getAttribute('#record','data-active'),'false');
   await page.reload();
   await page.waitForSelector('html[lang=th] #record:enabled');

@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { buildArea, describeArea, reviewChange } from '../scripts/build-areas.mjs';
 import { installBundledAreas, download, install, installedAreas, rollback, pinAreas } from '../src/areas/install.ts';
 
+const destinations=["bua-tong-nam-phu-chet-si","doi-inthanon","doi-suthep-pui","erawan","hat-noppharat-thara-mu-ko-phi-phi","khao-khitchakut","khao-laem-ya-mu-ko-samet","khao-sok","khao-yai","khlong-lan"];
 const name = {th:'ทดสอบ',en:'Test'};
 const entrance = {id:'A',edge:'w1',point:[100,15]};
 const pin = (id,category,access=entrance)=>({id,name,category,point:[100,15.01],access,
@@ -108,12 +109,15 @@ test('areas rollback rejects missing, corrupt, invalid and concurrently changed 
 test('areas pilots are bundled, reproducible OSM previews with real coverage',async()=>{
   const list=JSON.parse(await readFile('dist/areas/manifest.json'));
   const assets=JSON.parse(await readFile('dist/assets.json'));
-  assert.equal(list.length,2);
+  assert.deepEqual(list.map(item=>item.id).sort(),destinations);
   for (const item of list) {
     assert.equal(item.channel,'preview');
     assert.equal(assets[item.path],undefined); // included in app.js, no duplicate shell download
     const pack=JSON.parse(await readFile('dist'+item.path));
     assert.deepEqual(describeArea(pack),item);
+    assert.ok(pack.pins.length && pack.edges.length && pack.parks.length);
+    assert.deepEqual(pack,buildArea(JSON.parse(await readFile('data/'+item.id+'.json'))));
+    if(!['khao-yai','doi-inthanon'].includes(item.id))continue;
     assert.equal(new Set(pack.pins.map(p=>p.category)).size,4);
     assert.ok(pack.parks[0].polygon.length>1);
     assert.ok(pack.pins.some(p=>p.kind==='crossing'));
@@ -131,7 +135,7 @@ test('areas gate binds independent review to the exact preview',()=>{
   assert.throws(()=>buildArea({...source,pins:[]},[],approval));
 });
 
-test('areas install both pilots before first start without menus or pack downloads, survive offline reload',async ctx=>{
+test('areas install all destinations before first start without menus or pack downloads, survive offline reload',async ctx=>{
   const {createServer}=await import('node:http');
   const {chromium}=await import('playwright');
   let downloads=0;
@@ -166,7 +170,7 @@ test('areas install both pilots before first start without menus or pack downloa
     return ids;
   });
   await page.waitForSelector('#record:enabled');
-  assert.deepEqual(await installed(),['doi-inthanon','khao-yai']);
+  assert.deepEqual(await installed(),destinations);
   assert.equal(downloads,0);
   await page.context().setOffline(true);
   await page.reload();
@@ -178,7 +182,7 @@ test('areas install both pilots before first start without menus or pack downloa
   if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','th');
   assert.equal(await page.locator('#report').count(),0);
-  assert.deepEqual(await installed(),['doi-inthanon','khao-yai']);
+  assert.deepEqual(await installed(),destinations);
   assert.equal(downloads,0);
 });
 

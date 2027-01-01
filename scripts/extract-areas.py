@@ -1,17 +1,50 @@
-"""Extract the two preview corridors from the pinned public Geofabrik PBF."""
+"""Extract the preview corridors from the pinned public Geofabrik PBF."""
 import hashlib
 import json
 import sys
 from pathlib import Path
 
 import osmium as o
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import GeometryCollection, LineString, Point, Polygon
 from shapely.ops import polygonize
 
 # POI and road windows, not a claim of complete coverage of either park.
 WINDOWS = {
     2971358: ("khao-yai", (101.33, 14.20, 101.48, 14.55), {5518427849, 12995260638}),
     5625486: ("doi-inthanon", (98.45, 18.43, 98.68, 18.61), {301529434, 1287201435, 1402029650, 11729404245}),
+    2969526: ("hat-noppharat-thara-mu-ko-phi-phi", (98.73,7.67,98.86,8.09), set()),
+    3277604: ("khao-laem-ya-mu-ko-samet", (101.39,12.51,101.49,12.64), {303342469, 1802675337}),
+    5625532: ("khao-khitchakut", (102.08,12.79,102.21,12.93), set()),
+    5944548: ("doi-suthep-pui", (98.84,18.75,98.95,18.92), set()),
+    6009652: ("khlong-lan", (99.22,16.06,99.34,16.21), set()),
+    12095603: ("khao-sok", (98.49,8.85,98.85,9.01), {6386698872}),
+    12124530: ("erawan", (99.07,14.32,99.19,14.43), {301224692}),
+    -920174697: ("bua-tong-nam-phu-chet-si", (99.04,19.035,99.13,19.11), set()),
+}
+# Negative keys refer to standalone OSM ways instead of relations.
+PARK_NAMES = {
+    2971358: ("เขาใหญ่", "Khao Yai"),
+    5625486: ("ดอยอินทนนท์", "Doi Inthanon"),
+    2969526: ("หาดนพรัตน์ธารา–หมู่เกาะพีพี", "Hat Noppharat Thara–Mu Ko Phi Phi"),
+    3277604: ("เขาแหลมหญ้า–หมู่เกาะเสม็ด", "Khao Laem Ya–Mu Ko Samet"),
+    5625532: ("เขาคิชฌกูฏ", "Khao Khitchakut"),
+    5944548: ("ดอยสุเทพ–ปุย", "Doi Suthep–Pui"),
+    6009652: ("คลองลาน", "Khlong Lan"),
+    12095603: ("เขาสก", "Khao Sok"),
+    12124530: ("เอราวัณ", "Erawan"),
+    -920174697: ("น้ำตกบัวตอง–น้ำพุเจ็ดสี", "Bua Tong Waterfall–Nam Phu Chet Si"),
+}
+# Named sights use the existing camera layer. Preserve the actual place name.
+LANDMARKS = {
+    1612877643: "Bua Tong Waterfall", 2622883289: "Nam Phu Chet Si", 8223548656: "Wang Tong Waterfall",
+    1595547758: "Huay Kaew Waterfall", 1638690882: "Mae Sa Waterfall", 2082718893: "Doi Suthep",
+    2082739154: "Doi Pui", 10083790350: "Mon Tha Than Waterfall", 14055729876: "Pha Lat Waterfall",
+    1641043583: "Mae Yai Waterfall", 11518696958: "Wing Hin Waterfall",
+    2509420743: "Erawan Waterfall", 1036624955: "Level 7 Phu Pha Erawan",
+    5414408821: "Khlong Lan Waterfall", 11243531703: "Khlong Nam Lai Waterfall",
+    3077759893: "Roi Phraputthabat Khao Khitchakut", 3809900662: "Khao Phrabat",
+    8714202499: "Krathing Waterfall Level 1", 8714202584: "Krathing Waterfall Level 9",
+    14122781890: "Khlong Phaibun Waterfall",
 }
 ROADS = {"primary", "secondary", "tertiary", "service", "unclassified", "residential",
          "primary_link", "secondary_link", "tertiary_link"}
@@ -29,16 +62,21 @@ def scan(path):
         if hashlib.file_digest(file, "md5").hexdigest() != "50efe264430d76a8c6d2bba3247dca74":
             raise ValueError("Expected thailand-261230.osm.pbf")
     relations = {r.id: [(m.ref, m.role) for m in r.members]
-                 for r in o.FileProcessor(path, o.osm.RELATION).with_filter(o.filter.IdFilter(list(WINDOWS)))}
+                 for r in o.FileProcessor(path, o.osm.RELATION).with_filter(o.filter.IdFilter([i for i in WINDOWS if i>0]))}
+    relations.update({i: [(-i, "outer")] for i in WINDOWS if i < 0})
     ids = {i for members in relations.values() for i, _ in members}
     nodes, ways, boundaries, rules = [], [], {}, {}
     for n in o.FileProcessor(path, o.osm.NODE).with_filter(o.filter.TagFilter(*TAGS)):
         if any(inside(box, n.lon, n.lat) for _, box, _ in WINDOWS.values()):
             nodes.append((n.id, n.lon, n.lat, dict(n.tags)))
+    for n in o.FileProcessor(path, o.osm.NODE).with_filter(o.filter.IdFilter(list(LANDMARKS))):
+        nodes.append((n.id, n.lon, n.lat, dict(n.tags)))
     stream = o.FileProcessor(path).with_locations("sparse_mem_array").with_filter(o.filter.EntityFilter(o.osm.WAY))
     for w in stream:
         if w.id in ids:
             boundaries[w.id] = [(n.lon, n.lat) for n in w.nodes]
+        if w.tags.get("highway") not in ROADS and not any(w.tags.get(k) == v for k, v in TAGS):
+            continue
         if len(w.nodes) and w.nodes[0].location.valid() and any(
                 inside(box, w.nodes[0].lon, w.nodes[0].lat) for _, box, _ in WINDOWS.values()):
             ways.append((w.id, [(n.ref, n.lon, n.lat) for n in w.nodes], dict(w.tags)))
@@ -55,19 +93,28 @@ def names(tags):
 
 def generate(rid, relations, boundaries, nodes, ways, rules):
     slug, box, gates = WINDOWS[rid]
-    name = names({"name": "อุทยานแห่งชาติ" + ("เขาใหญ่" if rid == 2971358 else "ดอยอินทนนท์"),
-                  "name:en": ("Khao Yai" if rid == 2971358 else "Doi Inthanon") + " National Park"})
+    th, en = PARK_NAMES[rid]
+    name = {"th": "อุทยานแห่งชาติ" + th, "en": en + " National Park"} if rid > 0 else {"th": th, "en": en}
 
     def rings(role):
-        return [list(p.exterior.coords) for p in polygonize(
-            [boundaries[i] for i, r in relations[rid] if r == role])]
+        lines = [boundaries[i] for i, r in relations[rid] if r == role]
+        result = [Polygon(p.exterior) for p in polygonize(lines)]
+        if sum(len(p.exterior.coords)-1 for p in result) != sum(len(line)-1 for line in lines):
+            raise ValueError(f"Incomplete {role} boundary in {slug}")
+        return result
 
-    outer, = rings("outer")
-    holes = rings("inner")
-    park = Polygon(outer, holes)
-    if not park.is_valid:
-        raise ValueError("invalid boundary")
-    park_id = f"r{rid}"
+    outers, holes = rings("outer"), rings("inner")
+    parks = []
+    for index, outer in enumerate(outers):
+        inner = [hole for hole in holes if outer.contains(hole)]
+        park = Polygon(outer.exterior, [hole.exterior for hole in inner])
+        if not park.is_valid:
+            raise ValueError(f"invalid boundary in {slug}")
+        key = f"r{rid}" if rid > 0 else f"w{-rid}"
+        parks.append((key if not index else f"{key}-{index}", park))
+    if not parks or sum(len(p.interiors) for _, p in parks) != len(holes):
+        raise ValueError(f"unmatched rings in {slug}")
+    park_id = parks[0][0]
     edges, turns, pins, refs, access = [], [], [], {}, {}
 
     def add_pin(key, point, tags, kind=None, entry=None):
@@ -106,23 +153,35 @@ def generate(rid, relations, boundaries, nodes, ways, rules):
             access.setdefault(j, dict(id=f"n{j}", edge=edge, point=(x, y)))
         if tags["highway"] in ("primary", "secondary", "tertiary"):
             line = LineString(coords)
-            if line.crosses(park):
-                points = line.intersection(park.boundary)
-                for index, p in enumerate(sorted(getattr(points, "geoms", [points]), key=line.project)):
-                    key = f"{edge}-{park_id}-{index}"
-                    add_pin(key, p.coords[0], {}, "crossing", dict(id=key, edge=edge, point=p.coords[0]))
+            for park_id, park in parks:
+                if line.crosses(park):
+                    points = line.intersection(park.boundary)
+                    for index, p in enumerate(sorted(getattr(points, "geoms", [points]), key=line.project)):
+                        key = f"{edge}-{park_id}-{index}"
+                        add_pin(key, p.coords[0], {}, "crossing", dict(id=key, edge=edge, point=p.coords[0]))
     for j, x, y, tags in nodes:
+        if j in LANDMARKS:
+            tags = {**tags, "tourism": "viewpoint", "name:en": LANDMARKS[j]}
+        if j == 5414408821:
+            tags["name:th"] = "น้ำตกคลองลาน"
+        if j in gates:
+            park_id = min(parks, key=lambda pair: pair[1].distance(Point(x,y)))[0]
         add_pin(f"n{j}", (x, y), tags, "gate" if j in gates else None, access.get(j))
     for i, (members, tags) in rules.items():
         parts = {role: ref for ref, _, role in members}
-        if parts.get("from") in refs and parts.get("to") in refs:
+        # This schema represents a single shared via node only.
+        if (len(members) == 3 and ("via", "n") in {(role, typ) for _, typ, role in members}
+                and "restriction" in tags and parts.get("via") in refs.get(parts.get("from"), {})
+                and parts["via"] in refs.get(parts.get("to"), {})):
             via = refs[parts["from"]][parts["via"]]
             turns.append({"id": f"r{i}", "from": f"w{parts['from']}", "to": f"w{parts['to']}",
                           "via": via, "rule": tags["restriction"]})
-    a, b, c, d = park.bounds
+    a, b, c, d = GeometryCollection([p for _, p in parks]).bounds
     area = dict(id=slug, version="osm-261230", name=name, source="Geofabrik Thailand 2026-12-30",
-                checked="2026-12-31", license=LICENSE, bounds=[min(a, box[0]), min(b, box[1]),
-                max(c, box[2]), max(d, box[3])], parks=[dict(id=park_id, name=name, polygon=[outer, *holes])],
+                checked="2026-12-31" if rid in (2971358, 5625486) else "2027-01-01", license=LICENSE, bounds=[min(a, box[0]), min(b, box[1]),
+                max(c, box[2]), max(d, box[3])], parks=[
+                    dict(id=key, name=name, polygon=[list(r.coords) for r in [p.exterior, *p.interiors]])
+                    for key, p in parks],
                 pins=pins, edges=edges, restrictions=turns)
     Path("data", slug+".json").write_text(json.dumps(area, ensure_ascii=False, separators=(",", ":"))+"\n",
                                          encoding="utf8", newline="\n")

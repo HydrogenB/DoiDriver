@@ -9,7 +9,7 @@ import {placeAt} from '../src/map/current-place.ts';
 import {currentPark, parkForPosition} from '../src/core/parks.ts';
 import {readPinVisibility,savePinVisibility,showMarkers} from '../src/map/markers.ts';
 import {recentRouteBounds} from '../src/map/overview.ts';
-import {drawProfileAnnotations,drawSpeedKey,speedColor,speedKnown} from '../src/map/profile-annotations.ts';
+import {drawProfileAnnotations,drawSpeedKey,speedColor,speedKnown,speedRange} from '../src/map/profile-annotations.ts';
 import {profileAxisCandidates, profileLandmarks} from '../src/map/profile-places.ts';
 import {installBundledAreas,installedAreas,areaSlots,pinAreas} from '../src/areas/install.ts';
 import {prepareCache, terrainAttribution} from '../src/map/cache.ts';
@@ -130,7 +130,7 @@ let areaTrip;
 let areaRevision = 0;
 let activePin = null;
 let removePins = [];
-let drawnAreas, drawnMap, drawnLanguage, drawnPinVisibility;
+let drawnRegion, drawnAreas, drawnMap, drawnLanguage, drawnPinVisibility;
 let pinVisibility=readPinVisibility();
 
 function refreshAreas() {
@@ -154,7 +154,11 @@ function parkBorders(){
 }
 
 function drawPins(map) {
-  if (drawnAreas === areas && drawnMap === map && drawnLanguage === locale &&
+  const bounds=map.getBounds();
+  const nearby=areas.filter(({bounds:[w,s,e,n]})=>
+    bounds.getWest()<=e && bounds.getEast()>=w && bounds.getSouth()<=n && bounds.getNorth()>=s);
+  const region=nearby.map(pack=>pack.id).join(',');
+  if (drawnRegion === region && drawnAreas === areas && drawnMap === map && drawnLanguage === locale &&
       drawnPinVisibility === pinVisibility) return;
   removePins.forEach(remove => remove());
   if (drawnAreas !== areas || drawnMap !== map) map.getSource('boundaries')?.setData(parkBorders());
@@ -162,7 +166,8 @@ function drawPins(map) {
   drawnMap = map;
   drawnAreas = areas;
   drawnLanguage = locale;
-  removePins = areas.map(area => showMarkers(map,area,pinVisibility,(area,pin,choices) => {
+  drawnRegion=region;
+  removePins = nearby.map(area => showMarkers(map,area,pinVisibility,(area,pin,choices) => {
     boundary=null;
     activePin = {area,pin,choices};
     render();
@@ -535,8 +540,8 @@ function drawProfile(active) {
   const low = data.reduce((a,b)=>a.altitude<=b.altitude?a:b);
   const floor = Math.floor(low.altitude/20)*20;
   const ceiling = Math.max(floor+40,Math.ceil(peak.altitude/20)*20);
-  const speeds = points.filter(speedKnown);
-  const left = 54, right = width-14, top = speeds.length?24:13, bottom = height-24;
+  const range = speedRange(points);
+  const left = 54, right = width-14, top = range?24:13, bottom = height-24;
   const bounds = {left,right,top,bottom};
   if (right<=left || bottom<=top) return;
   const start = points[0].distance;
@@ -554,8 +559,8 @@ function drawProfile(active) {
     ctx.beginPath();ctx.moveTo(left,row);ctx.lineTo(right,row);ctx.stroke();
     ctx.fillText(meters(altitude),0,row+4,left-5);
   }
-  if (speeds.length) {
-    drawSpeedKey(ctx,bounds,dark);
+  if (range) {
+    drawSpeedKey(ctx,bounds,dark,range);
     ctx.fillStyle = dark?'#b5cec0':'#415d52';
   }
   const labels = profileAxisCandidates(points,profileLandmarks(points,areas,locale),profileAreaName);
@@ -612,8 +617,8 @@ function drawProfile(active) {
     ctx.closePath();ctx.fill();
     for (let i=1;i<samples.length;i++) {
       const a=samples[i-1], b=samples[i];
-      ctx.strokeStyle = speedKnown(a) && speedKnown(b)
-        ? speedColor((a.speed+b.speed)*1.8,dark) : noSpeed;
+      ctx.strokeStyle = range && speedKnown(a) && speedKnown(b)
+        ? speedColor((a.speed+b.speed)*1.8,dark,range) : noSpeed;
       ctx.beginPath();ctx.moveTo(x(a),y(a));ctx.lineTo(x(b),y(b));ctx.stroke();
     }
   }
@@ -631,7 +636,7 @@ function drawProfile(active) {
   ctx.beginPath();ctx.arc(x(point),y(point),5,0,Math.PI*2);ctx.fill();
   ctx.fillStyle=dark?'#19372c':'#f5fff8';
   ctx.beginPath();ctx.arc(x(point),y(point),2.5,0,Math.PI*2);ctx.fill();
-  const extrema = drawProfileAnnotations(ctx,bounds,data,speeds,x,y,dark);
+  const extrema = drawProfileAnnotations(ctx,bounds,data,range,x,y,dark);
   const names = drawn.sort((a,b)=>a.tick-b.tick).map(label=>label.name);
   canvas.setAttribute('aria-label',[t('profile'),...names,...extrema].join(' · '));
 }

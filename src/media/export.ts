@@ -1,3 +1,4 @@
+import {nameExport} from '../archive/export-name';
 import {draw,paintScene,type Recipe} from './scene';
 import {sample,frameCount,frameTime} from './timeline';
 import {encode,type VideoSpec} from './encode';
@@ -112,5 +113,10 @@ export async function render(r:Recipe,signal:AbortSignal):Promise<File>{
     }finally{bitmap.close();}
   }
   signal.throwIfAborted();
-  return file;
+  if(mode==='month'){
+    const month=r.summary.month;
+    return nameExport(file,'summary-'+month,{startedUTC:Date.parse(month+'-01T00:00:00+07:00')});
+  }
+  const kind={A:'terrain',B:'route',C:'overlay'}[mode];
+  return nameExport(file,kind+'-'+Math.round(count/fps)+'s-'+Math.min(width,height)+'p',r.trip.trip);
 }

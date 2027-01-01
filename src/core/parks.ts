@@ -24,16 +24,23 @@ function ringAt(ring:Point[],fix:Location):boolean|'uncertain' {
 function locate(areas:AreaPack[],fix:Location):Match {
   if(!(fix.accuracyM>=0 && fix.accuracyM<=50))return null;
   let found:Match=null;
-  for(const area of areas)for(const park of area.parks){
-    const [outer,...holes]=park.polygon;
-    const inOuter=ringAt(outer,fix);
-    if(inOuter==='uncertain')return 'uncertain';
-    if(!inOuter)continue;
-    const inner=holes.map(hole=>ringAt(hole,fix));
-    if(inner.includes('uncertain'))return 'uncertain';
-    if(inner.includes(true))continue;
-    if(found)return 'uncertain';
-    found={area,park};
+  for(const area of areas){
+    if(area.bounds){
+      const [west,south,east,north]=area.bounds;
+      const dy=fix.accuracyM/110574,dx=dy/Math.cos(fix.lat*Math.PI/180);
+      if(fix.lat<south-dy||fix.lat>north+dy||fix.lon<west-dx||fix.lon>east+dx)continue;
+    }
+    for(const park of area.parks){
+      const [outer,...holes]=park.polygon;
+      const inOuter=ringAt(outer,fix);
+      if(inOuter==='uncertain')return 'uncertain';
+      if(!inOuter)continue;
+      const inner=holes.map(hole=>ringAt(hole,fix));
+      if(inner.includes('uncertain'))return 'uncertain';
+      if(inner.includes(true))continue;
+      if(found)return 'uncertain';
+      found={area,park};
+    }
   }
   return found;
 }

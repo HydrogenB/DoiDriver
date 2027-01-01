@@ -8,6 +8,7 @@ import {sample} from '../src/media/timeline';
 import {storySummary,storyTime} from '../src/media/story';
 
 const start=Date.UTC(2027,0,1,3);
+const exportPrefix='DoiDriver_2027-01-01_10-00-00_oi-story';
 function recorded(id='doi-story'){
   return {
     trip:{id,startedUTC:start,endedUTC:start+45000,state:'stopped',schemaVersion:1,source:'web'},
@@ -58,6 +59,11 @@ test('compact list to trip playback to offline PNG and MP4 Story',async t=>{
   await page.click('#close');
   const input=page.getByRole('searchbox',{name:'Search places or dates'});
   await input.fill('2027-01-01');
+  const totals=page.locator('.trip-list-totals[aria-busy=false]');
+  await totals.waitFor();
+  const totalValues=await totals.locator('dd').allTextContents();
+  assert.match(totalValues[0],/^0\.40 km$/);
+  assert.deepEqual(totalValues.slice(1),['90 m','0 m']);
   const row=page.locator('.trip-row');
   await row.waitFor();
   await row.click();
@@ -84,12 +90,14 @@ test('compact list to trip playback to offline PNG and MP4 Story',async t=>{
     assert.equal(downloaded.suggestedFilename(),filename);
     return new File([await readFile(await downloaded.path())],filename);
   }
-  assert.deepEqual(await openTrip(await saveData(data,'trip.json')),recorded());
+  assert.deepEqual(await openTrip(await saveData(data,exportPrefix+'_gps.json')),recorded());
   await data.locator('select').selectOption('zip');
-  assert.deepEqual(await openTrip(await saveData(data,'DoiDriver.zip')),recorded());
+  assert.deepEqual(await openTrip(await saveData(data,exportPrefix+'_trip.zip')),recorded());
   await page.getByRole('button',{name:'Create a Story',exact:true}).click();
   const story=page.locator('.story-editor');
   await story.waitFor();
+  await story.getByRole('button',{name:'Create video 2D · 15 s'}).waitFor();
+  await story.getByRole('button',{name:'Image',exact:true}).click();
   const photo=await page.evaluate(()=>{
     const canvas=document.createElement('canvas');canvas.width=400;canvas.height=200;
     const c=canvas.getContext('2d');c.fillStyle='#97473f';c.fillRect(0,0,200,200);
@@ -99,50 +107,50 @@ test('compact list to trip playback to offline PNG and MP4 Story',async t=>{
   await story.getByLabel('Choose a background photo').setInputFiles({name:'scenery.png',mimeType:'image/png',buffer:Buffer.from(photo,'base64')});
   await story.getByRole('slider',{name:'Photo zoom'}).fill('1.6');
   await page.context().setOffline(true);
-  await story.getByRole('button',{name:'Export Story'}).click();
+  await story.getByRole('button',{name:'Create image'}).click();
   await story.getByText('Ready to share', {exact:false}).waitFor();
   const download=page.waitForEvent('download');
   await story.getByRole('button',{name:'Save to device'}).click();
   const png=await download;
-  assert.equal(png.suggestedFilename(),'DoiDriver-Story.png');
+  assert.equal(png.suggestedFilename(),exportPrefix+'_story-photo.png');
   const bytes=await readFile(await png.path());
   assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[1080,1920]);
   const bundle=story.locator('.trip-data');
   await bundle.locator('summary').click();
   assert.equal(await bundle.locator('select').inputValue(),'both');
-  const bundled=await saveData(bundle,'DoiDriver.zip');
+  const bundled=await saveData(bundle,exportPrefix+'_media-and-gps.zip');
   assert.deepEqual(await openTrip(bundled),recorded());
   const reader=new ZipReader(new BlobReader(bundled));
   try{
     const names=(await reader.getEntries()).map(entry=>entry.filename).sort();
-    assert.deepEqual(names,['DoiDriver-Story.png','manifest.json','trip.json']);
+    assert.deepEqual(names,[exportPrefix+'_story-photo.png','manifest.json','trip.json']);
   }finally{await reader.close();}
 
   await story.getByRole('button',{name:'Video',exact:true}).click();
-  await story.getByRole('button',{name:'Use 2D route',exact:true}).click();
+  await story.getByRole('button',{name:'Create video 2D · 15 s'}).waitFor();
   assert.equal(await story.getByRole('button',{name:'15 s',exact:true}).getAttribute('aria-pressed'),'true');
   for(const seconds of [30,60,15]){
     await story.getByRole('button',{name:seconds+' s',exact:true}).click();
     assert.equal(await story.getByRole('button',{name:seconds+' s',exact:true}).getAttribute('aria-pressed'),'true');
   }
-  await story.getByRole('button',{name:'Export Story'}).click();
+  await story.getByRole('button',{name:/Create video 2D/}).click();
   await story.getByRole('button',{name:'Cancel export'}).click();
-  await story.getByRole('button',{name:'Export Story'}).click();
+  await story.getByRole('button',{name:/Create video 2D/}).click();
   await story.getByText('Ready to share',{exact:false}).waitFor({timeout:150000});
-  async function checkMovie(){
+  async function checkMovie(seconds){
     const downloadVideo=page.waitForEvent('download');
     await story.getByRole('button',{name:'Save to device'}).click();
     const movie=await downloadVideo;
     const mp4=await readFile(await movie.path());
-    assert.equal(movie.suggestedFilename(),'DoiDriver-Story.mp4');
+    assert.equal(movie.suggestedFilename(),exportPrefix+'_story-'+seconds+'s.mp4');
     assert.equal(mp4.subarray(4,8).toString(),'ftyp');
   }
-  await checkMovie();
+  await checkMovie(15);
   for(const seconds of [30,60]){
     await story.getByRole('button',{name:seconds+' s',exact:true}).click();
-    await story.getByRole('button',{name:'Export Story'}).click();
+    await story.getByRole('button',{name:/Create video 2D/}).click();
     await story.getByText('Ready to share',{exact:false}).waitFor({timeout:150000});
-    await checkMovie();
+    await checkMovie(seconds);
   }
   assert.deepEqual(errors,[]);
 });
@@ -202,11 +210,11 @@ test('3D Story reads cached terrain and draws distinct flyover and overview fram
   outbound.length=0;
   await page.context().setOffline(true);
   await story.getByRole('button',{name:'Video',exact:true}).click();
-  await story.getByRole('button',{name:'Use 2D route',exact:true}).waitFor();
+  await story.getByRole('button',{name:'Create video 3D · 15 s',exact:true}).waitFor();
   await story.getByText('Adjust',{exact:true}).click();
   await story.getByLabel('Out (s)',{exact:true}).fill('25');
   await story.getByLabel('Out (s)',{exact:true}).fill('45');
-  await story.getByRole('button',{name:'Use 2D route',exact:true}).waitFor();
+  await story.getByRole('button',{name:'Create video 3D · 15 s',exact:true}).waitFor();
   const preview=story.locator('canvas');
   const read=()=>preview.evaluate(c=>c.toDataURL());
   const wide=await read();
@@ -216,11 +224,11 @@ test('3D Story reads cached terrain and draws distinct flyover and overview fram
   const overview=await read();
   assert.notEqual(following,wide);
   assert.notEqual(overview,following);
-  await story.getByRole('button',{name:'Export Story'}).click();
+  await story.getByRole('button',{name:'Create video 3D · 15 s'}).click();
   await story.getByText('Ready to share',{exact:false}).waitFor({timeout:150000});
   const downloaded=page.waitForEvent('download');
   await story.getByRole('button',{name:'Save to device'}).click();
-  assert.equal((await downloaded).suggestedFilename(),'DoiDriver-Story.mp4');
+  assert.equal((await downloaded).suggestedFilename(),exportPrefix+'_story-15s.mp4');
   assert.equal(outbound.length,0);
   assert.deepEqual(errors,[]);
 });

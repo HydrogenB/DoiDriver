@@ -1,3 +1,4 @@
+import {exportFilename} from './archive/export-name';
 import type {PlaceLabel} from './map/current-place';
 import {LocalProfile} from './LocalProfile';
 import type {Theme} from './theme';
@@ -88,24 +89,31 @@ export type DriveProps = {
   };
 };
 
+const directions=['N','NE','E','SE','S','SW','W','NW'] as const;
+
 function Compass({ heading, good }: Pick<Snapshot, 'heading' | 'good'>) {
   const ready = heading !== null;
   const continuous = heading ?? 0;
   const degrees = ((Math.round(continuous) % 360) + 360) % 360;
+  const direction=directions[Math.round(degrees/45)%directions.length];
+  const readout=String(degrees).padStart(3,'0')+'°';
   return <div className="compass" aria-label={t('bearing')} role="group">
     <div id="scale" aria-hidden="true">
       {Array.from({ length: 41 }, (_, i) => {
         const tick = (Math.floor(continuous / 5) + i - 20) * 5;
         const delta = tick - continuous;
         const angle = ((tick % 360) + 360) % 360;
-        const size = angle % 45 === 0 ? 'major' : angle % 15 === 0 ? 'mid' : '';
-        return <span key={tick} className={size + (ready && angle === 0 ? ' north' : '')}
-          style={{ transform: 'translateX(calc(-50% + ' + delta + ' * min(4px, 100vw / 150)))' }}/>;
+        const major=angle%45===0;
+        const size=major?'major':angle%15===0?'mid':'';
+        return <span key={tick} className={size+(ready&&angle===0?' north':'')}
+          style={{transform:'translateX(calc(-50% + '+delta+' * min(4px, 100vw / 150)))'}}>
+          {ready&&major&&directions[angle/45]}
+        </span>;
       })}
     </div>
     <div id="heading" className={ready ? '' : 'waiting'}
-      aria-label={ready ? undefined : t(good ? 'moving' : 'waiting')}>
-      {ready ? String(degrees).padStart(3, '0') + '°' : '—'}
+      aria-label={ready ? t(direction)+' '+readout : t(good ? 'moving' : 'waiting')}>
+      {ready ? direction+' · '+readout : '—'}
     </div>
   </div>;
 }
@@ -150,6 +158,7 @@ function LivePhoto({snapshot:s}:{snapshot:Snapshot}){
   function capture(){
     const shot=captureLive(s);
     const token=++generation.current;
+    const filename=exportFilename('map-photo','png',{startedUTC:Date.now()});
     setFile(undefined);setError(false);
     const surface=canvas.current!;
     const ctx=surface.getContext('2d')!;
@@ -158,7 +167,7 @@ function LivePhoto({snapshot:s}:{snapshot:Snapshot}){
     preview.current!.showModal();
     surface.toBlob(blob=>{
       if(generation.current!==token)return;
-      if(blob)setFile(new File([blob],'DoiDriver.png',{type:'image/png'}));
+      if(blob)setFile(new File([blob],filename,{type:'image/png'}));
       else setError(true);
     },'image/png');
   }
@@ -278,7 +287,7 @@ function seekProfile(event:PointerEvent<HTMLInputElement>, inspect:(fraction:num
 
 export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const details = useRef<HTMLElement>(null);
-  const [page,setPage]=useState<'map'|'details'|'myTrip'|'more'>('map');
+  const [page,setPage]=useState<'map'|'obd'|'myTrip'|'more'>('map');
   const [tripDetail,setTripDetail]=useState(false);
   const [story,setStory]=useState(false);
   const listScroll=useRef(0),tripScroll=useRef(0);
@@ -295,7 +304,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const hudGrade=inspecting?inspecting.grade??null:s.grade;
   const hudSpeed=inspecting?(inspecting.speed==null?'—':integer.format(inspecting.speed*3.6)):s.speed;
   const inTrip=page==='myTrip'&&tripDetail&&!s.recording&&!s.demo&&!!s.history.length;
-  const title=t(story&&inTrip?'storyCreate':onMap||inTrip?'details':page==='details'?'profileTab':
+  const title=t(story&&inTrip?'storyCreate':onMap||inTrip?'details':
     page==='more'?(editMarker?'markerStyle':'localProfileTitle'):page);
   function clearSheetDrag() {
     if(drag.current)cancelAnimationFrame(drag.current.frame);
@@ -401,7 +410,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     onPointerUp:release,onPointerCancel:release
   };
   useLayoutEffect(() => {
-    if(expanded&&!story&&page!=='more'&&(page!=='myTrip'||inTrip||s.demo||s.recording))actions.profile();
+    if(expanded&&!story&&(onMap||(page==='myTrip'&&(inTrip||s.demo||s.recording))))actions.profile();
     if(onMap&&level<2)actions.paint();
   }, [actions, s, page, level, inTrip,story]);
 
@@ -499,16 +508,16 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       transform:'translateX(-50%)',whiteSpace:'nowrap',background:'#14352e',color:'white',padding:'4px 8px',zIndex:5}}>
       {t('tip')}</small>}
     <nav id="tabs" aria-label="DoiDriver">
-      {([['map','mapTab','map'],['myTrip','myTrip','route'],['record'],['details','profileTab','profile'],['more','localProfileTab','person']] as const).map(([id,label,icon])=>
+      {([['map','mapTab','map'],['obd','obd','obd'],['record'],['myTrip','myTrip','route'],['more','moreTab','apps']] as const).map(([id,label,icon])=>
         id==='record' ?
-          <button key={id} id="record" data-active={s.recording} aria-labelledby="record-label" disabled={s.busy} onClick={()=>{
+          <button key={id} id="record" data-active={s.recording} aria-label={t(s.recording?'stopRecord':'startRecord')} disabled={s.busy} onClick={()=>{
             close();
             actions.record();
           }}>
             <span className="record-disc" aria-hidden="true"><span className="shutter"/></span>
-            <span id="record-label">{t(s.recording?'stopRecord':'startRecord')}</span>
+            <span id="record-label">{t(s.recording?'stopRecord':'recordTab')}</span>
           </button> :
-          <button id={id==='map'||id==='details'?id+'-tab':id} key={id} aria-current={page===id?'page':undefined}
+          <button id={id==='map'?id+'-tab':id} key={id} aria-current={page===id?'page':undefined}
             onClick={()=>go(id)}><Icon name={icon}/>{t(label)}</button>)}
       <span className="sr" role="status">{s.recording?t('recordingNow'):''}</span>
     </nav>
@@ -537,7 +546,12 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         </select>:<h2>{title}</h2>}
       </header>}
       <div className="sheet" id="trip-content" hidden={!expanded} inert={!expanded}>
-      <div className="page-group trip-summary" hidden={page==='more'||inTrip||(page==='myTrip'&&!s.demo&&!s.recording)}>
+      {page==='obd'&&<section className="obd-status">
+        <Icon name="obd"/>
+        <h3>{t('obdTitle')}</h3>
+        <p>{t('obdUnavailable')}</p>
+      </section>}
+      <div className="page-group trip-summary" hidden={page==='more'||page==='obd'||inTrip||(page==='myTrip'&&!s.demo&&!s.recording)}>
       <section className="panel overview">
       <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
         {s.mapVisible ? t('terrain') : t('noMap')}</span></p>

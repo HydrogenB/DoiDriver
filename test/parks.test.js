@@ -214,3 +214,21 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
   assert.equal(await page.locator('#edit-pin,#report').count(),0);
   assert.deepEqual(errors,[]);
 });
+
+test('all ten destinations resolve real named sights across the offline catalog',async()=>{
+  const sights={
+    'khao-yai':'ผาเดียวดาย','doi-inthanon':'จุดชมวิวน้ำตกแม่ยะ',
+    'hat-noppharat-thara-mu-ko-phi-phi':'อ่าวมาหยา','khao-laem-ya-mu-ko-samet':'จุดชมวิวเขาแหลมหญ้า',
+    'bua-tong-nam-phu-chet-si':'น้ำพุเจ็ดสี','doi-suthep-pui':'ดอยปุย',
+    'khao-khitchakut':'เขาพระบาท','erawan':'น้ำตกเอราวัณ',
+    'khlong-lan':'น้ำตกคลองลาน','khao-sok':'น้ำตกแม่ยาย'
+  };
+  const packs=await Promise.all(Object.keys(sights).map(async id=>buildArea(JSON.parse(await readFile('data/'+id+'.json')))));
+  for(const area of packs){
+    const sight=area.pins.find(pin=>pin.name.th===sights[area.id]);
+    assert.ok(sight,area.id);
+    const result=currentPark(packs,[fix(1,...sight.point),fix(2,...sight.point)]);
+    assert.equal(result?.area?.id,area.id,sights[area.id]);
+    assert.deepEqual(result.park.name,area.name);
+  }
+});

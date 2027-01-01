@@ -181,7 +181,7 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   await page.evaluate(()=>window.fix(98.489));
   await page.waitForFunction(async()=> (await window.saved()).length===3);
   await page.click('#record');
-  await page.waitForFunction(()=>document.querySelector('#record-label').textContent==='เริ่มบันทึก');
+  await page.waitForFunction(()=>document.querySelector('#record-label').textContent==='บันทึก');
   // Closing the last page permits activation. Opening a replacement page too
   // early can legitimately keep the previous release in control.
   await closeAfterInstall(context,page,url);
@@ -289,7 +289,7 @@ test('cache first visit recording survives a new release before worker registrat
   }));
   assert.deepEqual(result,{media:['encode','probe'],claimed:false,recording:'หยุดบันทึก',offlineReady:false});
   await page.click('#record');
-  await page.waitForFunction(()=>document.querySelector('#record-label').textContent==='เริ่มบันทึก');
+  await page.waitForFunction(()=>document.querySelector('#record-label').textContent==='บันทึก');
   await page.context().setOffline(true);
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#details')?.dataset.offlineReady==='true');

@@ -57,7 +57,7 @@ export function storySummary(trip:TripSnapshot,video?:StoryVideo):Summary{
     routes.at(-1)!.push(point);
     if(point.altitude!==null)high=Math.max(high??point.altitude,point.altitude);
   }
-  return {tripCount:1,distance,driveMs,high,maxGrade:null,ascent:0,routes};
+  return {tripCount:1,distance,driveMs,high,maxGrade:null,ascent:0,descent:0,hasElevationPair:false,routes};
 }
 
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
