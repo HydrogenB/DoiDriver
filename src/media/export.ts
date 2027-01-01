@@ -16,7 +16,7 @@ async function png(r:Recipe){
   }finally{canvas.width=0;}
 }
 
-async function verifyVideo(file:File,r:Recipe,count:number,signal:AbortSignal){
+export async function verifyVideo(file:File,r:Pick<Recipe,'width'|'height'|'fps'> & {mode:Recipe['mode']|'story'},count:number,signal:AbortSignal){
   const video=document.createElement('video');
   const url=URL.createObjectURL(file);
   video.muted=true;
@@ -49,7 +49,7 @@ async function verifyVideo(file:File,r:Recipe,count:number,signal:AbortSignal){
       ctx.clearRect(0,0,96,54);
       ctx.drawImage(video,0,0,96,54);
       // The logo and the clear space to its right are reserved on every overlay.
-      if(ctx.getImageData(4,51,1,1).data[3]<245 ||
+      if((r.mode!=='story'&&ctx.getImageData(4,51,1,1).data[3]<245) ||
         (r.mode==='C'&&ctx.getImageData(50,51,1,1).data[3]>2))throw Error('mediaDecode');
     }
   }finally{

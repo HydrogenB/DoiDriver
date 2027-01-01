@@ -90,6 +90,11 @@ test('archive cancellation never falls back to download, native staging has boun
   assert.equal(chunks.reduce((a,b)=>a+b),1100000);
   assert.ok(Math.max(...chunks)<=256*1024);
   assert.equal(calls.at(-1).op,'shareOpen');
+  const saving=[];
+  await stageShare(new File(['image'],'DoiDriver-Story.png',{type:'image/png'}),
+    async args=>{saving.push(args);},'shareSave');
+  assert.deepEqual(saving.map(args=>args.op),['shareStart','shareChunk','shareSave']);
+  assert.equal(saving.at(-1).type,'image/png');
 });
 
 test('archive on an empty device previews a dropped ZIP offline, closes, saves explicitly and downloads raw data', async ctx=>{
@@ -109,6 +114,7 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   await page.click('#welcome-skip');
   await page.click('#myTrip');
   await page.waitForSelector('#trips-list[aria-pressed=true]');
+  await page.getByText('Import a trip file',{exact:true}).click();
   await page.waitForSelector('#archive-file:enabled');
   const file=await tripZip(make());
   await page.locator('#archive-file').evaluate((input,bytes)=>{
@@ -122,6 +128,7 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   await page.click('#close');
   await page.click('#myTrip');
   await page.waitForSelector('#archive-preview',{state:'detached'});
+  if(!await page.isVisible('#archive-file'))await page.getByText('Import a trip file',{exact:true}).click();
   const interrupted=make();
   Object.assign(interrupted.trip,{state:'interrupted',endedUTC:null});
   await page.setInputFiles('#archive-file',{name:'trip.json',mimeType:'application/json',buffer:Buffer.from(await tripFile(interrupted).bytes())});
@@ -129,6 +136,9 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   await page.waitForSelector('#history');
   assert.equal(await page.inputValue('#history'),'test');
   await page.getByRole('button',{name:'Finish at last point'}).click();
+  await page.getByRole('button',{name:'Finish at last point'}).waitFor({state:'hidden'});
+  await page.getByText('Trip options',{exact:true}).click();
+  await page.getByRole('button',{name:'Advanced replay and data export'}).click();
   await page.getByRole('button',{name:'Adjust',exact:true}).click();
   await page.getByRole('button',{name:'Prepare file'}).click();
   const download=page.waitForEvent('download');

@@ -122,7 +122,7 @@ test('history UI groups open the original trip, survive reload and reflect confi
   async function open() {
     await page.reload();
     await page.click('#myTrip');
-    await page.waitForSelector('.trip-row .row-copy span');
+    await page.waitForSelector('.trip-row .row-metrics');
     assert.equal(await page.locator('.trip-row').count(),3);
     assert.equal(await page.isVisible('#profile'),false);
     await page.locator('.trip-row').first().click();
@@ -145,9 +145,11 @@ test('history UI groups open the original trip, survive reload and reflect confi
   await page.locator('#library .groups [aria-pressed]').last().click();
   await page.waitForFunction(()=>document.querySelector('#history')?.value==='b');
   page.once('dialog',d=>d.dismiss());
+  if(!await page.isVisible('#reset'))await page.locator('.trip-management summary').click();
   await page.click('#reset');
   assert.equal(await page.locator('#history option').count(),3);
   page.once('dialog',d=>d.accept());
+  if(!await page.isVisible('#reset'))await page.locator('.trip-management summary').click();
   await page.click('#reset');
   await page.waitForFunction(()=>document.querySelectorAll('#history option').length===2);
   await page.click('#close');

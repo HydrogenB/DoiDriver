@@ -2,7 +2,7 @@ import {useLayoutEffect,useRef} from 'react';
 import {t} from './i18n';
 import {paintModel,chooseVehicle,color,kinds,paints,vehicle,type Kind,type Paint} from './map/vehicle';
 
-function VehicleIcon({kind}:{kind:Kind}){
+export function VehicleIcon({kind}:{kind:Kind}){
   const ref=useRef<HTMLCanvasElement>(null);
   const tint=color(vehicle.paint);
   useLayoutEffect(()=>paintModel(ref.current!,kind,tint,kind==='arrow'?0:31,kind==='arrow'?0:55),[kind,tint]);

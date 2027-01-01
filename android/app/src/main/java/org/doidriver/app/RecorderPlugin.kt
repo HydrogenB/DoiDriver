@@ -4,6 +4,10 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.ClipData
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
+import android.media.MediaScannerConnection
 import android.util.Base64
 import androidx.core.content.FileProvider
 import java.io.File
@@ -44,10 +48,11 @@ internal object Recording {
 @CapacitorPlugin(name = "DoiRecorder", permissions = [
     Permission(alias = "gps", strings = [Manifest.permission.ACCESS_COARSE_LOCATION,
         Manifest.permission.ACCESS_FINE_LOCATION]),
-    Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])
+    Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS]),
+    Permission(alias = "mediaLegacy", strings = [Manifest.permission.WRITE_EXTERNAL_STORAGE])
 ])
 class RecorderPlugin : Plugin() {
-    private val shares = mutableMapOf<String,Pair<File,Long>>()
+    private val shares = java.util.concurrent.ConcurrentHashMap<String,Pair<File,Long>>()
 
     // Capacitor serializes plugin calls off the UI thread. Only the chooser
     // needs the activity. Keep the FileProvider grant alive for async readers.
@@ -75,6 +80,57 @@ class RecorderPlugin : Plugin() {
                     file.appendBytes(bytes)
                 }
                 "shareCancel" -> shares.remove(token)?.first?.parentFile?.deleteRecursively()
+                "shareSave" -> {
+                    val (file,size) = requireNotNull(shares[token])
+                    require(file.length() == size)
+                    val type = requireNotNull(call.getString("type"))
+                    require(type == "image/png" || type == "video/mp4")
+                    val video = type == "video/mp4"
+                    if (Build.VERSION.SDK_INT < 29) {
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            != PackageManager.PERMISSION_GRANTED) {
+                            requestPermissionForAlias("mediaLegacy",call,"legacyMediaPermission")
+                            return
+                        }
+                        @Suppress("DEPRECATION")
+                        val directory = File(Environment.getExternalStoragePublicDirectory(
+                            if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES),"DoiDriver")
+                        require(directory.isDirectory || directory.mkdirs())
+                        val published = File.createTempFile("DoiDriver-Story-",
+                            if (video) ".mp4" else ".png",directory)
+                        try {
+                            published.outputStream().use { output -> file.inputStream().use { it.copyTo(output) } }
+                        } catch (e: Exception) {
+                            published.delete()
+                            throw e
+                        }
+                        shares.remove(token)
+                        file.parentFile?.deleteRecursively()
+                        MediaScannerConnection.scanFile(context,arrayOf(published.path),arrayOf(type)) { _,uri ->
+                            if (uri != null) call.resolve() else call.reject("share")
+                        }
+                        return
+                    }
+                    val resolver = context.contentResolver
+                    val target = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME,file.name)
+                        put(MediaStore.MediaColumns.MIME_TYPE,type)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH,(if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES)+"/DoiDriver")
+                        put(MediaStore.MediaColumns.IS_PENDING,1)
+                    }
+                    val uri = requireNotNull(resolver.insert(target,values))
+                    try {
+                        requireNotNull(resolver.openOutputStream(uri)).use { output -> file.inputStream().use { it.copyTo(output) } }
+                        val complete = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) }
+                        require(resolver.update(uri,complete,null,null) == 1)
+                    } catch (e: Exception) {
+                        resolver.delete(uri,null,null)
+                        throw e
+                    }
+                    shares.remove(token)
+                    file.parentFile?.deleteRecursively()
+                }
                 "shareOpen" -> {
                     val (file,size) = requireNotNull(shares[token])
                     require(file.length() == size)
@@ -101,6 +157,13 @@ class RecorderPlugin : Plugin() {
             }
             call.resolve()
         } catch (error: Exception) { call.reject("share") }
+    }
+
+    @PermissionCallback
+    private fun legacyMediaPermission(call: PluginCall) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            == PackageManager.PERMISSION_GRANTED) execute { share(call) }
+        else call.reject("mediaPermission")
     }
 
     @PluginMethod

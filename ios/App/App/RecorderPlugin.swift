@@ -3,6 +3,7 @@ import UIKit
 import CoreLocation
 import JavaScriptCore
 import SQLite3
+import Photos
 
 class DriveController: CAPBridgeViewController {
     override func capacitorDidLoad() {
@@ -49,6 +50,28 @@ public class RecorderPlugin: CAPPlugin, CAPBridgedPlugin {
                 try handle.write(contentsOf:bytes)
             case "shareCancel":
                 if let (file,_) = shares.removeValue(forKey:token) { try? fm.removeItem(at:file.deletingLastPathComponent()) }
+            case "shareSave":
+                guard let (file,size) = shares[token],
+                      let actual = try file.resourceValues(forKeys:[.fileSizeKey]).fileSize,
+                      UInt64(actual) == size,
+                      let type = call.getString("type"),
+                      ["image/png","video/mp4"].contains(type) else { throw Failure.storage }
+                shares.removeValue(forKey:token)
+                PHPhotoLibrary.requestAuthorization(for:.addOnly) { status in
+                    guard status == .authorized || status == .limited else {
+                        try? fm.removeItem(at:file.deletingLastPathComponent())
+                        call.reject("mediaPermission")
+                        return
+                    }
+                    PHPhotoLibrary.shared().performChanges({
+                        let request = PHAssetCreationRequest.forAsset()
+                        request.addResource(with:type == "video/mp4" ? .video : .photo,fileURL:file,options:nil)
+                    },completionHandler:{ success,_ in
+                        try? fm.removeItem(at:file.deletingLastPathComponent())
+                        if success { call.resolve() } else { call.reject("share") }
+                    })
+                }
+                return
             case "shareOpen":
                 guard let (file,size) = shares[token],
                       let actual = try file.resourceValues(forKeys:[.fileSizeKey]).fileSize,

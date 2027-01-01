@@ -68,7 +68,7 @@ export function project(c:Camera,east:number,north:number,height:number){
   return [480+s*(east*Math.cos(b)-north*Math.sin(b)),
     245-s*((east*Math.sin(b)+north*Math.cos(b))*Math.cos(p)+height*Math.sin(p))];
 }
-export function relief(ctx:CanvasRenderingContext2D,terrain:Terrain,c:Camera,car:Location,routes:Location[][],subdivisions=24){
+export function relief(ctx:CanvasRenderingContext2D,terrain:Terrain,c:Camera,car:Location,routes:(Location & {ms?:number;segment?:number})[][],subdivisions=24,progress?:{ms:number;segment:number}){
   const base=terrain(car.lat,car.lon),scale=metres*Math.cos(car.lat*rad);
   const sin=Math.sin(c.bearing*rad),cos=Math.cos(c.bearing*rad);
   const step=c.distance/subdivisions;
@@ -100,12 +100,17 @@ export function relief(ctx:CanvasRenderingContext2D,terrain:Terrain,c:Camera,car
     let line=false;
     ctx.beginPath();
     for(const point of route){
+      if(progress && point.ms!==undefined && point.ms>progress.ms)break;
       const e=(point.lon-car.lon)*scale,n=(point.lat-car.lat)*metres;
       if(Math.hypot(e,n)>c.distance*1.15){line=false;continue;}
       const [x,y]=project(c,e,n,terrain(point.lat,point.lon)-base);
       if(line)ctx.lineTo(x,y);
       else ctx.moveTo(x,y);
       line=true;
+    }
+    if(line&&progress&&route[0]?.segment===progress.segment&&(route.at(-1)?.ms??-1)>=progress.ms){
+      const [x,y]=project(c,0,0,0);
+      ctx.lineTo(x,y);
     }
     ctx.stroke();
   }

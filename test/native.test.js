@@ -140,6 +140,15 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
   await saved.stop(savedId);
   requests.length=0;
   let loseStatus = false;
+  let updateRequests=0, updateOnline=false, remoteVersion;
+  const installations=[];
+  await page.exposeFunction('checkRelease',()=>{
+    updateRequests++;
+    if(!updateOnline)throw Error('offline');
+    return {status:200,data:[{tag_name:'v1.0.0-alpha.'+remoteVersion,
+      assets:[{name:'DoiDriver-Preview.apk',state:'uploaded'}]}]};
+  });
+  await page.exposeFunction('installRelease',({version})=>{installations.push(version);});
   await page.exposeFunction('bridgeExecute',async args=>{
     const result = await bridge.execute(args);
     if (args.op==='start') {
@@ -155,8 +164,13 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
   await page.addInitScript(()=>{
     window.androidBridge = {};
     window.Capacitor = {
-      PluginHeaders:[{name:'DoiRecorder',methods:[{name:'execute',rtype:'promise'}]}],
-      nativePromise:(_plugin,_method,args)=>window.bridgeExecute(args)
+      PluginHeaders:[
+        {name:'DoiRecorder',methods:[{name:'execute',rtype:'promise'}]},
+        {name:'CapacitorHttp',methods:[{name:'get',rtype:'promise'}]},
+        {name:'DoiUpdate',methods:[{name:'install',rtype:'promise'}]}
+      ],
+      nativePromise:(plugin,_method,args)=>plugin==='CapacitorHttp' ? window.checkRelease() :
+        plugin==='DoiUpdate' ? window.installRelease(args) : window.bridgeExecute(args)
     };
     navigator.geolocation.watchPosition = () => {throw Error('unexpected web writer');};
   });
@@ -170,6 +184,12 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
   await page.getByRole('button',{name:'หยุดบันทึก',exact:true}).waitFor();
   assert.equal(requests.filter(e=>e.op==='start').length,1);
   assert.ok(requests.some(e=>e.op==='changes' && e.id===tripId));
+  await page.click('#more');
+  const update=page.locator('.profile-update');
+  await update.getByText('หยุดบันทึกก่อนอัปเดต').waitFor();
+  assert.equal(await update.getByRole('button').count(),0);
+  assert.equal(updateRequests,0);
+  assert.equal(call('status').tripId,tripId);
   await page.click('#myTrip');
   await page.selectOption('#recording-replay',savedId,{timeout:5000});
   await page.waitForSelector('#details section canvas',{timeout:5000});
@@ -177,10 +197,24 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
   await page.click('#close');
   await page.click('#record');
   await page.getByRole('button',{name:'เริ่มบันทึก',exact:true}).waitFor();
+  await page.click('#more');
+  const version=await page.locator('.profile-version dd').textContent();
+  remoteVersion=Number(version.match(/Alpha (\d+)/)[1]);
+  await update.getByText('ตรวจสอบไม่ได้ ลองใหม่เมื่อออนไลน์').waitFor();
+  updateOnline=true;
+  await update.getByRole('button',{name:'ตรวจสอบอัปเดต'}).click();
+  await update.getByText('ใช้รุ่นล่าสุดแล้ว').waitFor();
+  remoteVersion++;
+  await update.getByRole('button',{name:'ตรวจสอบอัปเดต'}).click();
+  const install=update.getByRole('button',{name:'อัปเดตในแอป · Alpha '+remoteVersion});
+  await install.click();
+  await update.getByText('ยืนยันติดตั้งในหน้าต่าง Android').waitFor();
+  assert.deepEqual(installations,[remoteVersion]);
   await page.click('#myTrip');
   await page.locator('.trip-row').first().click();
   assert.equal(await page.inputValue('#history'),tripId);
   page.once('dialog',d=>d.accept());
+  if(!await page.isVisible('#reset'))await page.locator('.trip-management summary').click();
   await page.click('#reset');
   await page.waitForFunction(id=>document.querySelector('#history')?.value===id,savedId);
   assert.deepEqual(call('list').trips.map(t=>t.id),[savedId]);

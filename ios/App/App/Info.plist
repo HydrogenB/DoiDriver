@@ -22,6 +22,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save your exported DoiDriver Story image or video to Photos.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
     <string>บันทึกเส้นทางในเครื่องระหว่างทริปที่คุณเริ่ม แม้ล็อกหน้าจอ</string>
     <key>UIBackgroundModes</key>

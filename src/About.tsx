@@ -1,13 +1,12 @@
-import { t } from './i18n';
+import {Icon} from './Icon';
+import {t} from './i18n';
 
-export function About() {
-  return <section id="about" className="panel">
-    <div className="about-brand">
-      <img src="/brand-192.png" alt="" width="42" height="42" loading="lazy"/>
-      <div><h2>{t('about')} DoiDriver</h2><p>{t('free')}</p></div>
-    </div>
-    <a className="button secondary" href="https://github.com/HydrogenB/DoiDriver" target="_blank" rel="noreferrer">
-      {t('starGitHub')}
+export function About(){
+  return <section id="about" className="profile-section" aria-labelledby="open-source-heading">
+    <h3 id="open-source-heading">{t('openSource')}</h3>
+    <p>{t('free')}</p>
+    <a className="profile-row" href="https://github.com/HydrogenB/DoiDriver" target="_blank" rel="noopener noreferrer">
+      <Icon name="star"/><span className="profile-row-copy">{t('starGitHub')}</span><Icon name="chevron"/>
     </a>
   </section>;
 }

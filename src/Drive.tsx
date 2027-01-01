@@ -1,7 +1,6 @@
 import type {PlaceLabel} from './map/current-place';
-import {VehiclePicker} from './VehiclePicker';
-import {Updates} from './Updates';
-import {theme,type Theme} from './theme';
+import {LocalProfile} from './LocalProfile';
+import type {Theme} from './theme';
 import { Icon } from './Icon';
 import {captureLive,liveScene} from './media/scene';
 import {share,canShare} from './archive/share';
@@ -14,8 +13,7 @@ import { terrainAttribution } from './map/cache';
 import { distanceBetween } from '../public/trip.js';
 import type { currentPark } from './core/parks';
 import type {AreaPack} from './areas/install';
-import { About } from './About';
-import { locale, t, choice, type Choice } from './i18n';
+import { locale, t, type Choice } from './i18n';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react';
 import { gradeLabel, integer, kilometers, meters, percent } from './format';
 
@@ -26,7 +24,8 @@ export type Snapshot = Readonly<{
   car: {lat:number;lon:number}|null;
   park: ReturnType<typeof currentPark>;
   boundaryName:ParkName|null;
-  currentPlace?:(PlaceLabel & {parkName?:ParkName})|null;
+  idleParkName:ParkName|null;
+  currentPlace?:PlaceLabel|null;
   activePin: {area:AreaPack;pin:Pin;choices:Pin[]} | null;
   location: {lat:number; lon:number} | null;
   altitude: number | null;
@@ -36,7 +35,7 @@ export type Snapshot = Readonly<{
   heading: number | null;
   mapView: 'perspective'|'north'|'overview';
   pinVisibility:PinVisibility;
-  profilePoint: {distance:number; altitude:number; utcMs?:number; grade?:number|null; speed?:number|null}|null;
+  profilePoint: {distance:number; altitude:number|null; utcMs?:number; grade?:number|null; speed?:number|null}|null;
   profileSeekable: boolean;
   distance: number;
   count: number;
@@ -84,35 +83,30 @@ export type DriveProps = {
     paint(): void;
     profile(): void;
     inspectProfile(fraction:number): void;
+    inspectTripSample(point:ReturnType<typeof import('./media/timeline').sample>['point']): void;
     clearProfile(): void;
   };
 };
-
-const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-
 
 function Compass({ heading, good }: Pick<Snapshot, 'heading' | 'good'>) {
   const ready = heading !== null;
   const continuous = heading ?? 0;
   const degrees = ((Math.round(continuous) % 360) + 360) % 360;
-  const index = Math.round(degrees / 45) % 8;
   return <div className="compass" aria-label={t('bearing')} role="group">
     <div id="scale" aria-hidden="true">
       {Array.from({ length: 41 }, (_, i) => {
         const tick = (Math.floor(continuous / 5) + i - 20) * 5;
         const delta = tick - continuous;
         const angle = ((tick % 360) + 360) % 360;
-        const major = angle % 45 === 0;
-        const size = major ? 'major' : angle % 15 === 0 ? 'mid' : '';
+        const size = angle % 45 === 0 ? 'major' : angle % 15 === 0 ? 'mid' : '';
         return <span key={tick} className={size + (ready && angle === 0 ? ' north' : '')}
-          style={{ transform: 'translateX(calc(-50% + ' + delta + ' * min(4px, 100vw / 150)))' }}>
-          {ready && major && directions[angle / 45]}
-        </span>;
+          style={{ transform: 'translateX(calc(-50% + ' + delta + ' * min(4px, 100vw / 150)))' }}/>;
       })}
     </div>
-    <div id="heading" className={ready ? '' : 'waiting'}>{ready
-      ? t(directions[index]) + ' ' + String(degrees).padStart(3, '0') + '°'
-      : good ? t('moving') : t('waiting')}</div>
+    <div id="heading" className={ready ? '' : 'waiting'}
+      aria-label={ready ? undefined : t(good ? 'moving' : 'waiting')}>
+      {ready ? String(degrees).padStart(3, '0') + '°' : '—'}
+    </div>
   </div>;
 }
 
@@ -286,6 +280,10 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const details = useRef<HTMLElement>(null);
   const [page,setPage]=useState<'map'|'details'|'myTrip'|'more'>('map');
   const [tripDetail,setTripDetail]=useState(false);
+  const [story,setStory]=useState(false);
+  const listScroll=useRef(0),tripScroll=useRef(0);
+  const [editMarker,setEditMarker]=useState(false);
+  const markerFocus=useRef(false);
   const [level,setLevel]=useState(0);
   const drag=useRef<{id:number;y:number;height:number;nextHeight:number;frame:number}|null>(null);
   const moved=useRef(false);
@@ -297,7 +295,8 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const hudGrade=inspecting?inspecting.grade??null:s.grade;
   const hudSpeed=inspecting?(inspecting.speed==null?'—':integer.format(inspecting.speed*3.6)):s.speed;
   const inTrip=page==='myTrip'&&tripDetail&&!s.recording&&!s.demo&&!!s.history.length;
-  const title=t(onMap||inTrip?'details':page==='details'?'profileTab':page);
+  const title=t(story&&inTrip?'storyCreate':onMap||inTrip?'details':page==='details'?'profileTab':
+    page==='more'?(editMarker?'markerStyle':'localProfileTitle'):page);
   function clearSheetDrag() {
     if(drag.current)cancelAnimationFrame(drag.current.frame);
     drag.current=null;
@@ -310,11 +309,21 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     clearSheetDrag();
     delete details.current!.dataset.snap;
     setTripDetail(false);
+    setStory(false);
+    setEditMarker(false);
+    markerFocus.current=false;
     setLevel(0);
     setPage(next);
   }
   const close=()=>go('map');
-  const back=()=>inTrip?setTripDetail(false):close();
+  const back=()=>{
+    if(inTrip&&story)setStory(false);
+    else if(inTrip){actions.clearProfile();setTripDetail(false);}
+    else if(page==='more'&&editMarker){
+      markerFocus.current=true;
+      setEditMarker(false);
+    }else close();
+  };
   const step=(up:boolean)=>{
     if(!onMap)return;
     details.current!.dataset.snap='true';
@@ -327,9 +336,14 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     if(onMap&&level<2)actions.settleMap();
     const panel=details.current!;
     panel.scrollTop=0;
-    panel.querySelector('.sheet')!.scrollTop=0;
+    panel.querySelector('.sheet')!.scrollTop=page==='myTrip'?(inTrip?(story?0:tripScroll.current):listScroll.current):0;
 
-  },[page,level,actions,inTrip]);
+  },[page,level,actions,inTrip,editMarker,story]);
+  useLayoutEffect(()=>{
+    if(page!=='more'||!markerFocus.current)return;
+    markerFocus.current=false;
+    details.current?.querySelector<HTMLElement>(editMarker?'#close':'#marker-settings')?.focus({preventScroll:true});
+  },[page,editMarker]);
   useLayoutEffect(()=>{
     if(onMap||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const sheet=details.current?.querySelector('.sheet');
@@ -338,7 +352,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       {duration:170,easing:'cubic-bezier(.2,.75,.25,1)'}
     );
     return ()=>entrance?.cancel();
-  },[onMap,page,inTrip]);
+  },[onMap,page,inTrip,story]);
   useLayoutEffect(()=>{
     if(!expanded)return;
     const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal')){if(onMap)step(false);else back();}};
@@ -387,95 +401,11 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     onPointerUp:release,onPointerCancel:release
   };
   useLayoutEffect(() => {
-    if(expanded&&page!=='more'&&(page!=='myTrip'||inTrip||s.demo||s.recording))actions.profile();
+    if(expanded&&!story&&page!=='more'&&(page!=='myTrip'||inTrip||s.demo||s.recording))actions.profile();
     if(onMap&&level<2)actions.paint();
-  }, [actions, s, page, level, inTrip]);
+  }, [actions, s, page, level, inTrip,story]);
 
-  return <>
-    <svg width="0" height="0" aria-hidden="true" style={{position:'absolute'}}>
-      <filter id="night-map" colorInterpolationFilters="sRGB">
-        <feColorMatrix type="matrix" values="1.14 -.96 0 0 .05  .34 -.14 .12 0 .07  .28 -.10 .027 0 .07  0 0 0 1 0"/>
-      </filter>
-    </svg>
-    {onMap&&<Compass heading={s.heading} good={s.good}/>}
-    <div id="drive" inert={expanded} style={onMap?undefined:{visibility:"hidden"}}>
-      <div id="map" hidden={!s.mapVisible}/>
-      <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
-      {onMap&&s.mapVisible&&!expanded&&<MapPins visibility={s.pinVisibility} toggle={actions.setPinVisibility}/>}
-      {onMap&&s.mapVisible&&<MapDirection mode={s.mapView} cycle={actions.setMapDirection}/>}
-      <button id="follow" className="button" aria-label={t('follow')} title={t('follow')} hidden={!s.mapVisible}
-        data-following={s.following} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/></button>
-      <div id="map-footer">
-        <span id="gps" role="status" className={s.good?'good':''} hidden={!s.recording}>{s.gps}</span>
-        {s.mapVisible && <MapCredits/>}
-      </div>
-      <div id="alerts">
-        {(s.park||s.boundaryName||s.currentPlace)&&<div className="map-place">
-          {s.park==='uncertain' ? <span id="park-name" className="place-label">{t('unsurePark')}</span> :
-          s.park ? <ParkSign key={s.park.park.name.th||s.park.park.name.en} id="park-name" name={s.park.park.name}/> :
-          s.boundaryName ? <ParkSign key={s.boundaryName.th||s.boundaryName.en} id="boundary-name" name={s.boundaryName}/> :
-          s.currentPlace?.parkName ? <ParkSign key={s.currentPlace.title} id="park-name" name={s.currentPlace.parkName}/> :
-          s.currentPlace && <div id="current-place" className="place-label" aria-live="polite">
-            <strong>{s.currentPlace.title}</strong>
-            {s.currentPlace.detail && <span>{s.currentPlace.detail}</span>}
-          </div>}
-        </div>}
-        <span id="mode" hidden={!s.demo}>{t('demo')}</span>
-        <span id="network" hidden={s.online}>{t('offline')}</span>
-        <span id="notice" role="status" hidden={!s.notice}>{s.notice}</span>
-      </div>
-      {s.mapVisible && <PinDetails snapshot={s} choose={actions.choosePin} close={actions.dismissPin}/>}
-    </div>
-    {onMap && s.tip && !s.notice && <small role="status" style={{position:'fixed',bottom:'4.5rem',left:'50%',
-      transform:'translateX(-50%)',whiteSpace:'nowrap',background:'#14352e',color:'white',padding:'4px 8px',zIndex:5}}>
-      {t('tip')}</small>}
-    <nav id="tabs" aria-label="DoiDriver">
-      {([['map','mapTab','map'],['myTrip','myTrip','route'],['record'],['details','profileTab','profile'],['more','more','apps']] as const).map(([id,label,icon])=>
-        id==='record' ?
-          <button key={id} id="record" data-active={s.recording} aria-labelledby="record-label" disabled={s.busy} onClick={()=>{
-            close();
-            actions.record();
-          }}>
-            <span className="record-action"><span className="shutter" aria-hidden="true"/>
-              <span id="record-label">{t(s.recording?'stopRecord':'startRecord')}</span></span>
-            {s.recording&&<span className="record-state" aria-hidden="true">{t('recordingNow')}</span>}
-          </button> :
-          <button id={id==='map'||id==='details'?id+'-tab':id} key={id} aria-current={page===id?'page':undefined}
-            onClick={()=>go(id)}><Icon name={icon}/>{t(label)}</button>)}
-      <span className="sr" role="status">{s.recording?t('recordingNow'):''}</span>
-    </nav>
-    {onMap&&expanded && <div className="scrim" onClick={close}/>}
-    <main id="details" data-offline-ready={Boolean(s.offlineReady)} data-page={page} data-level={onMap?level:undefined} ref={details} aria-label={title}>
-      <section id="dock" hidden={!onMap} {...gesture} onClick={e=>{
-        if(!moved.current||e.detail===0)step(level!==2);
-        moved.current=false;
-      }}>
-        <button id="pull-up" aria-controls="trip-content" aria-label={t(level===2?'close':'details')} aria-expanded={expanded}/>
-    <div id="hud">
-      <div><b id="altitude">{hudAltitude == null ? '—' : integer.format(hudAltitude)}</b><span>{t('altitude')}</span></div>
-      <div><b id="grade">{hudGrade === null ? '—' : percent.format(Math.round(hudGrade))}</b>
-        <span id="grade-label">{hudGrade === null ? t('grade') : gradeLabel(hudGrade)} (%)</span></div>
-      <div><b id="speed">{hudSpeed}</b><span>km/h</span></div>
-    </div>
-      </section>
-      {!onMap&&<header className="masthead">
-        <button id="close" aria-label={t(inTrip?'myTrip':'mapTab')} onClick={back}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
-        </button>
-        {inTrip?<select id="history" aria-label={t('history')} disabled={s.busy} value={s.selected}
-          onChange={e=>actions.select(e.target.value)}>
-          {s.history.map(item=><option key={item.id} value={item.id}>{item.started==null?item.label:
-            new Date(item.started).toLocaleString(locale==='th'?'th-TH':'en-GB',{dateStyle:'medium',timeStyle:'medium',hourCycle:'h23'})}</option>)}
-        </select>:<h2>{title}</h2>}
-      </header>}
-      <div className="sheet" id="trip-content" hidden={!expanded} inert={!expanded}>
-      <div className="page-group trip-summary" hidden={page==='more'||(page==='myTrip'&&!inTrip&&!s.demo&&!s.recording)}>
-      <section className="panel overview">
-      <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
-        {s.mapVisible ? t('terrain') : t('noMap')}</span></p>
-      <p className="datum"><span id="datum">{s.datum}</span> <span id="source">{s.source}</span></p>
-      <div className="trip-readings"><span>{t('fixesLabel')} <b>{integer.format(s.count)}</b></span><span>{s.gps}</span></div>
-      </section>
+  const elevation=(
       <section id="profile" tabIndex={-1} className="panel" aria-label={t('chart')}>
         <div className="panel-head"><Icon name="mountain"/><div><h2>{t('elevation')}</h2><p>{t('recorded')}</p></div>
           {s.profilePoint&&<div className="profile-actions">
@@ -516,6 +446,95 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
             onLostPointerCapture={()=>{scrub.current=null;}}/>}
         </div>
       </section>
+  );
+  const tripDeletion=<button id="reset" disabled={s.busy} className="button secondary"
+    hidden={s.recording||s.demo||!s.count} onClick={actions.reset}>{t('deleteTrip')}</button>;
+
+  return <>
+    <svg width="0" height="0" aria-hidden="true" style={{position:'absolute'}}>
+      <filter id="night-map" colorInterpolationFilters="sRGB">
+        <feColorMatrix type="matrix" values="1.14 -.96 0 0 .05  .34 -.14 .12 0 .07  .28 -.10 .027 0 .07  0 0 0 1 0"/>
+      </filter>
+    </svg>
+    {onMap&&<Compass heading={s.heading} good={s.good}/>}
+    <div id="drive" inert={expanded} style={onMap?undefined:{visibility:"hidden"}}>
+      <div id="map" hidden={!s.mapVisible}/>
+      <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
+      {onMap&&s.mapVisible&&!expanded&&<MapPins visibility={s.pinVisibility} toggle={actions.setPinVisibility}/>}
+      {onMap&&s.mapVisible&&<MapDirection mode={s.mapView} cycle={actions.setMapDirection}/>}
+      <button id="follow" className="button" aria-label={t('follow')} title={t('follow')} hidden={!s.mapVisible}
+        data-following={s.following} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/></button>
+      <div id="map-footer">
+        <span id="gps" role="status" className={s.good?'good':''} hidden={!s.recording}>{s.gps}</span>
+        {s.mapVisible && <MapCredits/>}
+      </div>
+      <div id="alerts">
+        {(s.park||s.boundaryName||s.idleParkName||s.currentPlace)&&<div className="map-place">
+          {s.park==='uncertain' ? <span id="park-name" className="place-label">{t('unsurePark')}</span> :
+          s.park ? <ParkSign key={s.park.park.name.th||s.park.park.name.en} id="park-name" name={s.park.park.name}/> :
+          s.boundaryName ? <ParkSign key={s.boundaryName.th||s.boundaryName.en} id="boundary-name" name={s.boundaryName}/> :
+          s.idleParkName ? <ParkSign key={s.idleParkName.th||s.idleParkName.en} id="park-name" name={s.idleParkName}/> : null}
+          {s.currentPlace && <div id="current-place" className="place-label" aria-live="polite">
+            <strong>{s.currentPlace.title}</strong>
+            {s.currentPlace.detail && <span>{s.currentPlace.detail}</span>}
+          </div>}
+        </div>}
+        <span id="mode" hidden={!s.demo}>{t('demo')}</span>
+        <span id="network" hidden={s.online}>{t('offline')}</span>
+        <span id="notice" role="status" hidden={!s.notice}>{s.notice}</span>
+      </div>
+      {s.mapVisible && <PinDetails snapshot={s} choose={actions.choosePin} close={actions.dismissPin}/>}
+    </div>
+    {onMap && s.tip && !s.notice && <small role="status" style={{position:'fixed',bottom:'4.5rem',left:'50%',
+      transform:'translateX(-50%)',whiteSpace:'nowrap',background:'#14352e',color:'white',padding:'4px 8px',zIndex:5}}>
+      {t('tip')}</small>}
+    <nav id="tabs" aria-label="DoiDriver">
+      {([['map','mapTab','map'],['myTrip','myTrip','route'],['record'],['details','profileTab','profile'],['more','localProfileTab','person']] as const).map(([id,label,icon])=>
+        id==='record' ?
+          <button key={id} id="record" data-active={s.recording} aria-labelledby="record-label" disabled={s.busy} onClick={()=>{
+            close();
+            actions.record();
+          }}>
+            <span className="record-disc" aria-hidden="true"><span className="shutter"/></span>
+            <span id="record-label">{t(s.recording?'stopRecord':'startRecord')}</span>
+          </button> :
+          <button id={id==='map'||id==='details'?id+'-tab':id} key={id} aria-current={page===id?'page':undefined}
+            onClick={()=>go(id)}><Icon name={icon}/>{t(label)}</button>)}
+      <span className="sr" role="status">{s.recording?t('recordingNow'):''}</span>
+    </nav>
+    {onMap&&expanded && <div className="scrim" onClick={close}/>}
+    <main id="details" data-offline-ready={Boolean(s.offlineReady)} data-page={page} data-level={onMap?level:undefined} ref={details} aria-label={title}>
+      <section id="dock" hidden={!onMap} {...gesture} onClick={e=>{
+        if(!moved.current||e.detail===0)step(level!==2);
+        moved.current=false;
+      }}>
+        <button id="pull-up" aria-controls="trip-content" aria-label={t(level===2?'close':'details')} aria-expanded={expanded}/>
+    <div id="hud">
+      <div><b id="altitude">{hudAltitude == null ? '—' : integer.format(hudAltitude)}</b><span>{t('altitude')}</span></div>
+      <div><b id="grade">{hudGrade === null ? '—' : percent.format(Math.round(hudGrade))}</b>
+        <span id="grade-label">{hudGrade === null ? t('grade') : gradeLabel(hudGrade)} (%)</span></div>
+      <div><b id="speed">{hudSpeed}</b><span>km/h</span></div>
+    </div>
+      </section>
+      {!onMap&&<header className="masthead">
+        <button id="close" aria-label={t(inTrip?'myTrip':page==='more'&&editMarker?'localProfileTitle':'mapTab')} onClick={back}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        </button>
+        {inTrip&&!story?<select id="history" aria-label={t('history')} disabled={s.busy} value={s.selected}
+          onChange={e=>{actions.clearProfile();tripScroll.current=0;actions.select(e.target.value);}}>
+          {s.history.map(item=><option key={item.id} value={item.id}>{item.started==null?item.label:
+            new Date(item.started).toLocaleString(locale==='th'?'th-TH':'en-GB',{dateStyle:'medium',timeStyle:'medium',hourCycle:'h23'})}</option>)}
+        </select>:<h2>{title}</h2>}
+      </header>}
+      <div className="sheet" id="trip-content" hidden={!expanded} inert={!expanded}>
+      <div className="page-group trip-summary" hidden={page==='more'||inTrip||(page==='myTrip'&&!s.demo&&!s.recording)}>
+      <section className="panel overview">
+      <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
+        {s.mapVisible ? t('terrain') : t('noMap')}</span></p>
+      <p className="datum"><span id="datum">{s.datum}</span> <span id="source">{s.source}</span></p>
+      <div className="trip-readings"><span>{t('fixesLabel')} <b>{integer.format(s.count)}</b></span><span>{s.gps}</span></div>
+      </section>
+      {!inTrip&&elevation}
       {onMap&&level===2 && <LivePhoto snapshot={s}/>}
       </div>
       <div className="page-group" hidden={page!=='myTrip'}>
@@ -528,26 +547,17 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
           }}>{t('resume')}</button>
           <button className="button secondary" disabled={s.busy} onClick={actions.finish}>{t('finish')}</button>
         </div>}
-        <History visible={page==='myTrip'} snapshot={s} actions={actions} detail={inTrip} showDetail={setTripDetail}/>
+        <History visible={page==='myTrip'} snapshot={s} actions={actions} detail={inTrip} story={story}
+          chart={elevation} management={tripDeletion}
+          openStory={()=>{tripScroll.current=details.current?.querySelector('.sheet')?.scrollTop??0;setStory(true);}}
+          showDetail={show=>{
+            if(show){listScroll.current=details.current?.querySelector('.sheet')?.scrollTop??0;tripScroll.current=0;}
+            setTripDetail(show);
+          }}/>
       </section>}
-      <div className="actions" hidden={!inTrip}>
-        <button id="reset" disabled={s.busy} className="button secondary" hidden={s.recording || s.demo || !s.count} onClick={actions.reset}>{t('deleteTrip')}</button>
       </div>
-      </div>
-      <div className="page-group" hidden={page!=='more'}>
-      <section className="panel settings">
-        <h2 id="settings"><Icon name="settings"/>{t('settings')}</h2>
-      <label>{t('language')} <select id="language" value={choice} onChange={e=>actions.language(e.target.value as Choice)}>
-        <option value="auto">{t('auto')}</option><option lang="th" value="th">ไทย</option><option lang="en" value="en">English</option>
-      </select></label>
-      <label>{t('theme')} <select id="theme" value={theme} onChange={e=>actions.theme(e.target.value as Theme)}>
-        {(['auto','light','dark'] as const).map(mode=><option key={mode} value={mode}>{t(mode)}</option>)}
-      </select></label>
-      <VehiclePicker refresh={actions.refreshVehicle}/>
-      <Updates recording={s.recording} visible={page==='more'}/>
-      </section>
-      <About/>
-      </div>
+      <LocalProfile visible={page==='more'} editMarker={editMarker} recording={s.recording}
+        openMarker={()=>{markerFocus.current=true;setEditMarker(true);}} actions={actions}/>
       </div>
     </main>
   </>;

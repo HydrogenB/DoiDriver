@@ -1,14 +1,16 @@
-import {useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Icon} from './Icon';
 import type {DriveProps,Snapshot} from './Drive';
 import {locale,t} from './i18n';
 import {kilometers,meters} from './format';
-import {summarize,type Summary} from './history/stats';
+import type {Summary} from './history/stats';
+import {localPlaces,routeTitle,tripDate,tripDetails} from './history/trip-display';
+import {tripTime} from './media/story';
 
 type Item=Snapshot['history'][number];
 
 // Project each continuous segment independently onto the same local grid.
-function miniature({routes,distance,driveMs,high}:Summary){
+function miniature({routes}:Summary){
   let west=Infinity,east=-Infinity,north=-Infinity,south=Infinity;
   for(const route of routes)for(const p of route){
     west=Math.min(west,p.lon);east=Math.max(east,p.lon);
@@ -27,7 +29,7 @@ function miniature({routes,distance,driveMs,high}:Summary){
     }
     if(path.length>1)lines.push(path.join(' '));
   }
-  return {lines,distance,driveMs,high};
+  return lines;
 }
 
 function RouteTile({lines}:{lines:string[]}){
@@ -41,57 +43,130 @@ function RouteTile({lines}:{lines:string[]}){
   </svg>;
 }
 
-function duration(ms:number){
-  const s=Math.floor(ms/1000);
-  return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':');
+type DisplaySummary=Pick<Summary,'routes'|'distance'|'driveMs'|'high'>&{lines:string[]};
+type ReadSummary=(id:string)=>Promise<DisplaySummary|null>;
+function summarizeForList(trip:Awaited<ReturnType<DriveProps['actions']['readTrip']>>):DisplaySummary{
+  const summary=tripDetails(trip);
+  const endpoints=[summary.routes[0]?.[0],summary.routes.at(-1)?.at(-1)].filter(p=>p!==undefined);
+  return {distance:summary.distance,driveMs:summary.driveMs,high:summary.high,
+    lines:miniature(summary),routes:endpoints.length?[endpoints]:[]};
 }
-
-function Row({item,actions,open,busy}:{item:Item;actions:DriveProps['actions'];open:(id:string)=>void;busy:boolean}){
+type LocalPlaces=Awaited<ReturnType<typeof localPlaces>>;
+function Row({item,read,summary,places,open,busy}:{item:Item;read:ReadSummary;summary?:DisplaySummary|null;
+  places:LocalPlaces;open:(id:string)=>void;busy:boolean}){
   const ref=useRef<HTMLButtonElement>(null);
-  const [data,set]=useState<ReturnType<typeof miniature>|null>();
+  const data=summary;
+  const lines=data?.lines??[];
   useEffect(()=>{
-    let active=true;
+    if(data!==undefined)return;
     const observer=new IntersectionObserver(entries=>{
       if(!entries.some(e=>e.isIntersecting))return;
       observer.disconnect();
-      actions.readTrip(item.id).then(trip=>{
-        if(active)set(miniature(summarize([trip])));
-      }).catch(()=>{if(active)set(null);});
+      void read(item.id);
     },{rootMargin:'80px'});
     observer.observe(ref.current!);
-    return ()=>{active=false;observer.disconnect();};
-  },[actions,item.id]);
-  const dateLocale=locale==='th'?'th-TH':'en-GB';
-  const day=item.started==null?'—':new Intl.DateTimeFormat(dateLocale,{day:'2-digit'}).format(item.started);
-  const weekday=item.started==null?'':new Intl.DateTimeFormat(dateLocale,{weekday:'short'}).format(item.started);
-  const time=item.started==null?t('oldTrip'):new Intl.DateTimeFormat(dateLocale,
-    {hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(item.started);
+    return ()=>observer.disconnect();
+  },[read,item.id,data]);
+  const title=data&&routeTitle(data,places);
   return <button ref={ref} className="trip-row" data-trip-id={item.id} disabled={busy} onClick={()=>open(item.id)}>
-    <time className="trip-day" dateTime={item.started==null?undefined:new Date(item.started).toISOString()}>
-      <strong>{day}</strong><small>{weekday}</small>
-    </time>
-    <span className="row-copy"><strong>{time}</strong>
-    {data?<><span>{kilometers(data.distance)} {t('km')}{item.started!=null&&' · '+duration(data.driveMs)}</span>
-      <small>{item.interrupted?t('gap'):data.high==null?t('history'):t('high')+' '+meters(data.high)}</small></>:
-      <small>{data===null?t('libraryError'):t('libraryLoading')}</small>}</span>
-    <span className="route-tile"><RouteTile lines={data?.lines??[]}/></span>
+    <span className="route-tile"><RouteTile lines={lines}/></span>
+    <span className="row-copy">
+      <strong>{title||tripDate(item.started)||t('oldTrip')}</strong>
+      {title&&item.started!==null&&<time dateTime={new Date(item.started).toISOString()}>{tripDate(item.started)}</time>}
+      {item.interrupted&&<small>{t('gap')}</small>}
+      {data===undefined&&<small>{t('libraryLoading')}</small>}
+      {data===null&&<small>{t('libraryError')}</small>}
+    </span>
+    {data&&<span className="row-metrics">
+      <strong>{kilometers(data.distance)} {t('km')}</strong>
+      <small>{[item.started!==null?tripTime(data.driveMs):'',data.high!==null?meters(data.high):''].filter(Boolean).join(' · ')}</small>
+    </span>}
     <span className="row-arrow" aria-hidden="true">›</span>
   </button>;
 }
 
-export function TripList({snapshot,actions,open}:DriveProps & {open:(id:string)=>void}){
+function monthKey(time:number|null){
+  if(time===null)return 'legacy';
+  const date=new Date(time);
+  return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');
+}
+
+export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open:(id:string)=>void;visible?:boolean}){
+  const [filter,filterBy]=useState('');
+  const [month,chooseMonth]=useState('');
+  const [places,setPlaces]=useState<LocalPlaces>(null);
+  const [summaries,setSummaries]=useState<Record<string,DisplaySummary|null>>({});
+  const requests=useRef(new Map<string,Promise<DisplaySummary|null>>());
+  const live=useRef(true);
+  useEffect(()=>{live.current=true;return ()=>{live.current=false;};},[]);
+  useEffect(()=>{
+    if(!visible)return;
+    let active=true;
+    void localPlaces().then(value=>{if(active)setPlaces(value);});
+    return ()=>{active=false;};
+  },[visible]);
+  const read=useCallback((id:string)=>{
+    const existing=requests.current.get(id);
+    if(existing)return existing;
+    const request=actions.readTrip(id).then(summarizeForList).catch(()=>null).then(value=>{
+      if(live.current)setSummaries(values=>({...values,[id]:value}));
+      return value;
+    });
+    requests.current.set(id,request);
+    return request;
+  },[actions]);
+  const ordered=useMemo(()=>[...snapshot.history].sort((a,b)=>(b.started??0)-(a.started??0)),[snapshot.history]);
+  const monthOptions=new Map(ordered.map(item=>[monthKey(item.started),item.started===null?t('oldTrip'):
+    new Date(item.started).toLocaleDateString(locale==='th'?'th-TH':'en-GB',{month:'long',year:'numeric'})]));
+  const query=filter.trim().toLocaleLowerCase(locale);
+  const activeMonth=monthOptions.has(month)?month:'';
+  const candidates=ordered.filter(item=>!activeMonth||monthKey(item.started)===activeMonth);
+  const ids=JSON.stringify(candidates.map(item=>item.id));
+  useEffect(()=>{
+    if(!visible||!query||!ids)return;
+    let cancelled=false;
+    const queue=JSON.parse(ids) as string[];
+    const worker=async()=>{
+      while(!cancelled&&queue.length)await read(queue.shift()!);
+    };
+    void Promise.all([worker(),worker()]);
+    return ()=>{cancelled=true;};
+  },[query,ids,read,visible]);
+  const matches=candidates.filter(item=>{
+    if(!query)return true;
+    const summary=summaries[item.id];
+    const date=tripDate(item.started);
+    const local=summary&&routeTitle(summary,places);
+    const iso=item.started===null?'':new Date(item.started).toISOString().slice(0,10);
+    return [local,date,iso,item.label,item.started===null?t('oldTrip'):''].some(value=>
+      typeof value==='string'&&value.toLocaleLowerCase(locale).includes(query));
+  });
+  const searching=!!query&&candidates.some(item=>summaries[item.id]===undefined);
+  const months=new Map<string,Item[]>();
+  for(const item of matches){
+    const key=monthKey(item.started);
+    if(!months.has(key))months.set(key,[]);
+    months.get(key)!.push(item);
+  }
   if(!snapshot.history.length)return <div className="empty-trips">
     <img className="trip-empty-art" src="/mountain-drive.webp" alt="" width="260" height="130"/>
     <h3>{t('firstTrip')}</h3><p>{t('firstTripHint')}</p>
   </div>;
-  const months=new Map<string,Item[]>();
-  for(const item of [...snapshot.history].sort((a,b)=>(b.started??0)-(a.started??0))){
-    const month=item.started==null?t('oldTrip'):new Date(item.started).toLocaleDateString(locale==='th'?'th-TH':'en-GB',{month:'long',year:'numeric'});
-    if(!months.has(month))months.set(month,[]);
-    months.get(month)!.push(item);
-  }
-  return <>{[...months].map(([month,items])=><section key={month} className="trip-month">
-    <h3>{month}</h3>
-    <div>{items.map(item=><Row key={item.id} item={item} actions={actions} open={open} busy={snapshot.busy}/>)}</div>
-  </section>)}</>;
+  return <>
+    <div className="trip-list-filters">
+      <input type="search" aria-label={t('tripSearch')} placeholder={t('tripSearch')} value={filter}
+        onChange={event=>filterBy(event.target.value)}/>
+      <select aria-label={t('thaiMonth')} value={activeMonth} onChange={event=>chooseMonth(event.target.value)}>
+        <option value="">{t('tripAllMonths')}</option>
+        {[...monthOptions].map(([key,name])=><option key={key} value={key}>{name}</option>)}
+      </select>
+    </div>
+    {searching&&<p role="status">{t('tripSearchWorking')}</p>}
+    {!searching&&!matches.length&&<p>{t('tripNoResults')}</p>}
+    {[...months].map(([key,items])=><section key={key} className="trip-month">
+      <h3>{monthOptions.get(key)}</h3>
+      <div>{items.map(item=><Row key={item.id} item={item} summary={summaries[item.id]} places={places}
+        read={read} open={open} busy={snapshot.busy}/>)}</div>
+    </section>)}
+  </>;
 }

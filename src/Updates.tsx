@@ -56,18 +56,24 @@ export function Updates({recording,visible}:{recording:boolean;visible:boolean})
   useEffect(()=>{
     if(android&&visible&&!recording&&latest===undefined)void check();
   },[android,visible,recording]);
-  if(!android)return null;
-  return <section className="updates">
-    <b>DoiDriver Preview · Alpha {__PREVIEW__}</b>
-    {recording?<p>{t('afterTrip')}</p>:<>
-      <button className="button secondary" disabled={checking||installing} onClick={check}>
-        {t(checking?'checkingBuild':'checkBuild')}
-      </button>
-      {!checking&&latest!==undefined&&(latest>__PREVIEW__?
-        <button className="button primary" disabled={installing} onClick={install}>
-          {t(installing?'updateDownloading':'updateInstall')} · Alpha {latest}
-        </button>:<p role="status">{t(latest?'upToDate':'updateFailed')}</p>)}
-      {status&&<p role="status">{t(status)}</p>}
-    </>}
+  const available=latest!==undefined&&latest>__PREVIEW__;
+  return <section className="profile-section" aria-labelledby="app-info-heading">
+    <h3 id="app-info-heading">{t('appInfo')}</h3>
+    <dl className="profile-row profile-version">
+      <dt>{t('appVersion')}</dt><dd>DoiDriver Preview · Alpha {__PREVIEW__}</dd>
+    </dl>
+    {android&&<div className="profile-update">
+      {recording?<p role="status">{t('afterTrip')}</p>:<>
+        <button type="button" className="profile-row" disabled={checking||installing}
+          onClick={available?install:check}>
+          <span className="profile-row-copy">{available
+            ? <>{t(installing?'updateDownloading':'updateInstall')} · Alpha {latest}</>
+            : t(checking?'checkingBuild':'checkBuild')}</span>
+        </button>
+        {!checking&&!available&&latest!==undefined&&
+          <p role="status">{t(latest?'upToDate':'updateFailed')}</p>}
+        {status&&<p role="status">{t(status)}</p>}
+      </>}
+    </div>}
   </section>;
 }

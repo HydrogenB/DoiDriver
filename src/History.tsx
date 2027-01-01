@@ -1,7 +1,8 @@
 import {TripList} from './TripList';
 import { Icon } from './Icon';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState,type ReactNode } from 'react';
 import { Replay } from './Replay';
+import {TripDetail} from './TripDetail';
 import { Transfer } from './archive/Transfer';
 import { kilometers, meters } from './format';
 import { locale,t } from './i18n';
@@ -113,10 +114,13 @@ function Stats({trips}:{trips:TripSnapshot[]}) {
   </section>;
 }
 
-type HistoryProps=DriveProps & {visible:boolean;detail:boolean;showDetail:(open:boolean)=>void};
-export function History({snapshot,actions,visible,detail,showDetail}:HistoryProps) {
+type HistoryProps=DriveProps & {visible:boolean;detail:boolean;story:boolean;showDetail:(open:boolean)=>void;
+  chart:ReactNode;management:ReactNode;openStory:()=>void};
+export function History({snapshot,actions,visible,detail,showDetail,story,chart,management,openStory}:HistoryProps) {
   const [view,change]=useState<'list'|'stats'|'groups'>('list');
+  const importMenu=useRef<HTMLDetailsElement>(null);
   const key=JSON.stringify(snapshot.history.map(h=>[h.id,h.replayable]));
+  const entry=snapshot.history.find(item=>item.id===snapshot.selected);
   function open(id:string){
     actions.select(id);
     showDetail(true);
@@ -128,20 +132,28 @@ export function History({snapshot,actions,visible,detail,showDetail}:HistoryProp
           <Icon name={icon}/>{t(label)}
         </button>)}
     </div>}
-    {!detail&&view==='list'&&<>
-      <Transfer compact visible={visible} save={async data=>{await actions.saveTrip(data);showDetail(true);}}>
-        {active=><Replay trip={active}/>}
-      </Transfer>
-      {visible&&<TripList snapshot={snapshot} actions={actions} open={open}/>}
-    </>}
-    {detail&&<Selected key={snapshot.selected+key} snapshot={snapshot} actions={actions}/>}
+    <div className="trip-index" hidden={detail||view!=='list'}>
+      <details className="trip-import" ref={importMenu}><summary>{t('tripImportMenu')}</summary>
+        <Transfer compact visible={visible&&!detail&&view==='list'} save={async data=>{
+          await actions.saveTrip(data);
+          if(importMenu.current)importMenu.current.open=false;
+          showDetail(true);
+        }}>
+          {active=><Replay trip={active}/>}
+        </Transfer>
+      </details>
+      {visible&&<TripList visible={!detail&&view==='list'} snapshot={snapshot} actions={actions} open={open}/>}
+    </div>
+    {detail&&<Selected key={snapshot.selected+':'+entry?.interrupted} snapshot={snapshot} actions={actions}
+      story={story} chart={chart} management={management} openStory={openStory}/>}
     {!detail&&view!=='list'&&(snapshot.history.length?
       <Library key={key+view} snapshot={snapshot} actions={actions} view={view} open={open}/>:
       <p className="empty-trips">{t('noSavedStats')}</p>)}
   </section>;
 }
 
-function Selected({snapshot,actions}:DriveProps){
+function Selected({snapshot,actions,story,chart,management,openStory}:DriveProps &
+  Pick<HistoryProps,'story'|'chart'|'management'|'openStory'>){
   const [trip,set]=useState<TripSnapshot|null>();
   useEffect(()=>{
     let live=true;
@@ -150,7 +162,8 @@ function Selected({snapshot,actions}:DriveProps){
   },[snapshot.selected,actions]);
   if(snapshot.busy||trip===undefined)return <p role="status">{t('libraryLoading')}</p>;
   if(!trip)return <p role="alert">{t('libraryError')}</p>;
-  return trip.fixes.length?<Replay trip={trip}/>:<p>{trip.legacy?t('legacy'):t('empty')}</p>;
+  return <TripDetail trip={trip} story={story} chart={chart} management={management}
+    openStory={openStory} profilePoint={snapshot.profilePoint} inspect={actions.inspectTripSample} paintChart={actions.profile}/>;
 }
 
 function Library({snapshot,actions,view,open}:DriveProps & {view:'stats'|'groups';open:(id:string)=>void}) {

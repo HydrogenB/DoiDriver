@@ -46,14 +46,15 @@ function marker(c:Ctx,x:number,y:number){
   c.fillStyle=sun;c.strokeStyle=pine;c.lineWidth=5;
   c.beginPath();c.arc(x,y,11,0,Math.PI*2);c.fill();c.stroke();
 }
-function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number|null})|null,x:number,y:number,w:number,h:number,progress?:SceneState){
+export function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number|null})|null,x:number,y:number,w:number,h:number,progress?:SceneState,minSpan=1e-7){
   let west=Infinity,east=-Infinity,north=-Infinity,south=Infinity;
   for(const route of [...routes,car?[car]:[]])for(const p of route){
     west=Math.min(west,p.lon);east=Math.max(east,p.lon);
     north=Math.max(north,p.lat);south=Math.min(south,p.lat);
   }
+  if(!Number.isFinite(west))return;
   const lonScale=Math.cos((south+north)*Math.PI/360);
-  const s=Math.min((w-40)/Math.max(1e-7,(east-west)*lonScale),(h-40)/Math.max(1e-7,north-south));
+  const s=Math.min((w-40)/Math.max(minSpan,(east-west)*lonScale),(h-40)/Math.max(minSpan,north-south));
   const px=(p:Location)=>x+w/2+(p.lon-(west+east)/2)*lonScale*s;
   const py=(p:Location)=>y+h/2-(p.lat-(south+north)/2)*s;
   c.strokeStyle='#86e6c2';c.lineWidth=6;c.lineJoin=c.lineCap='round';

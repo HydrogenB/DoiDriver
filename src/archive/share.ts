@@ -1,7 +1,7 @@
 import {Capacitor} from '@capacitor/core';
 import {plugin} from '../recorder/native';
 
-export async function stageShare(file:File,send:(args:Record<string,unknown>)=>Promise<unknown>) {
+export async function stageShare(file:File,send:(args:Record<string,unknown>)=>Promise<unknown>,destination:'shareOpen'|'shareSave'='shareOpen') {
   const token=crypto.randomUUID();
   try {
     await send({op:'shareStart',token,name:file.name,size:file.size});
@@ -12,7 +12,7 @@ export async function stageShare(file:File,send:(args:Record<string,unknown>)=>P
       for (let j=0;j<bytes.length;j+=8192) binary+=String.fromCharCode(...bytes.subarray(j,j+8192));
       await send({op:'shareChunk',token,data:btoa(binary)});
     }
-    await send({op:'shareOpen',token,type:file.type});
+    await send({op:destination,token,type:file.type});
   } catch (error) {
     await send({op:'shareCancel',token}).catch(()=>{});
     throw error;
@@ -31,6 +31,16 @@ export async function share(file:File) {
     catch (error) {if (!(error instanceof DOMException && error.name==='AbortError')) throw error;}
     return;
   }
+  download(file);
+}
+
+export function saveMedia(file:File){
+  if(Capacitor.isNativePlatform())return stageShare(file,args=>plugin.execute(args),'shareSave');
+  download(file);
+  return Promise.resolve();
+}
+
+function download(file:File){
   const link=document.createElement('a');
   link.download=file.name;
   link.href=URL.createObjectURL(file);

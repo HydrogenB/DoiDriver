@@ -132,6 +132,15 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
     await page.waitForSelector('#park-name');
     assert.equal(await page.textContent('#park-name strong'),area.parks[0].name[language]);
     assert.equal(await page.textContent('#park-name'),area.parks[0].name[language]);
+    const locality=page.locator('#current-place strong');
+    await locality.waitFor();
+    assert.notEqual(await locality.textContent(),area.parks[0].name[language]);
+    assert.match(await locality.textContent(),language==='th'?/\p{Script=Thai}/u:/[a-z]/i);
+    assert.equal(await locality.evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
+    const localityBox=await locality.boundingBox();
+    const parkBox=await page.locator('#park-name').boundingBox();
+    assert.ok(localityBox.y>=parkBox.y+parkBox.height);
+    assert.ok(await locality.evaluate(el=>parseFloat(getComputedStyle(el).webkitTextStrokeWidth)>=1));
     const waterfallName=language==='th'?'น้ำตกสิริธาร':'Sirithan Waterfall';
     const viewpoint=page.locator('.poi.viewpoint').filter({hasText:waterfallName});
     assert.equal(await viewpoint.count(),1);

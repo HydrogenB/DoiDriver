@@ -11,9 +11,10 @@ function message(e:unknown) {
   return 'archiveFailed';
 }
 
-export function ExportTrip({trip,video}:{trip:TripSnapshot;video?:File}) {
-  const mediaLabel=video?.type==='image/gif'?'GIF':t('video');
-  const [mode,setMode]=useState(video?'video':'raw');
+export function ExportTrip({trip,media,includeMedia=false}:{trip:TripSnapshot;media?:File;includeMedia?:boolean}) {
+  const mediaLabel=media?.type==='image/gif'?'GIF':media?.type==='image/png'?'PNG':t('video');
+  const initialMode=media?(includeMedia?'both':'video'):'raw';
+  const [mode,setMode]=useState(initialMode);
   const [ready,setReady]=useState<File>();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -21,10 +22,11 @@ export function ExportTrip({trip,video}:{trip:TripSnapshot;video?:File}) {
   useLayoutEffect(()=>{
     generation.current++;
     setReady(undefined);
-    setMode(video?'video':'raw');
+    setMode(initialMode);
     setError('');
     setBusy(false);
-  },[trip,video]);
+    return ()=>{generation.current++;};
+  },[trip,media,initialMode]);
   async function send() {
     const token=generation.current;
     setError('');
@@ -33,19 +35,19 @@ export function ExportTrip({trip,video}:{trip:TripSnapshot;video?:File}) {
       if (ready) await share(ready);
       else {
         const file=mode==='zip' ? await tripZip(trip) :
-          mode==='both' && video ? await pack([tripFile(trip),video]) :
-          mode==='video' && video ? video : tripFile(trip);
+          mode==='both' && media ? await pack([tripFile(trip),media]) :
+          mode==='video' && media ? media : tripFile(trip);
         if (token===generation.current) setReady(file);
       }
     } catch (e) {if (token===generation.current) setError(message(e));}
     finally {if (token===generation.current) setBusy(false);}
   }
   return <fieldset disabled={busy} className="transfer">
-    <label>{t('export')} <select value={mode} onChange={e=>{setReady(undefined);setMode(e.target.value);}}>
+    <label>{t('export')} <select value={mode} onChange={e=>{setReady(undefined);setError('');setMode(e.target.value);}}>
       <option value="raw">{t('raw')} · trip.json</option>
       <option value="zip">{t('archiveEdit')}</option>
-      {video && <option value="video">{mediaLabel} · {video.name}</option>}
-      {video && <option value="both">{mediaLabel} + {t('raw')} · ZIP</option>}
+      {media && <option value="video">{mediaLabel} · {media.name}</option>}
+      {media && <option value="both">{mediaLabel} + {t('raw')} · ZIP</option>}
     </select></label>
     {mode!=='video' && <p>{t('archivePrivacy')}</p>}
     {ready && <p>{ready.name} · {ready.size.toLocaleString()} B</p>}

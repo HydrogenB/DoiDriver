@@ -125,7 +125,7 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     assert.equal(await page.getAttribute('.car','data-kind'),'arrow');
     assert.ok(await page.locator('.car svg').isVisible());
     await page.click('#more');
-    await page.click('#settings');
+    await page.click('#marker-settings');
     await page.click('#vehicles [data-kind=pickup]');
     await page.click('#vehicles .swatches button:nth-child(6)');
     await page.click('#map-tab');
@@ -193,7 +193,6 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
   await page.click('#myTrip');
   await page.waitForSelector('#trips-list[aria-pressed=true]');
   await page.click('#more');
-  await page.click('#settings');
   assert.equal(await page.locator('#report,details.settings').count(),0);
   assert.ok(await page.isVisible('#language'));
   await page.waitForSelector('#archive-file',{state:'attached'});
@@ -290,7 +289,7 @@ test('welcome switches language, requests only on Continue and never starts a tr
   for(const [width,height] of [[390,844],[320,568],[740,360]]){
     await page.setViewportSize({width,height});
     const b=await page.locator('#record').boundingBox();
-    assert.ok(Math.abs(b.x+b.width/2-width/2)<1 && b.width>=90 && b.width<=110 && b.height===(height<=480?44:56));
+    assert.ok(Math.abs(b.x+b.width/2-width/2)<1 && b.width===86 && b.height===(height<=480?44:64));
     const buttons=await page.locator('#tabs button').evaluateAll(nodes=>nodes.map(n=>{
       const {left,right,width,height}=n.getBoundingClientRect();
       return {left,right,width,height,overflow:n.scrollWidth-n.clientWidth};
@@ -302,7 +301,7 @@ test('welcome switches language, requests only on Continue and never starts a tr
     });
   }
   await page.click('#more');
-  await page.click('#settings');
+  await page.click('#marker-settings');
   for(const kind of ['sedan','pickup','motorcycle','arrow','bigBike']){
     await page.click('#vehicles [data-kind='+kind+']');
     assert.equal(await page.getAttribute('#vehicles button[aria-pressed=true] canvas','data-kind'),kind);
@@ -311,7 +310,7 @@ test('welcome switches language, requests only on Continue and never starts a tr
   await page.reload();
   await page.waitForSelector('#record:enabled');
   await page.click('#more');
-  await page.click('#settings');
+  await page.click('#marker-settings');
   assert.equal(await page.getAttribute('#vehicles button[aria-pressed=true] canvas','data-kind'),'bigBike');
   assert.equal(await page.getAttribute('#vehicles .swatches [aria-pressed=true]','aria-label'),'Red');
   assert.equal(await page.locator('#welcome').count(),0);
@@ -475,6 +474,15 @@ test('map labels the current GPS area before recording and refreshes while open'
   const label = page.locator('#current-place');
   await label.filter({hasText:'สันมหาพน'}).waitFor();
   assert.match(await label.textContent(), /แม่แตง · เชียงใหม่/);
+  for(const line of await label.locator('strong, span').all()){
+    const style=await line.evaluate(el=>{
+      const css=getComputedStyle(el);
+      return {color:css.color,stroke:css.webkitTextStrokeColor,shadow:css.textShadow};
+    });
+    assert.equal(style.color,'rgb(255, 255, 255)');
+    assert.equal(style.stroke,'rgb(0, 0, 0)');
+    assert.match(style.shadow,/rgb\(0, 0, 0\)/);
+  }
   const box = await label.boundingBox();
   const heading = await page.locator('#heading').boundingBox();
   assert.ok(Math.abs(box.x+box.width/2-195)<1 && box.y>=heading.y+heading.height);

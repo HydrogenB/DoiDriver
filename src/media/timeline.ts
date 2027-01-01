@@ -2,7 +2,7 @@ import {initialState,reduceFix} from '../core/fixes';
 import type {TripSnapshot} from '../recorder/web';
 
 export type Location={lat:number;lon:number};
-type Sample=Location & {ms:number;segment:number;altitude:number|null;kmh:number|null;grade:number|null;heading:number|null};
+type Sample=Location & {ms:number;utcMs:number;distance:number;segment:number;altitude:number|null;kmh:number|null;grade:number|null;heading:number|null};
 type Timeline={points:Sample[];routes:Sample[][];durationMs:number};
 export type SceneState=Timeline & {ms:number;point:Sample|null};
 export type Cut={trip:TripSnapshot;startMs:number;endMs:number;speed:number;fps:number};
@@ -21,7 +21,7 @@ function index(trip:TripSnapshot){
     if(last)durationMs+=Math.max(0,fix.utcMs-last.utcMs);
     const {lat,lon,segmentId:segment}=state.accepted;
     const {altitude,kmh,grade,continuousHeading:heading}=state.metrics;
-    const point={lat,lon,segment,ms:durationMs,altitude,kmh,grade,heading};
+    const point={lat,lon,segment,ms:durationMs,utcMs:fix.utcMs,distance:state.metrics.distance,altitude,kmh,grade,heading};
     if(segment!==last?.segmentId)routes.push([]);
     routes[routes.length-1].push(point);
     points.push(point);
@@ -60,7 +60,8 @@ export function sample(trip:TripSnapshot,ms:number):SceneState{
   if(a.segment!==b.segment)return {...timeline,ms,point:null};
   const ratio=(ms-a.ms)/(b.ms-a.ms);
   const mix=(x:number|null,y:number|null)=>x===null||y===null?null:x+(y-x)*ratio;
-  return {...timeline,ms,point:{ms,segment:a.segment,
+  return {...timeline,ms,point:{ms,utcMs:a.utcMs+(b.utcMs-a.utcMs)*ratio,
+    distance:a.distance+(b.distance-a.distance)*ratio,segment:a.segment,
     lat:a.lat+(b.lat-a.lat)*ratio,lon:a.lon+(b.lon-a.lon)*ratio,
     altitude:mix(a.altitude,b.altitude),kmh:mix(a.kmh,b.kmh),
     grade:mix(a.grade,b.grade),heading:mix(a.heading,b.heading)}};

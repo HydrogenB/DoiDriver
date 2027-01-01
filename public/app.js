@@ -59,14 +59,13 @@ let namedPosition, namedLocale, placeLabel;
 const profileAreaNames = new WeakMap();
 const placeRefreshMs = 15000;
 
-function livePlace() {
-  const fix = devicePosition;
-  if (demo || !fix || Date.now() - deviceFixTime > 2 * placeRefreshMs) return null;
-  if (!recorder?.recording) {
-    const park = parkForPosition(areas, {lat:fix.lat, lon:fix.lon, accuracyM:fix.accuracy});
-    if (park) return {title:park.name[locale] || park.name.th || park.name.en, detail:'', parkName:park.name};
-  }
-  if (!thaiPlaces || !(fix.accuracy > 0 && fix.accuracy <= 150)) return null;
+function freshPlaceFix() {
+  return !demo && devicePosition && Date.now() - deviceFixTime <= 2 * placeRefreshMs
+    ? devicePosition : null;
+}
+
+function livePlace(fix) {
+  if (!thaiPlaces || !fix || !(fix.accuracy > 0 && fix.accuracy <= 150)) return null;
   if (namedPosition?.lat !== fix.lat || namedPosition?.lon !== fix.lon || namedLocale !== locale) {
     namedPosition = fix;
     namedLocale = locale;
@@ -196,10 +195,15 @@ function render() {
       : point.verticalAccuracy == null ? gpsSource : t('vertical') + ' ±' + meters(point.verticalAccuracy))
     : terrain ? t('model') : point ? t('unavailable') : '';
   const gpsLive = good && !demo && gpsState === 'accuracy';
+  const placeFix = freshPlaceFix();
+  const idleParkName = !recorder?.recording && placeFix
+    ? parkForPosition(areas,{lat:placeFix.lat,lon:placeFix.lon,accuracyM:placeFix.accuracy})?.name
+    : null;
   applyTheme(gpsLive ? position : undefined);
   publish({
     park: gpsLive ? currentPark(areas,parkFixes) : null,
-    currentPlace:livePlace(),
+    idleParkName:idleParkName??null,
+    currentPlace:livePlace(placeFix),
     boundaryName:boundary??null,
     activePin, location: gpsLive ? position : null, route: active.points, car: point ?? null,
     altitude: point?.altitude ?? (terrain ? ground / 1.5 : null),
@@ -488,6 +492,14 @@ function inspectProfile(fraction) {
   render();
 }
 
+function inspectTripSample(point) {
+  profilePoint = point ? {
+    lat:point.lat,lon:point.lon,altitude:point.altitude,utcMs:point.utcMs,
+    distance:point.distance,grade:point.grade,speed:point.kmh === null ? null : point.kmh/3.6
+  } : null;
+  render();
+}
+
 function clearProfile() {
   if (!profilePoint) return;
   profilePoint = null;
@@ -505,10 +517,11 @@ function profileAreaName(point) {
 }
 
 function drawProfile(active) {
+  const canvas = byId('chart'), empty = byId('chart-empty');
+  if (!canvas || !empty) return;
   const points = active.points;
   const data = points.filter(point=>Number.isFinite(point.altitude));
-  byId('chart-empty').hidden = data.length >= 2;
-  const canvas = byId('chart');
+  empty.hidden = data.length >= 2;
   canvas.setAttribute('aria-label',t('profile'));
   const size = surface(canvas);
   if (!size || data.length < 2) return;
@@ -931,7 +944,7 @@ export const actions = {
   select: id => control(() => load(id)),
   finish: () => control(async () => { await recorder.closeInterrupted(selected); await refresh(selected); }),
   reset, follow, setMapDirection, paint,
-  inspectProfile, clearProfile,
+  inspectProfile, inspectTripSample, clearProfile,
   profile: () => drawProfile(currentTrip())
 };
 

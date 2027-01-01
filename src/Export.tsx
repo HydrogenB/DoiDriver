@@ -92,7 +92,7 @@ export function ExportMedia({recipe,onStart,advanced=true}:{recipe:Recipe;advanc
       <button type="button" className="button secondary" onClick={()=>active.current?.abort()}>{t('mediaCancel')}</button></>:
       <button type="button" className="button primary" aria-label={t('mediaCreate')} disabled={invalid} onClick={create} ><Icon name="download"/>{t('mediaCreate')}{!advanced&&<small>{format==='gif'?'GIF':recipe.mode==='C'?'WebM':'MP4'} · {width===3840?'4K':'1080p'}</small>}</button>}
     {error&&<p role="alert">{t(error)}</p>}
-    {recipe.mode!=='month'&&advanced?<ExportTrip trip={recipe.trip} video={file}/>:file&&<>
+    {recipe.mode!=='month'&&advanced?<ExportTrip trip={recipe.trip} media={file}/>:file&&<>
       <p>{file.name} · {file.size.toLocaleString()} B</p>
       <button type="button" className="button secondary" onClick={()=>share(file).catch(()=>setError('archiveFailed'))}>
         {t(canShare(file)?'archiveShare':'areaDownload')}
