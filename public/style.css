@@ -169,7 +169,8 @@ dialog::backdrop{background:#071c17a8}
 .trip-readings{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:14px;border-top:1px solid var(--line);padding-top:10px}
 #follow{position:absolute;z-index:2;right:12px;bottom:52px;border-radius:50%;width:50px;height:50px;padding:0;background:var(--white);color:var(--trail);box-shadow:0 2px 8px #10231c50}
 #map-direction{position:absolute;z-index:2;right:12px;bottom:111px;border-radius:50%;width:50px;height:50px;padding:3px;display:flex;flex-direction:column;gap:1px;background:var(--white);color:var(--trail);box-shadow:0 2px 8px #10231c35;font-size:9px;white-space:nowrap}
-#map-direction[aria-pressed=true]{color:var(--accent)}
+#map-direction:not([data-mode=perspective]){color:var(--accent)}
+#map-direction > .icon{width:18px;height:20px}
 [data-theme=dark] #map-direction{background:#0b2118;color:#d5f3df}
 #follow .icon{width:26px;height:26px}
 #follow[data-following=true]{color:var(--accent);background:#e1fff1}

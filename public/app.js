@@ -37,7 +37,13 @@ let position = null;
 let live = initialState();
 let screenLock = null;
 let following = true;
-let northUp = false;
+const mapViews = {
+  perspective:{pitch:65,zoom:15},
+  north:{pitch:0,zoom:15},
+  overview:{pitch:38,zoom:13.5}
+};
+const mapViewOrder = ['perspective','north','overview'];
+let mapView = 'perspective';
 let idleHeadingEnabled = false;
 let headingWatch = null;
 let headingWatchEpoch = 0;
@@ -137,7 +143,7 @@ function render() {
     gpsAltitude: point?.altitude ?? null,
     heading: good && Number.isFinite(point?.heading) ? point.heading :
       !recorder?.recording ? devicePosition?.heading ?? null : null,
-    northUp,
+    mapView,
     offlineReady,
     profilePoint,
     profilePlace: profilePoint ? localProfilePlace(active.points,profilePoint) : null,
@@ -182,7 +188,7 @@ function initMap() {
     const map = mapRef.current = new maplibregl.Map({
       container: 'map', attributionControl: false,
       center: point ? [point.lon, point.lat] : [98.487, 18.588],
-      zoom: point ? 14 : 12, pitch: 65, maxPitch: 80,
+      zoom: point ? mapViews[mapView].zoom : 12, pitch: mapViews[mapView].pitch, maxPitch: 80,
       style: {
         version: 8,
         sources: {
@@ -290,7 +296,7 @@ function centerMap(point, duration) {
   const center = [point.lon, point.lat];
   const padding = {top: Math.round(map.getContainer().clientHeight * .28),bottom:0,left:0,right:0};
   const camera = profilePoint === point ? {center,padding} :
-    {center,padding,zoom:15,pitch:65,bearing:northUp?0:point.heading??map.getBearing()};
+    {center,padding,...mapViews[mapView],bearing:mapView==='perspective'?point.heading??map.getBearing():0};
   if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
   else map.easeTo({ ...camera, duration });
 }
@@ -506,7 +512,7 @@ function toggleDemo() {
   centerMap(currentPoint() ?? trip.points.at(-1), 0);
 }
 function lockMapRotation(map) {
-  if (northUp) {
+  if (mapView !== 'perspective') {
     map.dragRotate.disable();
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
@@ -515,27 +521,30 @@ function lockMapRotation(map) {
     map.touchZoomRotate.enableRotation();
     map.keyboard.enableRotation();
   }
+  if (mapView === 'north') map.touchPitch.disable();
+  else map.touchPitch.enable();
 }
 
 function setMapDirection() {
-  northUp = !northUp;
-  idleHeadingEnabled = !northUp;
+  mapView = mapViewOrder[(mapViewOrder.indexOf(mapView)+1)%mapViewOrder.length];
+  idleHeadingEnabled = mapView === 'perspective';
   const map = mapRef.current;
   const heading = (demo || recorder?.recording ? currentPoint() : devicePosition)?.heading;
   if (map) {
     lockMapRotation(map);
     map.easeTo({
-      bearing: northUp ? 0 : heading ?? 0,
+      ...mapViews[mapView],
+      bearing: mapView === 'perspective' ? heading ?? 0 : 0,
       duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 230
     });
   }
-  if (northUp) syncHeadingWatch();
+  if (mapView !== 'perspective') syncHeadingWatch();
   else void locateOnOpen(nativeMode, true);
   render();
 }
 
 function syncHeadingWatch() {
-  const enabled = idleHeadingEnabled && !northUp && following && !document.hidden && !demo &&
+  const enabled = idleHeadingEnabled && mapView === 'perspective' && following && !document.hidden && !demo &&
     !busy && !recorder?.recording && navigator.geolocation?.watchPosition;
   if (!enabled) {
     if (headingWatch !== null) {

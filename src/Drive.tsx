@@ -30,7 +30,7 @@ export type Snapshot = Readonly<{
   grade: number | null;
   speed: string;
   heading: number | null;
-  northUp: boolean;
+  mapView: 'perspective'|'north'|'overview';
   profilePoint: {distance:number; altitude:number; utcMs?:number; grade?:number|null; speed?:number|null}|null;
   profileSeekable: boolean;
   profilePlace: string|null;
@@ -223,6 +223,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const drag=useRef<{id:number;y:number;height:number}|null>(null);
   const moved=useRef(false);
   const onMap=page==='map';
+  const mapViewLabel=t(s.mapView==='perspective'?'headingMode':s.mapView==='north'?'northMode':'overviewMode');
   const expanded=!onMap||level>0;
   const inspecting=onMap?s.profilePoint:null;
   const hudAltitude=inspecting?inspecting.altitude:s.altitude;
@@ -315,13 +316,14 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <div id="map" hidden={!s.mapVisible}/>
       <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
       <button id="map-direction" type="button" className="button" hidden={!s.mapVisible}
-        aria-label={t('northUp')} aria-pressed={s.northUp}
-        title={t(s.northUp?'headingUp':'northUp')} onClick={actions.setMapDirection}>
-        <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20">
-          <path d="M9 1 16 11 9 9 2 11Z" fill="#c93636"/>
-          <path d="M9 19 2 11 9 13 16 11Z" fill="currentColor"/>
-        </svg>
-        <span>{t(s.northUp?'northMode':'headingMode')}</span>
+        data-mode={s.mapView} aria-label={t('mapView')+' · '+mapViewLabel}
+        title={t('mapView')+' · '+mapViewLabel} onClick={actions.setMapDirection}>
+        {s.mapView==='overview'?<Icon name="mountain"/>:
+          <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20">
+            <path d="M9 1 16 11 9 9 2 11Z" fill="#a65045"/>
+            <path d="M9 19 2 11 9 13 16 11Z" fill="currentColor"/>
+          </svg>}
+        <span>{mapViewLabel}</span>
       </button>
       <button id="follow" className="button" aria-label={t('follow')} title={t('follow')} hidden={!s.mapVisible}
         data-following={s.following} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/></button>
