@@ -261,7 +261,7 @@ dialog::backdrop{background:#071c17a8}
 #details .icon{width:19px;height:19px}
 #details :is(.trip-readings,.summary){font-size:13px;padding-top:6px}
 #details .overview{gap:6px}
-#details .trip-summary > :is(#profile,.overview){
+#details .trip-summary > :where(#profile,.overview){
   border:0;border-radius:0;box-shadow:none;background:transparent;padding-inline:0;
 }
 #details .trip-summary .overview{border-top:1px solid var(--line)}

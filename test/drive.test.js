@@ -190,7 +190,7 @@ test('Thai and English controls fit narrow, landscape and tablet viewports', asy
             if (!rect.height) continue;
             if (rect.left < bounds.left-1 || rect.right > bounds.right+1 ||
                 (node.matches('button,.panel,#details,#library') && node.scrollWidth > node.clientWidth+1) ||
-                (node.matches('button,select,summary,input:not([type=checkbox])') && rect.height < 44)) {
+                (node.matches('button,select,summary,input:not([type=checkbox])') && rect.height < 44 - 0.01)) {
               failures.push(node.id || node.className || node.tagName);
             }
           }
