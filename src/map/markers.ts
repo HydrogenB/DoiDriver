@@ -32,13 +32,14 @@ export function savePinVisibility(visibility:PinVisibility){
 }
 
 const thaiPinNames:Readonly<Record<string,string>>={
-  // Thai name used by the Department of Mineral Resources' Chiang Mai survey.
-  'Sirithan Waterfall viewing platform':'จุดชมวิวน้ำตกสิริธาร',
   'Sunset viewpoint':'จุดชมพระอาทิตย์ตก',
   'Waterfall view to East':'จุดชมวิวน้ำตกทางทิศตะวันออก'
 };
 
 export function localizedPinName(pin:Pin,language:Locale=locale){
+  // Use the waterfall's name rather than the type of facility recorded on the map.
+  if(pin.name.en==='Sirithan Waterfall viewing platform')
+    return language==='th'?'น้ำตกสิริธาร':'Sirithan Waterfall';
   if(language==='th'){
     if(/\p{Script=Thai}/u.test(pin.name.th))return pin.name.th;
     return thaiPinNames[pin.name.en]??thaiPinNames[pin.name.th]??'';
@@ -47,9 +48,7 @@ export function localizedPinName(pin:Pin,language:Locale=locale){
 }
 
 export function pinLabel(pin:Pin,language:Locale=locale){
-  const kind=t(pin.kind??pin.category,language);
-  const name=localizedPinName(pin,language);
-  return name && name!==kind ? kind+' · '+name : kind;
+  return localizedPinName(pin,language)||t(pin.kind??pin.category,language);
 }
 
 export function showMarkers(map:MapLibreMap,pack:AreaPack,visibility:PinVisibility,select?:(area:AreaPack,pin:Pin,choices:Pin[])=>void){

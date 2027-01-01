@@ -38,7 +38,8 @@ test('both packs display four pin categories in Thai and English, preserving lon
     for(const pin of area.pins) for(const language of ['en','th']){
       const label=pinLabel(pin,language);
       assert.ok(label.length);
-      assert.ok(label.includes(pin.name[language]||pin.name.th||pin.name.en));
+      assert.match(label,language==='th'?/\p{Script=Thai}/u:/[a-z]/i);
+      assert.doesNotMatch(label,language==='th'?/[a-z]/i:/\p{Script=Thai}/u);
     }
   }
   const name={th:'ชื่ออุทยานแห่งชาติ'.repeat(8),en:'Long park name '.repeat(8)};
@@ -131,10 +132,11 @@ test('offline pins, bilingual park below compass, compact credits, and no crossi
     await page.waitForSelector('#park-name');
     assert.equal(await page.textContent('#park-name strong'),area.parks[0].name[language]);
     assert.equal(await page.textContent('#park-name'),area.parks[0].name[language]);
-    const viewpoint=page.locator('.poi.viewpoint').filter({
-      hasText:language==='th'?'จุดชมวิวน้ำตกสิริธาร':'Sirithan Waterfall viewing platform'
-    });
+    const waterfallName=language==='th'?'น้ำตกสิริธาร':'Sirithan Waterfall';
+    const viewpoint=page.locator('.poi.viewpoint').filter({hasText:waterfallName});
     assert.equal(await viewpoint.count(),1);
+    assert.equal(await viewpoint.textContent(),waterfallName);
+    assert.ok((await viewpoint.getAttribute('aria-label')).startsWith(waterfallName+' · '));
     assert.equal(await page.locator('#park-name strong').evaluate(el=>getComputedStyle(el).color),'rgb(255, 200, 97)');
     const name=await page.locator('#park-name').boundingBox();
     const compass=await page.locator('.compass').boundingBox();

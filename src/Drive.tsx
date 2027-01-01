@@ -128,7 +128,6 @@ function PinDetails({snapshot:s,choose,close}:{snapshot:Snapshot;choose:(pin:Pin
       onChange={e=>choose(choices[e.target.selectedIndex])}>
       {choices.map((p,i)=><option key={p.id} value={p.id}>{i+1}/{choices.length} · {pinLabel(p)}</option>)}
     </select>}
-    {name && name!==t(pin.category) && <strong>{t(pin.kind??pin.category)}</strong>}
     {pin.closed && <b> · {t('pinClosed')}</b>}
     <h2 id="pin-name">{name||t(pin.kind??pin.category)}</h2>
     {point && s.location && <p>{t('straightLine')} · {meters(distanceBetween(s.location,{lat:point[1],lon:point[0]}))}</p>}
