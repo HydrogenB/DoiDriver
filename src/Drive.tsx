@@ -325,7 +325,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       </button>
       <button id="follow" className="button" aria-label={t('follow')} title={t('follow')} hidden={!s.mapVisible}
         data-following={s.following} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/></button>
-      {s.recording && <div className="live-chip">{t('tracking')} · {kilometers(s.distance)} {t('km')}</div>}
+      <span id="gps" role="status" className={s.good?'good':''} hidden={!s.recording}>{s.gps}</span>
       {s.mapVisible && <MapCredits/>}
       <div id="alerts">
         {s.park && <span id="park-name">{s.park==='uncertain' ? t('unsurePark') : <>
@@ -333,7 +333,6 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
           <strong>{s.park.park.name[locale]||s.park.park.name.th||s.park.park.name.en}</strong>
         </>}</span>}
         {s.boundaryName&&!s.park&&<span id="boundary-name">{s.boundaryName}</span>}
-        <span id="gps" role="status" className={s.good?'good':''} hidden={!s.recording}>{s.gps}</span>
         <span id="mode" hidden={!s.demo}>{t('demo')}</span>
         <span id="network" hidden={s.online}>{t('offline')}</span>
         <span id="notice" role="status" hidden={!s.notice}>{s.notice}</span>

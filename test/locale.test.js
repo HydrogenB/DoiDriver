@@ -52,6 +52,14 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   await page.waitForFunction(()=>window.fix !== undefined);
   await page.evaluate(()=>window.fix());
   await page.waitForSelector('html[lang=th] #gps.good');
+  assert.equal(await page.locator('.live-chip,#alerts #gps').count(),0);
+  assert.ok(await page.locator('#gps').evaluate(el=>{
+    const status=el.getBoundingClientRect(), map=document.querySelector('#drive').getBoundingClientRect();
+    return status.x-map.x<15&&map.bottom-status.bottom<55&&getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)';
+  }));
+  const record=await page.locator('#record').boundingBox();
+  assert.ok(record.width>=44&&record.width<=48);
+
   assert.match(await page.textContent('#heading'),/ตะวันออกเฉียงเหนือ/);
   assert.ok(await page.locator('#heading').evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().bottom<=document.querySelector('#alerts').getBoundingClientRect().top));
   await page.click('#more');
