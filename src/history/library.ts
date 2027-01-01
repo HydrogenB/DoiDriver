@@ -1,3 +1,4 @@
+import {append,enrich} from '../obd/store';
 import {canonical} from '../archive/schema';
 import type {TripSnapshot} from '../recorder/web';
 import { openDB, type DBSchema } from 'idb';
@@ -46,15 +47,28 @@ export async function ungroup(groupId:string|null, tripId:string) {
   } finally { db.close(); }
 }
 
-export const forgetTrip = (id:string)=>ungroup(null,id);
+export async function forgetTrip(id:string){
+  await ungroup(null,id);
+  if(typeof window!=='undefined')window.localStorage.removeItem('doi-trip-name:'+id);
+}
 
 export async function saveTrip(recorder:{
   insertTrip(data:TripSnapshot):Promise<boolean>;
   readTrip(id:string):Promise<TripSnapshot>;
 },snapshot:TripSnapshot) {
   const data=canonical(snapshot);
-  if (await recorder.insertTrip(data)) return;
+  if (await recorder.insertTrip(data)) {
+    if(data.obd)await append(data.trip.id,data.obd,true);
+    return;
+  }
   const existing=await recorder.readTrip(data.trip.id);
-  if (existing.trip.state==='recording' || JSON.stringify(canonical(existing))!==JSON.stringify(data))
-    throw Error('archiveCollision');
+  if(existing.trip.state==='recording')throw Error('archiveCollision');
+  const saved=canonical(existing);
+  const {obd,...gps}=data;
+  if(JSON.stringify(saved)!==JSON.stringify(gps))throw Error('archiveCollision');
+  if(obd){
+    const prior=(await enrich(existing)).obd;
+    if(prior&&JSON.stringify(prior)!==JSON.stringify(obd))throw Error('archiveCollision');
+    if(!prior)await append(data.trip.id,obd,true);
+  }
 }

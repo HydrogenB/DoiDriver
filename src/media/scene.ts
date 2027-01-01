@@ -46,7 +46,7 @@ function marker(c:Ctx,x:number,y:number){
   c.fillStyle=sun;c.strokeStyle=pine;c.lineWidth=5;
   c.beginPath();c.arc(x,y,11,0,Math.PI*2);c.fill();c.stroke();
 }
-export function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number|null})|null,x:number,y:number,w:number,h:number,progress?:SceneState,minSpan=1e-7){
+export function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number|null})|null,x:number,y:number,w:number,h:number,progress?:SceneState,minSpan=1e-7,colour?:(p:Location)=>string){
   let west=Infinity,east=-Infinity,north=-Infinity,south=Infinity;
   for(const route of [...routes,car?[car]:[]])for(const p of route){
     west=Math.min(west,p.lon);east=Math.max(east,p.lon);
@@ -64,7 +64,13 @@ export function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number
     c.stroke();
     if(route.length===1)marker(c,px(route[0]),py(route[0]));
   }
-  if(progress){
+  if(colour){
+    for(const route of routes)for(let i=1;i<route.length;i++){
+      const a=route[i-1],b=route[i];
+      c.strokeStyle=colour(b);c.beginPath();c.moveTo(px(a),py(a));c.lineTo(px(b),py(b));c.stroke();
+    }
+  }
+  if(progress&&!colour){
     c.strokeStyle=sun;c.lineWidth=7;
     for(const route of progress.routes){
       if(!route.length||route[0].ms>progress.ms)continue;

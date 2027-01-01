@@ -1,4 +1,5 @@
-import {TripList} from './TripList';
+import {Comparison} from './obd/Analysis';
+import {TripList,GroupTrip,useTripSummaries} from './TripList';
 import { Icon } from './Icon';
 import { useEffect, useMemo, useRef, useState,type ReactNode } from 'react';
 import { Replay } from './Replay';
@@ -168,6 +169,7 @@ function Selected({snapshot,actions,story,chart,management,openStory}:DriveProps
 
 function Library({snapshot,actions,view,open}:DriveProps & {view:'stats'|'groups';open:(id:string)=>void}) {
   const [trips,setTrips] = useState<TripSnapshot[]>([]);
+  const cache=useTripSummaries(actions,view==='groups');
   const [rows,setRows] = useState<Group[]>([]);
   const [error,setError] = useState(false);
   const [waiting,setWaiting] = useState(true);
@@ -182,6 +184,12 @@ function Library({snapshot,actions,view,open}:DriveProps & {view:'stats'|'groups
         if (cancelled) return;
         data.push(await actions.readTrip(id));
       }
+      if(view==='groups')void (async()=>{
+        for(const id of JSON.parse(key) as string[]){
+          if(cancelled)return;
+          await cache.read(id);
+        }
+      })();
       const saved = view==='groups'?await groups():[];
       if (!cancelled) { setTrips(data); setRows(saved); }
     }
@@ -195,30 +203,40 @@ function Library({snapshot,actions,view,open}:DriveProps & {view:'stats'|'groups
     catch { setError(true); }
     finally { setWaiting(false); }
   }
-  const labels = new Map(snapshot.history.map(h=>[h.id,h.label]));
+  const items=new Map(snapshot.history.map(h=>[h.id,h]));
+  const selected=ids.filter(id=>items.has(id));
+  const distance=selected.reduce((sum,id)=>sum+(cache.summaries[id]?.distance??0),0);
+  const th=locale==='th';
   return <fieldset disabled={snapshot.busy || waiting}>
     {error && <p role="alert">{t('libraryError')}</p>}
     {waiting && <p role="status">{t('libraryLoading')}</p>}
-    {view==='stats' ? !!trips.length&&<Stats trips={trips}/> :
-      <section className="panel groups">
-      <h3><Icon name="layers"/>{t('tripGroups')}</h3>
-      {rows.map(row=><div key={row.id}>
-        <strong>{row.name}</strong>
-        {row.ids.filter(id=>labels.has(id)).map(id=><div className="actions" key={id}>
-          <button className="button secondary" aria-pressed={snapshot.selected===id}
-            onClick={()=>open(id)}>{labels.get(id)}</button>
-          <button className="button secondary" onClick={()=>change(()=>ungroup(row.id,id))}>{t('ungroupTrip')}</button>
+    {view==='stats' ? !!trips.length&&<><Stats trips={trips}/><Comparison trips={trips}/></> :
+      <section className="groups">
+      {rows.map(row=><section key={row.id} className="saved-group">
+        <h3><Icon name="layers"/>{row.name}</h3>
+        {row.ids.filter(id=>items.has(id)).map(id=><div className="group-member" key={id}>
+          <div className="group-route"><button className="trip-hit" aria-label={t('myTrip')} aria-pressed={snapshot.selected===id}
+            onClick={()=>open(id)}/><GroupTrip item={items.get(id)!} cache={cache}/></div>
+          <button className="group-remove" aria-label={t('ungroupTrip')} title={t('ungroupTrip')}
+            onClick={()=>change(()=>ungroup(row.id,id))}><Icon name="close"/></button>
         </div>)}
-      </div>)}
+      </section>)}
       <form onSubmit={e=>{
         e.preventDefault();
-        void change(async()=>{await group(name,ids); setIds([]); setName('');});
+        void change(async()=>{await group(name,selected); setIds([]); setName('');});
       }}>
-        <label>{t('groupName')} <input value={name} required onChange={e=>setName(e.target.value)}/></label>
-        {snapshot.history.map(({id,label})=><label key={id}>
-          <input type="checkbox" checked={ids.includes(id)} onChange={e=>setIds(e.target.checked?[...ids,id]:ids.filter(v=>v!==id))}/> {label}
-        </label>)}
-        <button className="button primary" disabled={!name.trim() || !ids.length}>{t('createGroup')}</button>
+        <h3>{th?'สร้างกลุ่มทริป':'Create a trip group'}</h3>
+        <label>{t('groupName')} <input value={name} placeholder={th?'เช่น เที่ยวดอยอินทนนท์':'e.g. Doi Inthanon weekend'} required onChange={e=>setName(e.target.value)}/></label>
+        <div className="group-selection" aria-live="polite">
+          <strong>{th?'เลือกทริปเข้ากลุ่ม':'Select trips'}</strong>
+          {!!selected.length&&<span>{selected.length} {th?'ทริป':selected.length===1?'trip':'trips'}{selected.every(id=>cache.summaries[id])?' · '+kilometers(distance)+' '+t('km'):''}</span>}
+        </div>
+        <div>{snapshot.history.map(item=><div className="group-route" key={item.id}>
+          <label className="trip-hit" htmlFor={'pick-'+item.id} aria-label={th?'เลือกทริป':'Select trip'}/>
+          <input id={'pick-'+item.id} type="checkbox" checked={ids.includes(item.id)} onChange={e=>setIds(e.target.checked?[...ids,item.id]:ids.filter(v=>v!==item.id))}/>
+          <GroupTrip item={item} cache={cache}/>
+        </div>)}</div>
+        <button className="button primary" disabled={!name.trim() || !selected.length}>{th?'สร้างกลุ่ม':'Create group'}</button>
       </form>
       </section>}
   </fieldset>;

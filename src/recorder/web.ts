@@ -4,7 +4,7 @@ import {atomic, interrupt, range, type Store, type Active, type Row} from '../st
 import {legacyKey, type LegacyTrip} from '../storage/legacy';
 
 export type Status = {tripId: string|null; seq: number};
-export type TripSnapshot = {trip: Trip; fixes: Fix[]; segments: Segment[]; legacy?: LegacyTrip};
+export type TripSnapshot = {obd?:import('../obd/protocol').Reading[]; trip: Trip; fixes: Fix[]; segments: Segment[]; legacy?: LegacyTrip};
 export interface RecorderPort {
   start(requestId: string): Promise<string>;
   stop(tripId: string): Promise<void>;

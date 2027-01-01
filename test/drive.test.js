@@ -477,12 +477,16 @@ test('map labels the current GPS area before recording and refreshes while open'
   for(const line of await label.locator('strong, span').all()){
     const style=await line.evaluate(el=>{
       const css=getComputedStyle(el);
-      return {color:css.color,stroke:css.webkitTextStrokeColor,shadow:css.textShadow};
+      return {color:css.color,stroke:css.webkitTextStrokeWidth,shadow:css.textShadow};
     });
-    assert.equal(style.color,'rgb(255, 255, 255)');
-    assert.equal(style.stroke,'rgb(0, 0, 0)');
-    assert.match(style.shadow,/rgb\(0, 0, 0\)/);
+    const light=await page.locator('html').getAttribute('data-theme')==='light';
+    assert.equal(style.color,light?'rgb(0, 0, 0)':'rgb(255, 255, 255)');
+    assert.equal(style.stroke,light?'2px':'0px');
+    if(light)assert.equal(await line.evaluate(el=>getComputedStyle(el).webkitTextStrokeColor),'rgb(255, 255, 255)');
+    assert.equal(style.shadow==='none',light);
   }
+  assert.equal(await page.textContent('#heading'),'—');
+  assert.deepEqual(await page.locator('#scale .major').allTextContents(),['W','NW','N','NE','E']);
   const box = await label.boundingBox();
   const heading = await page.locator('#heading').boundingBox();
   assert.ok(Math.abs(box.x+box.width/2-195)<1 && box.y>=heading.y+heading.height);

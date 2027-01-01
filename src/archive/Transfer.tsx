@@ -1,3 +1,4 @@
+import {csv} from '../obd/store';
 import { Icon } from '../Icon';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import type {TripSnapshot} from '../recorder/web';
@@ -35,7 +36,7 @@ export function ExportTrip({trip,media,includeMedia=false}:{trip:TripSnapshot;me
     try {
       if (ready) await share(ready);
       else {
-        const file=mode==='zip' ? nameExport(await tripZip(trip),'trip',trip.trip) :
+        const file=mode==='csv'&&trip.obd?nameExport(csv(trip.obd),'obd',trip.trip):mode==='zip' ? nameExport(await tripZip(trip),'trip',trip.trip) :
           mode==='both' && media ? nameExport(await pack([tripFile(trip),media]),'media-and-gps',trip.trip) :
           mode==='video' && media ? media : nameExport(tripFile(trip),'gps',trip.trip);
         if (token===generation.current) setReady(file);
@@ -45,12 +46,13 @@ export function ExportTrip({trip,media,includeMedia=false}:{trip:TripSnapshot;me
   }
   return <fieldset disabled={busy} className="transfer">
     <label>{t('export')} <select value={mode} onChange={e=>{setReady(undefined);setError('');setMode(e.target.value);}}>
-      <option value="raw">{t('raw')} · JSON</option>
-      <option value="zip">{t('archiveEdit')}</option>
+      <option value="raw">{t('raw')}{trip.obd?.length?' + OBD':''} · JSON</option>
+      {!!trip.obd?.length&&<option value="csv">OBD · CSV</option>}
+      <option value="zip">{t('archiveEdit')}{trip.obd?.length?' + OBD':''}</option>
       {media && <option value="video">{mediaLabel} · {media.name}</option>}
       {media && <option value="both">{mediaLabel} + {t('raw')} · ZIP</option>}
     </select></label>
-    {mode!=='video' && <p>{t('archivePrivacy')}</p>}
+    {mode!=='video' && mode!=='csv' && <p>{t('archivePrivacy')}</p>}
     {ready && <p>{ready.name} · {ready.size.toLocaleString()} B</p>}
     {ready && !canShare(ready) && <p>{t('archiveDownload')}</p>}
     <button type="button" className="button secondary" onClick={send}>

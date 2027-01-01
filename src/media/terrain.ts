@@ -10,12 +10,28 @@ export const terrainHeight=(r:number,g:number,b:number)=>256*r+g+b/256-32768;
 
 // Cover the rotated mesh at every possible point between consecutive fixes.
 // Never ask a network-backed map to fill gaps in the cache.
-export async function loadTerrain(cut:Cut,camera:Camera,signal:AbortSignal):Promise<Terrain>{
+export async function loadTerrain(cut:Cut,camera:Camera,signal:AbortSignal,panorama=false):Promise<Terrain>{
   const {routes}=sample(cut.trip,cut.startMs);
   const radius=camera.distance*1.7/metres;
   let missing='';
   for(let z=14;z>=8;z--){
     const n=2**z, tiles=new Map<number,Float32Array>();
+    async function load(x:number,y:number){
+      const data=await readTerrain(z,x,y);
+      if(!data)return false;
+      const key=x*n+y;
+      const image=await createImageBitmap(new Blob([data],{type:'image/png'}),{colorSpaceConversion:'none'});
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=256;
+      const ctx=canvas.getContext('2d')!;
+      ctx.drawImage(image,0,0);
+      image.close();
+      const pixels=ctx.getImageData(0,0,256,256).data;
+      const heights=new Float32Array(256*256);
+      for(let j=0;j<heights.length;j++)heights[j]=terrainHeight(pixels[j*4],pixels[j*4+1],pixels[j*4+2]);
+      tiles.set(key,heights);
+      return true;
+    }
     let complete=true;
     outer:for(const route of routes)for(let i=0;i<route.length;i++){
       const a=route[i],b=route[i+1]??a;
@@ -36,25 +52,28 @@ export async function loadTerrain(cut:Cut,camera:Camera,signal:AbortSignal):Prom
           if(tiles.has(key))continue;
           if(tiles.size>=128){complete=false;break outer;}
           signal.throwIfAborted();
-          const data=await readTerrain(z,x,y);
-          if(!data){complete=false;break outer;}
-          const image=await createImageBitmap(new Blob([data],{type:'image/png'}),{colorSpaceConversion:'none'});
-          const canvas=document.createElement('canvas');
-          canvas.width=canvas.height=256;
-          const ctx=canvas.getContext('2d')!;
-          ctx.drawImage(image,0,0);
-          image.close();
-          const pixels=ctx.getImageData(0,0,256,256).data;
-          const heights=new Float32Array(256*256);
-          for(let j=0;j<heights.length;j++)heights[j]=terrainHeight(pixels[j*4],pixels[j*4+1],pixels[j*4+2]);
-          tiles.set(key,heights);
+          if(!await load(x,y)){complete=false;break outer;}
         }
+      }
+    }
+    // Fill the surrounding view only from already cached relief, within the same memory budget.
+    if(panorama&&complete&&tiles.size){
+      let edge=[...tiles.keys()];
+      const seen=new Set(edge);
+      while(edge.length&&tiles.size<128){
+        const next:number[]=[];
+        for(const k of edge)for(const key of [k-1,k+1,k-n,k+n]){
+          if(seen.has(key)||tiles.size>=128)continue;
+          seen.add(key);signal.throwIfAborted();
+          if(await load(Math.floor(key/n),key%n))next.push(key);
+        }
+        edge=next;
       }
     }
     if(complete&&tiles.size)return (lat,lon)=>{
       const x=tileX(lon,n),y=tileY(lat,n);
       const values=tiles.get(Math.floor(x)*n+Math.floor(y));
-      if(!values)throw Error('Outside prepared terrain');
+      if(!values){if(panorama)return NaN;throw Error('Outside prepared terrain');}
       return values[Math.floor((y%1)*256)*256+Math.floor((x%1)*256)];
     };
   }

@@ -127,7 +127,7 @@ test('history UI groups open the original trip, survive reload and reflect confi
     await page.waitForSelector('.trip-row .row-metrics');
     assert.equal(await page.locator('.trip-row').count(),3);
     assert.equal(await page.isVisible('#profile'),false);
-    await page.locator('.trip-row').first().click();
+    await page.locator('.trip-row .trip-hit').first().click();
     await page.waitForSelector('#history');
     assert.equal(await page.inputValue('#history'),'c');
     await page.click('#close');
@@ -137,13 +137,24 @@ test('history UI groups open the original trip, survive reload and reflect confi
     assert.ok(await page.locator('#library').evaluate(e=>e.scrollWidth<=e.clientWidth));
   }
   await open();
+  await page.waitForFunction(()=>document.querySelectorAll('.groups form .row-metrics').length===3);
+  assert.equal(await page.locator('.groups form .group-copy strong').count(),3);
+  assert.doesNotMatch(await page.innerText('.groups form'),/ · [abc]($|\s)/m);
+  const rename=page.locator('.groups form .trip-name').first();
+  await rename.locator('button').click();
+  await rename.locator('input').fill('Doi Inthanon');
+  await rename.locator('input').press('Enter');
+  assert.equal(await rename.textContent(),'Doi Inthanon');
+  assert.equal(await page.locator('#library input:checked').count(),0);
   await page.fill('#library form input[required]','Mountain');
   for (const box of await page.locator('#library input[type=checkbox]').all()) await box.check();
-  await page.click('#library form button');
+  assert.match(await page.innerText('.group-selection'),/3 trips · .*km/);
+  await page.click('#library form button.primary');
   await page.waitForSelector('#library .groups [aria-pressed]');
   await open();
   await page.waitForSelector('#library .groups [aria-pressed]');
   assert.equal(await page.locator('#library .groups [aria-pressed]').count(),3);
+  assert.equal(await page.locator('.saved-group .trip-name').first().textContent(),'Doi Inthanon');
   await page.locator('#library .groups [aria-pressed]').last().click();
   await page.waitForFunction(()=>document.querySelector('#history')?.value==='b');
   page.once('dialog',d=>d.dismiss());

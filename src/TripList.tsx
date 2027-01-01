@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {TripName,tripName,useTripName} from './history/TripName';
 import {Icon} from './Icon';
 import type {DriveProps,Snapshot} from './Drive';
 import {locale,t} from './i18n';
@@ -55,7 +56,7 @@ function summarizeForList(trip:Awaited<ReturnType<DriveProps['actions']['readTri
 type LocalPlaces=Awaited<ReturnType<typeof localPlaces>>;
 function Row({item,read,summary,places,open,busy}:{item:Item;read:ReadSummary;summary?:DisplaySummary|null;
   places:LocalPlaces;open:(id:string)=>void;busy:boolean}){
-  const ref=useRef<HTMLButtonElement>(null);
+  const ref=useRef<HTMLDivElement>(null);
   const data=summary;
   const lines=data?.lines??[];
   useEffect(()=>{
@@ -68,11 +69,12 @@ function Row({item,read,summary,places,open,busy}:{item:Item;read:ReadSummary;su
     observer.observe(ref.current!);
     return ()=>observer.disconnect();
   },[read,item.id,data]);
-  const title=data&&routeTitle(data,places);
-  return <button ref={ref} className="trip-row" data-trip-id={item.id} disabled={busy} onClick={()=>open(item.id)}>
+  const title=useTripName(item.id)||(data&&routeTitle(data,places));
+  return <div ref={ref} className="trip-row" data-trip-id={item.id}>
+    <button type="button" className="trip-hit" aria-label={title||tripDate(item.started)||t("oldTrip")} disabled={busy} onClick={()=>open(item.id)}/>
     <span className="route-tile"><RouteTile lines={lines}/></span>
     <span className="row-copy">
-      <strong>{title||tripDate(item.started)||t('oldTrip')}</strong>
+      <strong><TripName disabled={busy} id={item.id} fallback={title||tripDate(item.started)||t('oldTrip')}/></strong>
       {title&&item.started!==null&&<time dateTime={new Date(item.started).toISOString()}>{tripDate(item.started)}</time>}
       {item.interrupted&&<small>{t('gap')}</small>}
       {data===undefined&&<small>{t('libraryLoading')}</small>}
@@ -83,7 +85,7 @@ function Row({item,read,summary,places,open,busy}:{item:Item;read:ReadSummary;su
       <small>{[item.started!==null?tripTime(data.driveMs):'',data.high!==null?meters(data.high):''].filter(Boolean).join(' · ')}</small>
     </span>}
     <span className="row-arrow" aria-hidden="true">›</span>
-  </button>;
+  </div>;
 }
 
 function monthKey(time:number|null){
@@ -92,9 +94,7 @@ function monthKey(time:number|null){
   return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');
 }
 
-export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open:(id:string)=>void;visible?:boolean}){
-  const [filter,filterBy]=useState('');
-  const [month,chooseMonth]=useState('');
+export function useTripSummaries(actions:DriveProps['actions'],visible:boolean){
   const [places,setPlaces]=useState<LocalPlaces>(null);
   const [summaries,setSummaries]=useState<Record<string,DisplaySummary|null>>({});
   const requests=useRef(new Map<string,Promise<DisplaySummary|null>>());
@@ -116,6 +116,31 @@ export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open
     requests.current.set(id,request);
     return request;
   },[actions]);
+  return {places,summaries,read};
+}
+
+export function GroupTrip({item,cache}:{item:Item;cache:ReturnType<typeof useTripSummaries>}){
+  const data=cache.summaries[item.id];
+  const name=useTripName(item.id)||(data&&routeTitle(data,cache.places));
+  const date=tripDate(item.started);
+  return <>
+    <span className="route-tile"><RouteTile lines={data?.lines??[]}/></span>
+    <span className="group-copy">
+      <strong><TripName id={item.id} fallback={name||date||t('oldTrip')}/></strong>
+      {name&&date&&<time>{date}</time>}
+      {!data&&<small>{t(data===null?'libraryError':'libraryLoading')}</small>}
+    </span>
+    {data&&<span className="row-metrics">
+      <strong>{kilometers(data.distance)} {t('km')}</strong>
+      {item.started!==null&&<small>{tripTime(data.driveMs)}</small>}
+    </span>}
+  </>;
+}
+
+export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open:(id:string)=>void;visible?:boolean}){
+  const [filter,filterBy]=useState('');
+  const [month,chooseMonth]=useState('');
+  const {places,summaries,read}=useTripSummaries(actions,visible);
   const ordered=useMemo(()=>[...snapshot.history].sort((a,b)=>(b.started??0)-(a.started??0)),[snapshot.history]);
   const monthOptions=new Map(ordered.map(item=>[monthKey(item.started),item.started===null?t('oldTrip'):
     new Date(item.started).toLocaleDateString(locale==='th'?'th-TH':'en-GB',{month:'long',year:'numeric'})]));
@@ -139,7 +164,7 @@ export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open
     const date=tripDate(item.started);
     const local=summary&&routeTitle(summary,places);
     const iso=item.started===null?'':new Date(item.started).toISOString().slice(0,10);
-    return [local,date,iso,item.label,item.started===null?t('oldTrip'):''].some(value=>
+    return [tripName(item.id),local,date,iso,item.label,item.started===null?t('oldTrip'):''].some(value=>
       typeof value==='string'&&value.toLocaleLowerCase(locale).includes(query));
   });
   const pending=candidates.some(item=>summaries[item.id]===undefined);

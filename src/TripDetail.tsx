@@ -1,3 +1,6 @@
+import {TripName,useTripName} from './history/TripName';
+import {Analysis} from './obd/Analysis';
+import {at} from './obd/protocol';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Icon} from './Icon';
 import {Replay} from './Replay';
@@ -32,6 +35,18 @@ export function TripDetail({trip,story,chart,management,openStory,profilePoint,i
   const total=duration(trip);
   const [places,setPlaces]=useState<Awaited<ReturnType<typeof localPlaces>>>(null);
   const [terrain,setTerrain]=useState<Terrain>();
+  const [metric,setMetric]=useState<'load'|'coolant'|''>('');
+  const colours=useMemo(()=>{
+    if(!metric||!trip.obd?.length)return;
+    let min=Infinity,max=-Infinity;
+    for(const row of trip.obd)if(row.key===metric){min=Math.min(min,row.value);max=Math.max(max,row.value);}
+    const lookup=new Map<object,string>();
+    for(const p of sample(trip,0).points){
+      const v=at(trip.obd,p.utcMs)[metric];
+      lookup.set(p,v===undefined?'#82928f':'hsl('+(170-160*(v-min)/Math.max(1,max-min))+' 85% 60%)');
+    }
+    return (p:object)=>lookup.get(p)??'#82928f';
+  },[metric,trip]);
   const [ms,setTime]=useState(0);
   const [playing,setPlaying]=useState(false);
   const [engaged,engage]=useState(false);
@@ -40,7 +55,7 @@ export function TripDetail({trip,story,chart,management,openStory,profilePoint,i
   const canvas=useRef<HTMLCanvasElement>(null);
   const current=useRef(0);
   const sent=useRef<number|undefined>(undefined);
-  const title=routeTitle(summary,places)||tripDate(trip.trip.startedUTC)||t('oldTrip');
+  const title=useTripName(trip.trip.id)||routeTitle(summary,places)||tripDate(trip.trip.startedUTC)||t('oldTrip');
   const date=tripDate(trip.trip.startedUTC);
   const state=total>0?sample(trip,ms):null;
   const point=state?.point;
@@ -113,7 +128,7 @@ export function TripDetail({trip,story,chart,management,openStory,profilePoint,i
     const fill=c.createLinearGradient(0,0,850,440);
     fill.addColorStop(0,'#12352c');fill.addColorStop(1,'#306757');
     c.fillStyle=fill;c.fillRect(0,0,960,440);
-    if(terrain&&point&&(engaged||extent<=540)){
+    if(!colours&&terrain&&point&&(engaged||extent<=540)){
       const camera=engaged?{bearing:point.heading??0,pitch:49,distance:440}:storyCamera;
       const focus=engaged?point:sample(trip,0).point??point;
       c.save();c.translate(0,-33);
@@ -126,16 +141,16 @@ export function TripDetail({trip,story,chart,management,openStory,profilePoint,i
     }else{
       c.fillStyle='#e5fff035';
       for(let y=22;y<440;y+=24)for(let x=22;x<960;x+=24)c.fillRect(x,y,2,2);
-      trace(c,summary.routes,engaged?point??null:null,112,14,736,410,engaged&&state?state:undefined);
+      trace(c,colours&&state?state.routes:summary.routes,engaged?point??null:null,112,14,736,410,engaged&&state?state:undefined,1e-7,colours);
     }
-  },[terrain,ms,trip,summary,engaged,story,advanced,dragging,extent]);
+  },[colours,terrain,ms,trip,summary,engaged,story,advanced,dragging,extent]);
 
   if(story)return <StoryEditor trip={trip} title={title} summary={summary}/>;
   return <article className="trip-detail">
     <section className="trip-hero" id={advanced?undefined:'replay'} aria-label={t('storyRoute')}>
       <div className="trip-hero-map">
         <canvas ref={canvas} width={960} height={440} role="img" aria-label={t('storyRoute')}/>
-        <div className="trip-hero-copy"><h2>{title}</h2>{date&&title!==date&&<p>{date}</p>}</div>
+        <div className="trip-hero-copy"><h2><TripName id={trip.trip.id} fallback={title}/></h2>{date&&title!==date&&<p>{date}</p>}</div>
       </div>
       {total>0&&<div className="trip-player player">
         <ReplayTimeline start={0} end={total} value={ms} clock={tripTime(ms)+' / '+tripTime(total)}
@@ -168,6 +183,8 @@ export function TripDetail({trip,story,chart,management,openStory,profilePoint,i
       <summary>{t('gpsFileExport')}</summary>
       <ExportTrip trip={trip}/>
     </details>}
+    {!!trip.obd?.length&&<Analysis trip={trip} time={point?.utcMs} mode={metric} change={setMetric}
+      seek={v=>{setPlaying(false);seek(v);}}/>}
     {chart}
     <details className="trip-management" onToggle={event=>{
       if(!event.currentTarget.open)showAdvanced(false);

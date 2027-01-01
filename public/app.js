@@ -22,6 +22,8 @@ const byId = id => document.getElementById(id);
 import { openStore } from '../src/storage/web.ts';
 import { migrate, legacyKey } from '../src/storage/legacy.ts';
 import { initialState, reduceFix } from '../src/core/fixes.ts';
+import {recording as obdRecording} from '../src/obd/session.ts';
+import {append,enrich} from '../src/obd/store.ts';
 import { forgetTrip, saveTrip } from '../src/history/library.ts';
 import { WebRecorder, fresh, gapTip } from '../src/recorder/web.ts';
 
@@ -186,6 +188,7 @@ function setNotice(message) {
   render();
 }
 function render() {
+  void obdRecording(recorder?.recording||'');
   const map = mapRef.current;
   if (!busy && areaTrip !== (recorder?.recording || '')) refreshAreas();
   const active = currentTrip();
@@ -216,6 +219,7 @@ function render() {
     gpsAltitude: point?.altitude ?? null,
     heading: good && Number.isFinite(point?.heading) ? point.heading :
       !recorder?.recording ? devicePosition?.heading ?? null : null,
+    mapBearing:map?.getBearing()??0,
     mapView, pinVisibility,
     offlineReady,
     profilePoint,
@@ -889,6 +893,7 @@ function record(resume = false) {
     if (recorder?.recording) {
       const id = recorder.recording;
       await recorder.stop(id);
+      await obdRecording('');
       screenLock?.release().catch(() => {});
       if (!recovery) await refresh(id);
       return;
@@ -916,6 +921,7 @@ function reset() {
   return control(async () => {
     const id = selected;
     await recorder.remove(id,true);
+    await append(id,[],true).catch(()=>{notice="libraryError";});
     await forgetTrip(id).catch(()=>{ notice='libraryError'; });
     await refresh();
   });
@@ -940,7 +946,10 @@ export const actions = {
   theme: value => { chooseTheme(value); render(); },
   language: value => { chooseLanguage(value); render(); },
   record: () => record(), resume: () => record(true),
-  readTrip: id => recorder.readTrip(id),
+  readTrip: async id => {
+    const data=await recorder.readTrip(id);
+    try{return await enrich(data);}catch{setNotice('readError');return data;}
+  },
   saveTrip: async data => {
     if (busy || recovery || recorder.recording) throw Error('active');
     busy = true;

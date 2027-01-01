@@ -1,4 +1,4 @@
-import { EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output, StreamTarget, WebMOutputFormat } from 'mediabunny';
+import { BlobSource, EncodedAudioPacketSource, EncodedPacketSink, Input, MP4, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output, StreamTarget, WebMOutputFormat } from 'mediabunny';
 import { alphaPlane } from './alpha';
 
 export type Frame = { rgba: Uint8Array<ArrayBuffer> | Uint8ClampedArray<ArrayBuffer>; timestamp: number };
@@ -31,7 +31,7 @@ async function configuration(spec: VideoSpec): Promise<VideoEncoderConfig> {
 type Packet = { chunk: EncodedVideoChunk; metadata?: EncodedVideoChunkMetadata };
 
 async function mux(frames: AsyncIterable<Frame>, spec: VideoSpec, config: VideoEncoderConfig,
-                   signal: AbortSignal, file: FileSystemWritableFileStream) {
+                   signal: AbortSignal, file: FileSystemWritableFileStream, soundtrack?:Blob) {
   const { alpha, width, height, fps } = spec;
   const source = new EncodedVideoPacketSource(alpha ? 'vp9' : 'avc');
   const output = new Output({
@@ -39,6 +39,9 @@ async function mux(frames: AsyncIterable<Frame>, spec: VideoSpec, config: VideoE
     target: new StreamTarget(new WritableStream({ write: chunk => file.write(chunk) }))
   });
   output.addVideoTrack(source, { frameRate: fps, canBeTransparent: alpha });
+  const audio=soundtrack?new EncodedAudioPacketSource('aac'):null;
+  const input=soundtrack?new Input({formats:[MP4],source:new BlobSource(soundtrack)}):null;
+  if(audio)output.addAudioTrack(audio);
   const colors: Packet[] = [];
   const masks: Packet[] = [];
   let failure: DOMException | undefined;
@@ -70,12 +73,21 @@ async function mux(frames: AsyncIterable<Frame>, spec: VideoSpec, config: VideoE
   try {
     color.configure(config);
     mask?.configure(config);
+    const track=await input?.getPrimaryAudioTrack();
+    const decoderConfig=await track?.getDecoderConfig();
+    if(audio&&(!track||!decoderConfig))throw Error('mediaDecode');
+    const packets=track?new EncodedPacketSink(track).packets():null;
+    let next=await packets?.next();
     await output.start();
     let index = 0;
     const time = (i: number) => Math.round(i * 1e6 / fps);
     for await (const frame of frames) {
       signal.throwIfAborted();
       const timestamp = time(index);
+      while(next&&!next.done&&next.value.timestamp<(index+1)/fps){
+        if(next.value.timestamp>=0)await audio!.add(next.value,{decoderConfig:decoderConfig!});
+        next=await packets!.next();
+      }
       if (frame.timestamp !== timestamp || frame.rgba.byteLength !== width * height * 4) {
         throw new RangeError('Unexpected timestamp or RGBA size at frame ' + index);
       }
@@ -93,17 +105,19 @@ async function mux(frames: AsyncIterable<Frame>, spec: VideoSpec, config: VideoE
     signal.throwIfAborted();
     if (!index) throw new RangeError('No video frames');
     if (pending) await drain();
+    audio?.close();
     await output.finalize();
   } catch (error) {
     await output.cancel().catch(() => {});
     throw failure ?? error;
   } finally {
+    input?.dispose();
     if (color.state !== 'closed') color.close();
     if (mask && mask.state !== 'closed') mask.close();
   }
 }
 
-export async function encode(frames: AsyncIterable<Frame>, spec: VideoSpec, signal: AbortSignal): Promise<File> {
+export async function encode(frames: AsyncIterable<Frame>, spec: VideoSpec, signal: AbortSignal, soundtrack?:Blob): Promise<File> {
   signal.throwIfAborted();
   const config = await configuration(spec);
   const directory = await navigator.storage.getDirectory();
@@ -112,7 +126,7 @@ export async function encode(frames: AsyncIterable<Frame>, spec: VideoSpec, sign
   try {
     const file = await handle.createWritable();
     try {
-      await mux(frames, spec, config, signal, file);
+      await mux(frames, spec, config, signal, file, soundtrack);
       signal.throwIfAborted();
       await file.close();
     } catch (error) {

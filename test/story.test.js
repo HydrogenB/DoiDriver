@@ -7,6 +7,17 @@ import {BlobReader,ZipReader} from '@zip.js/zip.js/lib/zip-core-native.js';
 import {sample} from '../src/media/timeline';
 import {storySummary,storyTime} from '../src/media/story';
 
+import {project,palette} from '../src/media/ribbon';
+import {descent} from '../src/media/cinema';
+
+test('detect a sustained descent only across continuous elevation samples',()=>{
+  const [a,b,c]=[1200,1185,1160].map((altitude,i)=>({altitude,distance:i*125}));
+  assert.deepEqual(descent([[a,b,c]]),{point:c,grade:-16});
+  assert.equal(descent([[a,b],[c]]),null);
+  assert.equal(descent([[a,{...b,altitude:null},c]]),null);
+  assert.equal(descent([[a,b,{...c,altitude:1210}]]),null);
+});
+
 const start=Date.UTC(2027,0,1,3);
 const exportPrefix='DoiDriver_2027-01-01_10-00-00_oi-story';
 function recorded(id='doi-story'){
@@ -18,6 +29,21 @@ function recorded(id='doi-story'){
       accuracyM:4,altitudeM:920+i*30,altitudeRef:'MSL',speedMps:12+i,headingDeg:33}))
   };
 }
+
+test('ribbon uses the measured elevation, rotates the footprint and colours speed separately',()=>{
+ const {routes,points}=sample(recorded(),0);
+ const a=points[0],b=points.at(-1);
+ const flat=project(routes,false),raised=project(routes,true),reverse=project(routes,true,{yaw:180,tilt:0});
+ assert.equal(flat(b).ground,flat(b).y);
+ assert.equal(raised(a).ground,raised(a).y);
+ assert.ok(raised(b).ground>raised(b).y);
+ assert.ok(raised(b).x>raised(a).x&&reverse(b).x<reverse(a).x);
+ const {color,range}=palette(routes,{bySpeed:true});
+ assert.equal(range.min,43.2);
+ assert.equal(range.max,57.6);
+ assert.notEqual(color(a),color(b));
+ assert.equal(palette(routes,{color:'#ff0000'}).color(a),'#ff0000');
+});
 
 test('Story cut preserves GPS gaps and includes intro, moving time and final hold',()=>{
   const trip=recorded();
@@ -66,7 +92,7 @@ test('compact list to trip playback to offline PNG and MP4 Story',async t=>{
   assert.deepEqual(totalValues.slice(1),['90 m','0 m']);
   const row=page.locator('.trip-row');
   await row.waitFor();
-  await row.click();
+  await row.locator('.trip-hit').click();
   const timeline=overview.getByRole('slider',{name:'Replay',exact:true});
   await timeline.fill('25000');
   await page.waitForSelector('.trip-point-values');
@@ -79,7 +105,7 @@ test('compact list to trip playback to offline PNG and MP4 Story',async t=>{
   await page.waitForFunction(()=>document.querySelector('.trip-hero input').valueAsNumber===45000);
   await page.click('#close');
   assert.equal(await input.inputValue(),'2027-01-01');
-  await row.click();
+  await row.locator('.trip-hit').click();
   const data=page.locator('.trip-detail .trip-data');
   await data.locator('summary').click();
   async function saveData(section,filename){
@@ -107,6 +133,21 @@ test('compact list to trip playback to offline PNG and MP4 Story',async t=>{
   await story.getByLabel('Choose a background photo').setInputFiles({name:'scenery.png',mimeType:'image/png',buffer:Buffer.from(photo,'base64')});
   await story.getByRole('slider',{name:'Photo zoom'}).fill('1.6');
   await page.context().setOffline(true);
+  await story.getByRole('button',{name:'3D Ribbon'}).click();
+  const routeCanvas=story.locator('canvas');
+  await routeCanvas.scrollIntoViewIfNeeded();
+  const frame=()=>routeCanvas.evaluate(c=>c.toDataURL());
+  const original=await frame();
+  const box=await routeCanvas.boundingBox();
+  await page.mouse.move(box.x+50,box.y+100);await page.mouse.down();
+  await page.mouse.move(box.x+120,box.y+60,{steps:6});await page.mouse.up();
+  assert.ok(await frame()!==original);
+  await story.getByRole('button',{name:'Reset view'}).click();
+  assert.ok(await frame()===original);
+  await story.getByLabel('Colour by speed').check();
+  assert.ok(await frame()!==original);
+  await story.getByLabel('Colour by speed').uncheck();
+  await story.getByRole('button',{name:'Classic',exact:true}).click();
   await story.getByRole('button',{name:'Create image'}).click();
   await story.getByText('Ready to share', {exact:false}).waitFor();
   const download=page.waitForEvent('download');
@@ -129,6 +170,10 @@ test('compact list to trip playback to offline PNG and MP4 Story',async t=>{
   await story.getByRole('button',{name:'Video',exact:true}).click();
   await story.getByRole('button',{name:'Create video 2D · 15 s'}).waitFor();
   assert.equal(await story.getByRole('button',{name:'15 s',exact:true}).getAttribute('aria-pressed'),'true');
+  await story.getByRole('button',{name:'45 s',exact:true}).click();
+  const music=story.getByRole('checkbox',{name:'Music and ambience'});
+  assert.ok(await music.isChecked());
+  await music.uncheck();
   for(const seconds of [30,60,15]){
     await story.getByRole('button',{name:seconds+' s',exact:true}).click();
     assert.equal(await story.getByRole('button',{name:seconds+' s',exact:true}).getAttribute('aria-pressed'),'true');
@@ -231,4 +276,35 @@ test('3D Story reads cached terrain and draws distinct flyover and overview fram
   assert.equal((await downloaded).suggestedFilename(),exportPrefix+'_story-15s.mp4');
   assert.equal(outbound.length,0);
   assert.deepEqual(errors,[]);
+});
+
+test('45 second soundtrack stays inside the exact Story video duration',async t=>{
+  const {build}=await import('esbuild');
+  const bundle=await build({entryPoints:['src/media/encode.ts'],bundle:true,write:false,globalName:'encoder'});
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.route('**/*',route=>route.request().url()==='http://localhost/'?
+    route.fulfill({contentType:'text/html',body:'<html></html>'}):
+    route.fulfill({path:'dist/doi-journey.m4a'}));
+  await page.goto('http://localhost/');
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  const result=await page.evaluate(async()=>{
+    const width=96,height=160,fps=2;
+    const rgba=new Uint8Array(width*height*4);
+    async function* frames(){
+      for(let i=0;i<45*fps;i++)yield {rgba,timestamp:i*1e6/fps};
+    }
+    const audio=await (await fetch('/doi-journey.m4a')).blob();
+    const file=await encoder.encode(frames(),{kind:'B',alpha:false,width,height,fps},new AbortController().signal,audio);
+    const video=document.createElement('video');
+    await new Promise((resolve,reject)=>{
+      video.onloadedmetadata=resolve;
+      video.onerror=()=>reject(Error(video.error.message));
+      video.src=URL.createObjectURL(file);
+    });
+    return {duration:video.duration,bytes:file.size,audio:audio.size};
+  });
+  assert.ok(result.bytes>result.audio*.95);
+  assert.equal(result.duration,45);
 });

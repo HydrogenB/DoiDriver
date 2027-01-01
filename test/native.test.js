@@ -211,7 +211,7 @@ test('native Drive reattaches after WebView reload, stops, reads and deletes his
   await update.getByText('ยืนยันติดตั้งในหน้าต่าง Android').waitFor();
   assert.deepEqual(installations,[remoteVersion]);
   await page.click('#myTrip');
-  await page.locator('.trip-row').first().click();
+  await page.locator('.trip-row .trip-hit').first().click();
   assert.equal(await page.inputValue('#history'),tripId);
   page.once('dialog',d=>d.accept());
   if(!await page.isVisible('#reset'))await page.locator('.trip-management summary').click();

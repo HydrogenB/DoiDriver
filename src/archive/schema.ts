@@ -1,3 +1,4 @@
+import {cleanReadings} from '../obd/store';
 import type {TripSnapshot} from '../recorder/web';
 import type {Fix} from '../core/model';
 
@@ -7,7 +8,7 @@ const timestamp = (x:unknown)=>typeof x==='number' && Number.isFinite(x) && x>=0
 
 // Strip internal writer fields, platform metadata and unknown properties. Stable field
 // order makes duplicate detection independent of SQLite/IndexedDB serialization.
-export function canonical({trip,segments,fixes}:TripSnapshot):TripSnapshot {
+export function canonical({trip,segments,fixes,obd}:TripSnapshot):TripSnapshot {
   if (!trip || trip.schemaVersion!==1) throw Error('archiveVersion');
   if (!Array.isArray(fixes) || !fixes.length) throw Error('archiveMissing');
   const {id,startedUTC,endedUTC,state,source,schemaVersion}=trip;
@@ -39,5 +40,5 @@ export function canonical({trip,segments,fixes}:TripSnapshot):TripSnapshot {
     return point;
   });
   if (segment!==segments.length) invalid();
-  return {trip:{id,startedUTC,endedUTC,state,source,schemaVersion},segments:cleanSegments,fixes:cleanFixes};
+  return {trip:{id,startedUTC,endedUTC,state,source,schemaVersion},segments:cleanSegments,fixes:cleanFixes,...(obd===undefined?{}:{obd:cleanReadings(obd)})};
 }

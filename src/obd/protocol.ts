@@ -1,0 +1,91 @@
+type Decoder=(a:number,b:number)=>number;
+const byte:Decoder=a=>a, pct:Decoder=a=>a*100/255,temp:Decoder=a=>a-40;
+const word:Decoder=(a,b)=>a*256+b;
+export const pids={
+ rpm:[12,2,(a,b)=>word(a,b)/4,'rpm','รอบเครื่อง','Engine speed'],
+ load:[4,1,pct,'%','โหลดเครื่อง','Load'],
+ coolant:[5,1,temp,'°C','น้ำหล่อเย็น','Coolant'],
+ speed:[13,1,byte,'km/h','ความเร็วรถ','Speed'],
+ throttle:[17,1,pct,'%','ลิ้นปีกผีเสื้อ','Throttle'],
+ fuelRate:[94,2,(a,b)=>word(a,b)/20,'L/h','ใช้น้ำมัน','Fuel rate'],
+ fuel:[47,1,pct,'%','น้ำมันคงเหลือ','Fuel level'],
+ voltage:[66,2,(a,b)=>word(a,b)/1000,'V','แรงดัน ECU','ECU voltage'],
+ oil:[92,1,temp,'°C','น้ำมันเครื่อง','Engine oil'],
+ intake:[15,1,temp,'°C','อากาศเข้า','Intake air'],
+ maf:[16,2,(a,b)=>word(a,b)/100,'g/s','มวลอากาศ','MAF'],
+ map:[11,1,byte,'kPa','แรงดันท่อร่วม','MAP'],
+ ambient:[70,1,temp,'°C','อากาศนอก','Outside air'],
+ baro:[51,1,byte,'kPa','ความกดอากาศ','Barometer'],
+ runtime:[31,2,word,'s','เวลาเดินเครื่อง','Engine time'],
+ advance:[14,1,a=>a/2-64,'°','ไฟจุดระเบิด','Ignition advance'],
+ fuelPressure:[10,1,a=>a*3,'kPa','แรงดันน้ำมันเชื้อเพลิง','Fuel pressure'],
+ catalyst:[60,2,(a,b)=>word(a,b)/10-40,'°C','แคตฯ B1S1','Catalyst B1S1'],
+ shortTrim:[6,1,a=>a/1.28-100,'%','ชดเชยสั้น B1','Short trim B1'],
+ longTrim:[7,1,a=>a/1.28-100,'%','ชดเชยยาว B1','Long trim B1']
+} satisfies Record<string,[number,number,Decoder,string,string,string]>;
+export type Key=keyof typeof pids;
+export const keys=Object.keys(pids) as Key[];
+export type Reading={utcMs:number,key:Key,value:number};
+export type Send=(request:string)=>Promise<string>;
+const hex=(n:number)=>n.toString(16).toUpperCase().padStart(2,'0');
+export const command=(k:Key)=>'01'+hex(pids[k][0]);
+
+// Headers and echoes are disabled during initialization. Ignore incomplete replies.
+function payload(reply:string,prefix:string){
+ return reply.toUpperCase().split(/[\r\n>]/).map(line=>line.replace(/\s/g,'').replace(/^SEARCHING\.{3}/,''))
+  .filter(line=>line.startsWith(prefix)&&/^(?:[0-9A-F]{2})+$/.test(line))
+  .map(line=>Array.from(line.slice(prefix.length).matchAll(/../g),m=>parseInt(m[0],16)));
+}
+export function decode(key:Key,reply:string){
+ const [id,n,read]=pids[key];
+ const bytes=payload(reply,'41'+hex(id)).find(row=>row.length>=n);
+ return bytes?Number(read(bytes[0],bytes[1]).toFixed(3)):null;
+}
+export async function discover(send:Send){
+ for(const cmd of ['ATZ','ATE0','ATL0','ATH0','ATSP0'])await send(cmd);
+ const supported=new Set<number>();
+ for(const base of [0,32,64]){
+  if(base&&!supported.has(base))break;
+  for(const row of payload(await send('01'+hex(base)),'41'+hex(base))){
+   if(row.length<4)continue;
+   for(let bit=0;bit<32;bit++)if(row[bit>>3]&(128>>(bit%8)))supported.add(base+bit+1);
+  }
+ }
+ const found=keys.filter(k=>supported.has(pids[k][0]));
+ if(!found.length)throw Error('noECU');
+ return found;
+}
+export function at(rows:Reading[],utcMs:number){
+ const values:Partial<Record<Key,number>>={};
+ let lo=0,hi=rows.length;
+ while(lo<hi){const m=(lo+hi)>>1;if(rows[m].utcMs<=utcMs)lo=m+1;else hi=m;}
+ for(let i=lo-1;i>=0&&utcMs-rows[i].utcMs<=5000;i--)values[rows[i].key]??=rows[i].value;
+ return values;
+}
+export type FuelTotal={litres:number|null,coverage:number,last?:Reading};
+export function emptyFuel():FuelTotal{return {litres:null,coverage:0};}
+export function addRate(total:FuelTotal,row:Reading):FuelTotal{
+ const prev=total.last;
+ const dt=prev?row.utcMs-prev.utcMs:0;
+ if(!Number.isFinite(row.value)||row.value<0)return {...total,last:undefined};
+ if(!prev||dt<=0||dt>5000)return {...total,last:row};
+ return {last:row,coverage:total.coverage+dt,
+  litres:(total.litres??0)+(prev.value+row.value)*dt/7200000};
+}
+export function fuelStats(litres:number|null,percent:number|undefined,price:number,tank:number){
+ return {
+  cost:litres!==null&&price>0&&Number.isFinite(price)?litres*price:null,
+  left:percent!=null&&percent>=0&&percent<=100&&tank>0&&Number.isFinite(tank)?tank*percent/100:null
+ };
+}
+export function insights(rows:Reading[]){
+ let total=emptyFuel(),level:number|undefined;
+ const peaks:Partial<Record<Key,Reading>>={};
+ for(const r of rows){
+  if(r.value>(peaks[r.key]?.value??-Infinity))peaks[r.key]=r;
+  if(r.key==='fuel')level=r.value;
+  if(r.key!=='fuelRate')continue;
+  total=addRate(total,r);
+ }
+ return {peaks,level,...total};
+}

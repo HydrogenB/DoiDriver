@@ -38,6 +38,7 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   const page = await browser.newPage({locale:'en-US',viewport:{width:320,height:700}});
   await page.route(/^https:/,route=>route.abort());
   await page.addInitScript(()=>{
+    if(!localStorage.getItem('doidriver-theme'))localStorage.setItem('doidriver-theme','light');
     navigator.geolocation.watchPosition = cb=>{
       window.fix = ()=>cb({timestamp:Date.now(),coords:{latitude:18.59,longitude:98.48,accuracy:4,speed:10,heading:45,altitude:1100}});
       return 1;
@@ -66,6 +67,8 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   assert.ok(await page.getByRole('button',{name:'หยุดบันทึก'}).isVisible());
 
   assert.equal(await page.textContent('#heading'),'NE · 045°');
+  const scale=await page.locator('#scale').boundingBox();
+  assert.ok((await page.locator('#heading').boundingBox()).y>=scale.y+scale.height);
   assert.deepEqual((await page.locator('#scale .major').allTextContents()).filter(Boolean),['NW','N','NE','E','SE']);
   assert.ok(await page.locator('#scale').evaluate(el => getComputedStyle(el,'::after').width==='3px'));
   assert.ok(await page.locator('#heading').evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().bottom<=document.querySelector('#alerts').getBoundingClientRect().top));

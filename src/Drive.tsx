@@ -1,3 +1,4 @@
+import {Dashboard,MapObd} from './obd/Dashboard';
 import {exportFilename} from './archive/export-name';
 import type {PlaceLabel} from './map/current-place';
 import {LocalProfile} from './LocalProfile';
@@ -34,6 +35,7 @@ export type Snapshot = Readonly<{
   grade: number | null;
   speed: string;
   heading: number | null;
+  mapBearing: number;
   mapView: 'perspective'|'north'|'overview';
   pinVisibility:PinVisibility;
   profilePoint: {distance:number; altitude:number|null; utcMs?:number; grade?:number|null; speed?:number|null}|null;
@@ -91,9 +93,10 @@ export type DriveProps = {
 
 const directions=['N','NE','E','SE','S','SW','W','NW'] as const;
 
-function Compass({ heading, good }: Pick<Snapshot, 'heading' | 'good'>) {
+function Compass({ heading, good, mapBearing }: Pick<Snapshot, 'heading' | 'good' | 'mapBearing'>) {
   const ready = heading !== null;
-  const continuous = heading ?? 0;
+  // Before a course is available orient the scale to the map, leaving degrees blank.
+  const continuous = heading ?? mapBearing;
   const degrees = ((Math.round(continuous) % 360) + 360) % 360;
   const direction=directions[Math.round(degrees/45)%directions.length];
   const readout=String(degrees).padStart(3,'0')+'°';
@@ -105,9 +108,9 @@ function Compass({ heading, good }: Pick<Snapshot, 'heading' | 'good'>) {
         const angle = ((tick % 360) + 360) % 360;
         const major=angle%45===0;
         const size=major?'major':angle%15===0?'mid':'';
-        return <span key={tick} className={size+(ready&&angle===0?' north':'')}
+        return <span key={tick} className={size+(angle===0?' north':'')}
           style={{transform:'translateX(calc(-50% + '+delta+' * min(4px, 100vw / 150)))'}}>
-          {ready&&major&&directions[angle/45]}
+          {major&&directions[angle/45]}
         </span>;
       })}
     </div>
@@ -475,7 +478,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         <feMerge><feMergeNode in="forest"/><feMergeNode in="main-roads"/><feMergeNode in="local-roads"/></feMerge>
       </filter>
     </svg>
-    {onMap&&<Compass heading={s.heading} good={s.good}/>}
+    {onMap&&<Compass mapBearing={s.mapBearing} heading={s.heading} good={s.good}/>}
     <div id="drive" inert={expanded} style={onMap?undefined:{visibility:"hidden"}}>
       <div id="map" hidden={!s.mapVisible}/>
       <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
@@ -483,6 +486,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       {onMap&&s.mapVisible&&<MapDirection mode={s.mapView} cycle={actions.setMapDirection}/>}
       <button id="follow" className="button" aria-label={t('follow')} title={t('follow')} hidden={!s.mapVisible}
         data-following={s.following} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/></button>
+      {onMap&&s.mapVisible&&<MapObd/>}
       <div id="map-footer">
         <span id="gps" role="status" className={s.good?'good':''} hidden={!s.recording}>{s.gps}</span>
         {s.mapVisible && <MapCredits/>}
@@ -546,11 +550,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         </select>:<h2>{title}</h2>}
       </header>}
       <div className="sheet" id="trip-content" hidden={!expanded} inert={!expanded}>
-      {page==='obd'&&<section className="obd-status">
-        <Icon name="obd"/>
-        <h3>{t('obdTitle')}</h3>
-        <p>{t('obdUnavailable')}</p>
-      </section>}
+      {page==='obd'&&<Dashboard grade={s.good?s.grade:null} altitude={s.good?s.gpsAltitude:null}/>}
       <div className="page-group trip-summary" hidden={page==='more'||page==='obd'||inTrip||(page==='myTrip'&&!s.demo&&!s.recording)}>
       <section className="panel overview">
       <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">

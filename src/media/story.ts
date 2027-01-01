@@ -2,9 +2,11 @@ import {summarize,type Summary} from '../history/stats';
 import {kilometers,meters} from '../format';
 import {t,type Locale} from '../i18n';
 import {terrainAttribution} from '../map/cache';
-import {drawVehicle} from '../map/vehicle';
+import {ribbon,legend,type RouteLook} from './ribbon';
+import {at} from '../obd/protocol';
+import {cinema} from './cinema';
 import {trace} from './scene';
-import {loadTerrain,relief,type Camera,type Terrain} from './terrain';
+import {loadTerrain,type Camera,type Terrain} from './terrain';
 import {sample,type Cut,type SceneState} from './timeline';
 import {encode,type VideoSpec} from './encode';
 import {probe} from './probe';
@@ -13,20 +15,25 @@ import type {TripSnapshot} from '../recorder/web';
 
 export type Crop={x:number;y:number;zoom:number};
 export type StoryDesign={
+  still?:StoryVideo;
+  image?:ImageBitmap;
+  crop?:Crop;
   title:string;
   language:Locale;
   summary:Summary;
   logo:CanvasImageSource|null;
 };
-export type StoryVideo={
+export type StoryVideo=RouteLook & {
   cut:Cut;
-  seconds:15|30|60;
+  seconds:15|30|45|60;
+  music?:boolean;
+  performanceOverlay?:boolean;
   camera:Camera;
   terrain?:Terrain;
 };
 export const storyCamera:Camera={bearing:0,pitch:54,distance:760};
 export function prepareStoryTerrain(cut:Cut,camera:Camera,signal:AbortSignal){
-  return loadTerrain(cut,{...camera,distance:Math.max(760,camera.distance)},signal);
+  return loadTerrain(cut,{...camera,distance:Math.max(760,camera.distance)},signal,true);
 }
 
 export function tripTime(ms:number){
@@ -61,7 +68,7 @@ export function storySummary(trip:TripSnapshot,video?:StoryVideo):Summary{
 }
 
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
-const easing=(n:number)=>{const v=clamp(n);return v*v*(3-2*v);};
+
 const mint='#aaddc5',sun='#ffcf68',white='#fbfff9';
 function canvasText(c:CanvasRenderingContext2D,copy:string,x:number,y:number,size:number,color=white,width=466){
   c.fillStyle=color;
@@ -112,6 +119,7 @@ function metrics(c:CanvasRenderingContext2D,d:StoryDesign,point?:SceneState['poi
 }
 export function paintStoryImage(c:CanvasRenderingContext2D,d:StoryDesign,image?:ImageBitmap,crop:Crop={x:.5,y:.5,zoom:1}){
   c.setTransform(c.canvas.width/540,0,0,c.canvas.height/960,0,0);
+  if(d.still)return paintStoryVideo(c,d,d.still,1,false,true);
   if(image)photo(c,image,crop);
   else backdrop(c);
   canvasText(c,d.title,36,151,39);
@@ -125,11 +133,12 @@ export function paintStoryImage(c:CanvasRenderingContext2D,d:StoryDesign,image?:
 
 export function storyTime(video:StoryVideo,progress:number){
   const {startMs,endMs}=video.cut;
-  return startMs+clamp((progress-.12)/.70)*(endMs-startMs);
+  if(video.style&&video.style!=='terrain')return startMs+clamp(progress*45/38)*(endMs-startMs);
+  return startMs+clamp((progress*45-8)/30)*(endMs-startMs);
 }
 function storyTrack(video:StoryVideo,state:SceneState){
   const {startMs,endMs}=video.cut;
-  const step=Math.max(1,Math.ceil(state.points.length/3200));
+  const step=video.style==='ribbon'?1:Math.max(1,Math.ceil(state.points.length/10000));
   const compact=(route:typeof state.points)=>route.filter((_,index)=>index%step===0||index===route.length-1);
   if(startMs===0&&endMs===state.durationMs)return step===1?state.routes:state.routes.map(compact);
   const a=sample(video.cut.trip,startMs).point,b=sample(video.cut.trip,endMs).point;
@@ -141,54 +150,40 @@ function storyTrack(video:StoryVideo,state:SceneState){
   }).filter(r=>r.length);
 }
 const storyRoutes=new WeakMap<StoryVideo,ReturnType<typeof storyTrack>>();
-export function paintStoryVideo(c:CanvasRenderingContext2D,d:StoryDesign,video:StoryVideo,progress:number,preview=false){
+export function paintStoryVideo(c:CanvasRenderingContext2D,d:StoryDesign,video:StoryVideo,progress:number,preview=false,still=false){
   const state=sample(video.cut.trip,storyTime(video,progress));
   let routes=storyRoutes.get(video);
   if(!routes){routes=storyTrack(video,state);storyRoutes.set(video,routes);}
-  const point=state.point;
   c.setTransform(c.canvas.width/540,0,0,c.canvas.height/960,0,0);
-  backdrop(c);
-  const overview=easing((progress-.80)/.15);
-  if(video.terrain&&point&&overview<1){
-    const intro=easing(progress/.25);
-    const rise=easing((progress-.75)/.19);
-    const early=1-intro;
-    const distance=Math.max(100,Math.min(760,video.camera.distance*(.47+.53*Math.max(early,rise))));
-    const bearing=(point.heading??0)*.8+video.camera.bearing+early*30-rise*28;
-    const camera={bearing,distance,pitch:video.camera.pitch-early*18-rise*16};
-    c.save();
-    c.globalAlpha=1-overview;
-    c.beginPath();c.rect(0,165,540,477);c.clip();
-    c.translate(-210,149);
-    relief(c,video.terrain,camera,point,routes,preview?10:15,{ms:state.ms,segment:point.segment});
-    const reveal=easing((progress-.098)/.045)*(1-easing((progress-.14)/.14));
-    if(reveal>0){
-      c.save();
-      c.globalAlpha*=reveal*.8;
-      c.strokeStyle=sun;c.lineWidth=2;
-      c.beginPath();c.ellipse(480,245,30+intro*48,10+intro*17,0,0,2*Math.PI);c.stroke();
-      c.restore();
+  if(video.style&&!video.terrain){
+    if(d.image)photo(c,d.image,d.crop??{x:.5,y:.5,zoom:1});
+    else backdrop(c);
+    canvasText(c,d.title,36,151,39);
+    const moving=!still&&progress<38/45;
+    ribbon(c,routes,video,state.ms,moving?state.point:undefined);
+    metrics(c,d,moving?state.point:undefined);
+    if(moving&&state.point){
+      const p=state.point;
+      canvasText(c,meters(p.altitude),36,195,23);
+      if(video.performanceOverlay&&video.cut.trip.obd){
+        const data=at(video.cut.trip.obd,p.utcMs);
+        const parts=[data.rpm==null?'':Math.round(data.rpm)+' RPM',data.load==null?'':Math.round(data.load)+'% LOAD',data.coolant==null?'':Math.round(data.coolant)+'°C'].filter(Boolean);
+        canvasText(c,parts.join('  ·  '),36,659,17);
+      }
     }
-    drawVehicle(c,480,245,66,(point.heading??bearing)-bearing,camera.pitch);
-    c.restore();
+    legend(c,routes,video);footer(c,d);return;
   }
-  if(!video.terrain||!point||overview>0){
-    c.save();
-    c.globalAlpha=video.terrain&&point?overview:1;
-    trace(c,routes,progress>=.9?null:point,38,199,464,442,progress>=.9?undefined:{...state,routes});
-    c.restore();
-  }
-  const shade=c.createLinearGradient(0,545,0,686);
-  shade.addColorStop(0,'#122d2400');shade.addColorStop(1,'#15372c');
-  c.fillStyle=shade;c.fillRect(0,545,540,142);
-  canvasText(c,d.title,36,143,35);
-  c.fillStyle=sun;c.fillRect(36,670,468*clamp(progress),2);
-  if(!point)canvasText(c,t('replayGap',d.language),36,630,16,mint);
-  if(point?.altitude!=null&&d.summary.high!=null&&Math.abs(point.altitude-d.summary.high)<5&&progress<.86)
-    canvasText(c,t('high',d.language)+' · '+meters(d.summary.high),36,630,19,sun);
-  metrics(c,d,progress<.9?point:undefined);
+  cinema(c,video,routes,state,progress,preview,d.title,d.language==='th',d.summary.distance,still);
+  if(still){canvasText(c,d.title,36,151,39);metrics(c,d);}
+  c.save();
+  if(!still)c.translate(0,60);
+  legend(c,routes,video);
+  c.restore();
+  c.save();
+  c.translate(0,47);
   footer(c,d);
-  if(video.terrain)canvasText(c,terrainAttribution,36,859,11,white,470);
+  if(video.terrain)canvasText(c,terrainAttribution,36,854,11,white,470);
+  c.restore();
 }
 
 export async function renderStory(d:StoryDesign,video:StoryVideo|undefined,image:ImageBitmap|undefined,crop:Crop,signal:AbortSignal,progress:(value:number)=>void,resolution:1080|720=1080){
@@ -228,7 +223,13 @@ export async function renderStory(d:StoryDesign,video:StoryVideo|undefined,image
         yield {rgba:c.getImageData(0,0,spec.width,spec.height).data,timestamp:Math.round(i*1e6/fps)};
       }
     }
-    const encoded=await encode(frames(),spec,signal);
+    let soundtrack:Blob|undefined;
+    if(video.seconds===45&&video.music){
+      const response=await fetch('/doi-journey.m4a',{signal});
+      if(!response.ok)throw Error('mediaDecode');
+      soundtrack=await response.blob();
+    }
+    const encoded=await encode(frames(),spec,signal,soundtrack);
     await verifyVideo(encoded,{...spec,mode:'story'},count,signal);
     progress(1);
     return new File([encoded],'DoiDriver-Story.mp4',{type:'video/mp4'});
