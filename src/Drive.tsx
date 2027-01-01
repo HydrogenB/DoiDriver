@@ -329,7 +329,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
             onClick={()=>go(id)}><Icon name={icon}/>{t(label)}</button>)}
     </nav>
     {onMap&&expanded && <div className="scrim" onClick={close}/>}
-    <main id="details" data-page={page} data-level={onMap?level:undefined} ref={details} aria-label={title}>
+    <main id="details" data-offline-ready={Boolean(s.offlineReady)} data-page={page} data-level={onMap?level:undefined} ref={details} aria-label={title}>
       <section id="dock" hidden={!onMap} {...gesture} onClick={e=>{
         if(!moved.current||e.detail===0)step(level!==2);
         moved.current=false;
@@ -353,7 +353,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         </select>:<h2>{title}</h2>}
       </header>}
       <div className="sheet" id="trip-content" hidden={!expanded}>
-      <div className="page-group" hidden={page==='more'||(page==='myTrip'&&!inTrip&&!s.demo&&!s.recording)}>
+      <div className="page-group trip-summary" hidden={page==='more'||(page==='myTrip'&&!inTrip&&!s.demo&&!s.recording)}>
       <section className="panel overview">
       <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">
         {s.mapVisible ? t('terrain') : t('noMap')}</span></p>
@@ -366,7 +366,6 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
         <div className="summary"><div>{t('low')} <strong id="low">{meters(s.low)}</strong></div><div>{t('high')} <strong id="high">{meters(s.high)}</strong></div></div>
       </section>
       {onMap&&level===2 && <LivePhoto snapshot={s}/>}
-      {(onMap||page==='details') && <button className="button primary" onClick={()=>go('myTrip')}><Icon name="route"/>{t('myTrip')}</button>}
       </div>
       <div className="page-group" hidden={page!=='myTrip'}>
       {s.recording && <RecordingReplay snapshot={s} actions={actions}/>}
@@ -393,14 +392,11 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
       <label>{t('theme')} <select id="theme" value={theme} onChange={e=>actions.theme(e.target.value as Theme)}>
         {(['auto','light','dark'] as const).map(mode=><option key={mode} value={mode}>{t(mode)}</option>)}
       </select></label>
-      <p>{t('themeHint')}</p>
       <VehiclePicker refresh={actions.refreshVehicle}/>
       <Updates recording={s.recording} visible={page==='more'}/>
-      <p id="cache-status">{s.offlineReady ? t('ready') : t('notReady')} · {t('cache')}</p>
       </section>
       <About/>
       </div>
-      <footer hidden={page==='myTrip'&&!inTrip&&!s.recording&&!s.demo}>{t('safety')}</footer>
       </div>
     </main>
   </>;

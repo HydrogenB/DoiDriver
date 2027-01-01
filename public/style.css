@@ -153,7 +153,6 @@ dialog::backdrop{background:#071c17a8}
 #details .sheet{width:min(100%,680px);margin-inline:auto;flex:1}
 #details .sheet{overflow-y:auto;overscroll-behavior:contain;min-height:0}
 #details[data-page=myTrip] .page-group:first-child{order:1}
-#details[data-page=myTrip] footer{order:2}
 #details[data-level="0"] #dock{padding-bottom:22px}
 #dock,.masthead{flex:none}
 #settings{display:flex;align-items:center;gap:9px}
@@ -262,6 +261,13 @@ dialog::backdrop{background:#071c17a8}
 #details .icon{width:19px;height:19px}
 #details :is(.trip-readings,.summary){font-size:13px;padding-top:6px}
 #details .overview{gap:6px}
+#details .trip-summary > :is(#profile,.overview){
+  border:0;border-radius:0;box-shadow:none;background:transparent;padding-inline:0;
+}
+#details .trip-summary .overview{border-top:1px solid var(--line)}
+#details .trip-summary .chart-wrap:has(#chart-empty:not([hidden])){background:transparent}
+#details[data-page=map] #dock{box-shadow:none}
+#details[data-page=map]:not([data-level="0"]) #hud{border-bottom:1px solid var(--line)}
 #details #vehicles{margin:8px 0;padding:8px 0}
 #vehicles fieldset+fieldset{margin-top:6px}
 #details .marker-options button{height:46px}
@@ -270,7 +276,6 @@ dialog::backdrop{background:#071c17a8}
 #details .panel-head{gap:7px;margin-bottom:5px}
 .distance{color:var(--trail);font-weight:600}
 #distance{font-size:20px}
-#cache-status{border-top:1px solid var(--line);padding-top:10px;font-size:13px}
 :is(dialog,#details) p,footer{font-size:13px;color:var(--muted);line-height:1.48}
 :is(dialog,#details) p+p,#about p,#report p{margin-top:6px}
 :is(dialog,#details) a{color:var(--accent);text-underline-offset:3px}

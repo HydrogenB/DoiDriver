@@ -132,13 +132,13 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
   await page.goto(url);
   await page.click('#welcome-skip');
   await page.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated' &&
-    document.querySelector('#cache-status')?.textContent.includes('เปิดแอปออฟไลน์ได้'));
+    document.querySelector('#details')?.dataset.offlineReady==='true');
   await page.click('#record');
   await page.waitForFunction(()=>!!window.fix);
   await page.evaluate(()=>window.fix(98.487,359));
   await page.waitForSelector('#gps.good');
   await page.waitForSelector('#map[data-terrain="stored"]');
-  await page.waitForFunction(()=>document.querySelector('#cache-status').textContent.includes('เปิดแอปออฟไลน์ได้'));
+  await page.waitForFunction(()=>document.querySelector('#details')?.dataset.offlineReady==='true');
   version=2;
   // Wrong bytes under a valid path must fail the install and delete its partial cache.
   await page.evaluate(async()=>{
@@ -195,7 +195,7 @@ test('cache real SW pins one release during GPS, reopens terrain offline and rec
       !!registration?.waiting,registration?.active?.state,!!navigator.serviceWorker.controller
     ];
   }),['doitrip-33333333',false,'activated',true]);
-  await reopened.waitForFunction(()=>document.querySelector('#cache-status')?.textContent.includes('เปิดแอปออฟไลน์ได้'));
+  await reopened.waitForFunction(()=>document.querySelector('#details')?.dataset.offlineReady==='true');
   await reopened.waitForSelector('#map[data-terrain="local"]');
   await reopened.waitForSelector('.car');
   assert.equal(requests,before);
@@ -285,13 +285,13 @@ test('cache first visit recording survives a new release before worker registrat
     media:Object.keys(await import('/media.js')).sort(),
     claimed:Boolean(navigator.serviceWorker.controller),
     recording:document.querySelector('#record').textContent,
-    offlineReady:document.querySelector('#cache-status').textContent.includes('เปิดแอปออฟไลน์ได้')
+    offlineReady:document.querySelector('#details')?.dataset.offlineReady==='true'
   }));
   assert.deepEqual(result,{media:['encode','probe'],claimed:false,recording:'หยุด',offlineReady:false});
   await page.click('#record');
   await page.waitForFunction(()=>document.querySelector('#record').textContent==='เริ่ม');
   await page.context().setOffline(true);
   await page.reload();
-  await page.waitForFunction(()=>document.querySelector('#cache-status').textContent.includes('เปิดแอปออฟไลน์ได้'));
+  await page.waitForFunction(()=>document.querySelector('#details')?.dataset.offlineReady==='true');
   assert.equal(await page.evaluate(async()=> (await import('/media.js')).deployedDuringTrip),true);
 });

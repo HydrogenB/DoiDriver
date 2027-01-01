@@ -154,7 +154,7 @@ test('areas install both pilots before first start without menus or pack downloa
   await page.addInitScript(()=>{navigator.geolocation.watchPosition=()=>1;});
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.click('#welcome-skip');
-  await page.waitForFunction(()=>document.querySelector('#cache-status')?.textContent.includes('Ready offline'));
+  await page.waitForFunction(()=>document.querySelector('#details')?.dataset.offlineReady==='true');
   const installed=()=>page.evaluate(async()=>{
     const db=await new Promise(resolve=>{
       const req=indexedDB.open('doidriver-areas');
