@@ -453,7 +453,17 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   return <>
     <svg width="0" height="0" aria-hidden="true" style={{position:'absolute'}}>
       <filter id="night-map" colorInterpolationFilters="sRGB">
-        <feColorMatrix type="matrix" values="1.14 -.96 0 0 .05  .34 -.14 .12 0 .07  .28 -.10 .027 0 .07  0 0 0 1 0"/>
+        <feColorMatrix in="SourceGraphic" type="matrix" result="forest"
+          values="1.14 -.96 0 0 .05  .34 -.14 .12 0 .07  .28 -.10 .027 0 .07  0 0 0 1 0"/>
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .4 .85 -.8 0 -.03"/>
+        <feComponentTransfer result="warm-roads"><feFuncA type="linear" slope="7.7" intercept="-3.75"/></feComponentTransfer>
+        <feFlood floodColor="#c5ab78" floodOpacity=".88"/>
+        <feComposite in2="warm-roads" operator="in" result="main-roads"/>
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .24 .66 .10 0 0"/>
+        <feComponentTransfer result="white-roads"><feFuncA type="linear" slope="24" intercept="-22.6"/></feComponentTransfer>
+        <feFlood floodColor="#b6c6b1" floodOpacity=".93"/>
+        <feComposite in2="white-roads" operator="in" result="local-roads"/>
+        <feMerge><feMergeNode in="forest"/><feMergeNode in="main-roads"/><feMergeNode in="local-roads"/></feMerge>
       </filter>
     </svg>
     {onMap&&<Compass heading={s.heading} good={s.good}/>}

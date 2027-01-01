@@ -3,6 +3,7 @@ import {vehicleLayer} from '../src/map/vehicle-layer.ts';
 import {Capacitor} from "@capacitor/core";
 import {applyTheme,chooseTheme,setCarMode} from '../src/theme.ts';
 const night=()=>document.documentElement.dataset.theme==='dark';
+const hillshadeStrength=()=>night()?0.24:0.6;
 import { t, locale, chooseLanguage, updateLanguage, countryAt } from '../src/i18n.ts';
 import {placeAt} from '../src/map/current-place.ts';
 import {currentPark, parkForPosition} from '../src/core/parks.ts';
@@ -271,7 +272,7 @@ function initMap() {
         layers: [
           { id: 'background', type: 'background', paint: { 'background-color': '#e5ece0' } },
           { id: 'osm', type: 'raster', source: 'osm', layout:{visibility:navigator.onLine?'visible':'none'} },
-          { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': 0.6 } },
+          { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': hillshadeStrength() } },
           {id:'boundary-base',type:'line',source:'boundaries',paint:{'line-width':5,'line-color':'#eaffdc','line-opacity':.88}},
           {id:'boundary',type:'line',source:'boundaries',paint:{'line-width':3,'line-color':'#076441','line-dasharray':[4,2]}},
           { id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -347,6 +348,9 @@ function initMap() {
 function updateMap() {
   const map = mapRef.current;
   if (!map || !marker) return;
+  const shade=hillshadeStrength();
+  if(map.getLayer('shade') && map.getPaintProperty('shade','hillshade-exaggeration')!==shade)
+    map.setPaintProperty('shade','hillshade-exaggeration',shade);
   drawPins(map);
   const points = currentTrip().points;
   const point = vehiclePoint();

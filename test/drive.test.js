@@ -721,3 +721,47 @@ test('map retries only failed visible tiles in the background without a retry bu
   }
   assert.equal(await page.evaluate(()=>window.mapCreations),1);
 });
+
+test('night map keeps residential and main roads distinct from land and the recorded trail',async t=>{
+  const {browser,url}=await launch(t);
+  const page=await browser.newPage({locale:'en-US',viewport:{width:390,height:844}});
+  await page.route(/^https:/,route=>route.abort());
+  await page.addInitScript(()=>localStorage.setItem('doidriver-theme','dark'));
+  await page.goto(url);
+  await page.click('#welcome-skip');
+  await page.waitForSelector('#night-map',{state:'attached'});
+  const palette=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.id='night-palette';
+    canvas.width=120;
+    canvas.height=24;
+    canvas.style.cssText='position:fixed;top:20px;left:20px;z-index:100;width:120px;height:24px;filter:url(#night-map)';
+    const context=canvas.getContext('2d');
+    const colors=['#f2efe9','#add19e','#fcd6a4','#f8f8f8','#ff3b30'];
+    colors.forEach((color,index)=>{
+      context.fillStyle=color;
+      context.fillRect(index*24,0,24,24);
+    });
+    document.body.append(canvas);
+    return colors.length;
+  });
+  const screenshot=await page.locator('#night-palette').screenshot();
+  const pixels=await page.evaluate(async ({data,palette})=>{
+    const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/png'}));
+    const canvas=new OffscreenCanvas(bitmap.width,bitmap.height);
+    const context=canvas.getContext('2d');
+    context.drawImage(bitmap,0,0);
+    bitmap.close();
+    return Array.from({length:palette},(_,i)=>Array.from(context.getImageData(i*24+12,12,1,1).data.slice(0,3)));
+  },{data:screenshot.toString('base64'),palette});
+  const luminance=rgb=>rgb.reduce((sum,v,i)=>{
+    const s=v/255;
+    return sum+[.2126,.7152,.0722][i]*(s<=.04045?s/12.92:((s+.055)/1.055)**2.4);
+  },0);
+  const [land,forest,main,local,trail]=pixels;
+  const contrast=(a,b)=>(luminance(a)+.05)/(luminance(b)+.05);
+  assert.ok(contrast(local,land)>=2.2,JSON.stringify(pixels));
+  assert.ok(contrast(main,forest)>=2.4,JSON.stringify(pixels));
+  assert.ok(main[0]>main[1]&&main[1]>main[2]);
+  assert.ok(trail[0]>200&&trail[0]>=trail[1]*2);
+});
