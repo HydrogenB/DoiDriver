@@ -155,6 +155,18 @@ function parkBorders(){
   })))};
 }
 
+function syncLocalRoads(map){
+  const source=map.getSource('local-roads');
+  if(!source)return;
+  const bounds=map.getBounds();
+  const coordinates=navigator.onLine?[]:areas.filter(({bounds:[w,s,e,n]})=>
+    bounds.getWest()<=e && bounds.getEast()>=w && bounds.getSouth()<=n && bounds.getNorth()>=s)
+    .flatMap(area=>area.edges.map(edge=>edge.path));
+  source.setData({type:'FeatureCollection',features:coordinates.length?[
+    {type:'Feature',properties:{},geometry:{type:'MultiLineString',coordinates}}
+  ]:[]});
+}
+
 function drawPins(map) {
   const bounds=map.getBounds();
   const nearby=areas.filter(({bounds:[w,s,e,n]})=>
@@ -164,6 +176,7 @@ function drawPins(map) {
       drawnPinVisibility === pinVisibility) return;
   removePins.forEach(remove => remove());
   if (drawnAreas !== areas || drawnMap !== map) map.getSource('boundaries')?.setData(parkBorders());
+  if(!navigator.onLine)syncLocalRoads(map);
   drawnPinVisibility=pinVisibility;
   drawnMap = map;
   drawnAreas = areas;
@@ -275,6 +288,7 @@ function initMap() {
           dem: { type: 'raster-dem', tiles: ['doi://{z}/{x}/{y}'],
             tileSize: 256, maxzoom: 14, encoding: 'terrarium', attribution: terrainAttribution +
               ' · <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Sources</a>'  },
+          'local-roads':{type:'geojson',data:{type:'FeatureCollection',features:[]}},
           boundaries:{type:'geojson',data:parkBorders()},
           trail: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
         },
@@ -282,6 +296,8 @@ function initMap() {
           { id: 'background', type: 'background', paint: { 'background-color': '#e5ece0' } },
           { id: 'osm', type: 'raster', source: 'osm', layout:{visibility:navigator.onLine?'visible':'none'} },
           { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': hillshadeStrength() } },
+          {id:'local-casing',type:'line',source:'local-roads',minzoom:10,paint:{'line-color':'#687d72','line-width':['interpolate',['linear'],['zoom'],10,1,16,7]}},
+          {id:'local-street',type:'line',source:'local-roads',minzoom:10,paint:{'line-color':'#fffdf1','line-width':['interpolate',['linear'],['zoom'],10,.5,16,5]}},
           {id:'boundary-base',type:'line',source:'boundaries',paint:{'line-width':5,'line-color':'#eaffdc','line-opacity':.88}},
           {id:'boundary',type:'line',source:'boundaries',paint:{'line-width':3,'line-color':'#076441','line-dasharray':[4,2]}},
           { id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -330,6 +346,7 @@ function initMap() {
       render();
     });
     map.on('load',()=>{
+      if(!navigator.onLine)syncLocalRoads(map);
       map.setLayoutProperty('osm','visibility',navigator.onLine?'visible':'none');
       map.getSource('boundaries')?.setData(parkBorders());
       if (following && (devicePosition || !startupMapFix)) centerMap(mapPoint(),0);
@@ -440,6 +457,7 @@ function recoverMap() {
   }
   pendingMapRecovery=false;
   if (map?.getLayer('osm') && map.getLayoutProperty('osm','visibility')==='none') {
+    syncLocalRoads(map);
     map.setLayoutProperty('osm','visibility','visible');
   }
   if (map?.getSource('dem')) map.refreshTiles('dem');
@@ -1028,7 +1046,10 @@ export function start(ref, onSnapshot, options = {}) {
   window.addEventListener('online', recoverMap);
   window.addEventListener('offline', () => {
     const map = mapRef.current;
-    if (map?.getLayer('osm')) map.setLayoutProperty('osm','visibility','none');
+    if (map?.getLayer('osm')) {
+      map.setLayoutProperty('osm','visibility','none');
+      syncLocalRoads(map);
+    }
     render();
   });
   window.addEventListener('resize', render);

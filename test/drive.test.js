@@ -632,8 +632,11 @@ test('sheet glide retains the same map and reopening a warm viewport reuses tile
   assert.deepEqual(raster.requests.slice(afterFirstView),[],'warm online viewport uses HTTP cache and stored terrain');
   await context.setOffline(true);
   await reopened.waitForFunction(()=>fixtureMap.getLayoutProperty('osm','visibility')==='none');
+  await reopened.evaluate(()=>fixtureMap.jumpTo({center:[98.487,18.588],zoom:14}));
+  await reopened.waitForFunction(async()=>!!(await fixtureMap.getSource('local-roads').getData()).features.length);
   await context.setOffline(false);
   await reopened.waitForFunction(()=>fixtureMap.getLayoutProperty('osm','visibility')==='visible');
+  await reopened.waitForFunction(async()=>!(await fixtureMap.getSource('local-roads').getData()).features.length);
   assert.equal(await reopened.evaluate(()=>window.mapCreations),1);
 });
 

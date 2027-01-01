@@ -11,7 +11,7 @@ interface TerrainDB extends DBSchema {
   sizes:{key:string; value:{bytes:number;time:number}; indexes:{age:number}};
   totals:{key:string; value:number};
 }
-const budget = 48 * 1024 * 1024;
+const budget = 160 * 1024 * 1024;
 const reserve = 32 * 1024 * 1024;
 const keys = new Set<string>();
 let connection: ReturnType<typeof openDB<TerrainDB>> | undefined;

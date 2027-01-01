@@ -46,7 +46,7 @@ function marker(c:Ctx,x:number,y:number){
   c.fillStyle=sun;c.strokeStyle=pine;c.lineWidth=5;
   c.beginPath();c.arc(x,y,11,0,Math.PI*2);c.fill();c.stroke();
 }
-export function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number|null})|null,x:number,y:number,w:number,h:number,progress?:SceneState,minSpan=1e-7,colour?:(p:Location)=>string){
+export function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number|null})|null,x:number,y:number,w:number,h:number,progress?:SceneState,minSpan=1e-7,colour?:(p:Location)=>string,detail=false){
   let west=Infinity,east=-Infinity,north=-Infinity,south=Infinity;
   for(const route of [...routes,car?[car]:[]])for(const p of route){
     west=Math.min(west,p.lon);east=Math.max(east,p.lon);
@@ -57,10 +57,11 @@ export function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number
   const s=Math.min((w-40)/Math.max(minSpan,(east-west)*lonScale),(h-40)/Math.max(minSpan,north-south));
   const px=(p:Location)=>x+w/2+(p.lon-(west+east)/2)*lonScale*s;
   const py=(p:Location)=>y+h/2-(p.lat-(south+north)/2)*s;
-  c.strokeStyle='#86e6c2';c.lineWidth=6;c.lineJoin=c.lineCap='round';
+  c.strokeStyle=detail?'#057463':'#86e6c2';c.lineWidth=detail?10:6;c.lineJoin=c.lineCap='round';
   for(const route of routes){
     c.beginPath();
     route.forEach((p,i)=>i?c.lineTo(px(p),py(p)):c.moveTo(px(p),py(p)));
+    if(detail){c.save();c.lineWidth=17;c.strokeStyle='#ffffffdb';c.stroke();c.restore();}
     c.stroke();
     if(route.length===1)marker(c,px(route[0]),py(route[0]));
   }
@@ -71,7 +72,7 @@ export function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number
     }
   }
   if(progress&&!colour){
-    c.strokeStyle=sun;c.lineWidth=7;
+    c.strokeStyle=detail?'#f84936':sun;c.lineWidth=detail?10:7;
     for(const route of progress.routes){
       if(!route.length||route[0].ms>progress.ms)continue;
       c.beginPath();
@@ -87,7 +88,7 @@ export function trace(c:Ctx,routes:Location[][],car:(Location & {heading?:number
     if(start)marker(c,px(start),py(start));
     if(finish)marker(c,px(finish),py(finish));
   }
-  if(car)drawVehicle(c,px(car),py(car),progress?48:38,car.heading??0);
+  if(car)drawVehicle(c,px(car),py(car),detail?62:progress?48:38,car.heading??0);
 }
 const rounded=(n?:number|null)=>n==null?'—':integer.format(n);
 function gauges(c:Ctx,v:Values,lang:Locale,layers:Layers){

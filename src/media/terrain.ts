@@ -74,7 +74,13 @@ export async function loadTerrain(cut:Cut,camera:Camera,signal:AbortSignal,panor
       const x=tileX(lon,n),y=tileY(lat,n);
       const values=tiles.get(Math.floor(x)*n+Math.floor(y));
       if(!values){if(panorama)return NaN;throw Error('Outside prepared terrain');}
-      return values[Math.floor((y%1)*256)*256+Math.floor((x%1)*256)];
+      const u=(x%1)*256,v=(y%1)*256;
+      const col=Math.floor(u),row=Math.floor(v),i=row*256+col;
+      if(!panorama)return values[i];
+      const dx=col===255?0:1,dy=row===255?0:256;
+      const a=values[i]+(values[i+dx]-values[i])*(u-col);
+      const b=values[i+dy]+(values[i+dy+dx]-values[i+dy])*(u-col);
+      return a+(b-a)*(v-row);
     };
   }
   throw Error(missing);
@@ -87,7 +93,7 @@ export function project(c:Camera,east:number,north:number,height:number){
   return [480+s*(east*Math.cos(b)-north*Math.sin(b)),
     245-s*((east*Math.sin(b)+north*Math.cos(b))*Math.cos(p)+height*Math.sin(p))];
 }
-export function relief(ctx:CanvasRenderingContext2D,terrain:Terrain,c:Camera,car:Location,routes:(Location & {ms?:number;segment?:number})[][],subdivisions=24,progress?:{ms:number;segment:number}){
+export function relief(ctx:CanvasRenderingContext2D,terrain:Terrain,c:Camera,car:Location,routes:(Location & {ms?:number;segment?:number})[][],subdivisions=24,progress?:{ms:number;segment:number},preview?:{dark:boolean;roads:[number,number][][]}){
   const base=terrain(car.lat,car.lon),scale=metres*Math.cos(car.lat*rad);
   const sin=Math.sin(c.bearing*rad),cos=Math.cos(c.bearing*rad);
   const step=c.distance/subdivisions;
@@ -104,6 +110,9 @@ export function relief(ctx:CanvasRenderingContext2D,terrain:Terrain,c:Camera,car
         const left=row[k-1],up=prev[k];
         const light=Math.max(18,Math.min(74,42+h/12+15*(left[2]-up[2])/step));
         ctx.fillStyle=ctx.strokeStyle='hsl('+(150-light/2)+' 29% '+light+'%)';
+        if(preview)ctx.fillStyle=ctx.strokeStyle=preview.dark
+          ? 'hsl(161 35% '+(light*.54)+'%)'
+          : 'hsl(118 24% '+(light*.85+27)+'%)';
         ctx.lineWidth=1;
         ctx.beginPath();
         ctx.moveTo(pt[0],pt[1]);
@@ -114,7 +123,29 @@ export function relief(ctx:CanvasRenderingContext2D,terrain:Terrain,c:Camera,car
     }
     prev=row;
   }
-  ctx.strokeStyle='#ffdc67';ctx.lineWidth=5;
+  if(preview){
+    ctx.save();
+    ctx.resetTransform();
+    ctx.filter='blur(4px)';
+    ctx.drawImage(ctx.canvas,0,0);
+    ctx.restore();
+    ctx.beginPath();
+    for(const path of preview.roads){
+      let line=false;
+      for(const [lon,lat] of path){
+        const e=(lon-car.lon)*scale,n=(lat-car.lat)*metres;
+        if(Math.abs(e)>c.distance||Math.abs(n)>c.distance){line=false;continue;}
+        const [x,y]=project(c,e,n,terrain(lat,lon)-base);
+        if(line)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+        line=true;
+      }
+    }
+    ctx.lineJoin='round';
+    ctx.strokeStyle='#17382b66';ctx.lineWidth=10;ctx.stroke();
+    ctx.strokeStyle=preview.dark?'#a6bfb4':'#fffdf2';ctx.lineWidth=7;ctx.stroke();
+  }
+  ctx.strokeStyle=preview?'#ff523c':'#ffdc67';ctx.lineWidth=preview?10:5;
+  if(preview){ctx.lineCap=ctx.lineJoin='round';ctx.shadowColor='#08261e';ctx.shadowBlur=5;}
   for(const route of routes){
     let line=false;
     ctx.beginPath();

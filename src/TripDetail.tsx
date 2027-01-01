@@ -11,7 +11,8 @@ import {kilometers,meters} from './format';
 import {t} from './i18n';
 import {localPlaces,routeTitle,tripDate,tripDetails} from './history/trip-display';
 import {drawVehicle} from './map/vehicle';
-import {terrainAttribution} from './map/cache';
+import {installedAreas,type AreaPack} from './areas/install';
+import {tripRelief} from './map/trip-relief';
 import {trace} from './media/scene';
 import {prepareStoryTerrain,storyCamera,tripAverage,tripTime} from './media/story';
 import {relief,type Terrain} from './media/terrain';
@@ -56,21 +57,19 @@ export function TripDetail({trip,story,chart,management,openStory,profilePoint,i
   const current=useRef(0);
   const sent=useRef<number|undefined>(undefined);
   const title=useTripName(trip.trip.id)||routeTitle(summary,places)||tripDate(trip.trip.startedUTC)||t('oldTrip');
-  const date=tripDate(trip.trip.startedUTC);
+
   const state=total>0?sample(trip,ms):null;
   const point=state?.point;
   const average=tripAverage(summary);
-  const extent=useMemo(()=>{
-    const start=summary.routes[0]?.[0];
-    if(!start)return Infinity;
-    let far=0;
-    for(const route of summary.routes)for(const p of route)
-      far=Math.max(far,Math.hypot((p.lat-start.lat)*111320,(p.lon-start.lon)*111320*Math.cos(start.lat*Math.PI/180)));
-    return far;
-  },[summary]);
+  const [follow,setFollow]=useState(false);
+  const dark=document.documentElement.dataset.theme==='dark';
+  const [areas,setAreas]=useState<AreaPack[]>([]);
+  const background=useMemo(()=>tripRelief(summary.routes,terrain,dark,areas),[terrain,summary,dark,areas]);
+  const perspective=follow&&!!point&&!colours&&!!terrain;
 
   useEffect(()=>{
     let active=true;
+    void installedAreas().then(value=>{if(active)setAreas(value);}).catch(()=>{});
     void localPlaces().then(value=>{if(active)setPlaces(value);});
     return ()=>{active=false;};
   },[]);
@@ -125,46 +124,62 @@ export function TripDetail({trip,story,chart,management,openStory,profilePoint,i
     const c=canvas.current?.getContext('2d');
     if(!c||story)return;
     c.setTransform(1,0,0,1,0,0);
-    const fill=c.createLinearGradient(0,0,850,440);
-    fill.addColorStop(0,'#12352c');fill.addColorStop(1,'#306757');
-    c.fillStyle=fill;c.fillRect(0,0,960,440);
-    if(!colours&&terrain&&point&&(engaged||extent<=540)){
-      const camera=engaged?{bearing:point.heading??0,pitch:49,distance:440}:storyCamera;
-      const focus=engaged?point:sample(trip,0).point??point;
-      c.save();c.translate(0,-33);
-      relief(c,terrain,camera,focus,state?.routes??[],dragging?10:16,
-        engaged?{ms,segment:point.segment}:undefined);
-      if(engaged)drawVehicle(c,480,245,46,0,camera.pitch);
-      c.restore();
-      c.fillStyle='#102a23eb';c.fillRect(0,406,960,34);
-      c.fillStyle='#fff';c.font='600 17px sans-serif';c.fillText(terrainAttribution,16,429,928);
+    const fill=c.createLinearGradient(0,0,840,600);
+    fill.addColorStop(0,dark?'#183a34':'#e4f0df');
+    fill.addColorStop(1,dark?'#265349':'#b9d5c5');
+    c.fillStyle=fill;c.fillRect(0,0,960,600);
+    c.save();
+    if(perspective&&terrain&&point){
+      const camera={bearing:point.heading??0,pitch:41,distance:620};
+      c.translate(-96,40);c.scale(1.2,1.2);
+      relief(c,terrain,camera,point,state?.routes??[],dragging?20:30,
+        {ms,segment:point.segment},{dark,roads:background?.roads??[]});
+      c.shadowBlur=0;
+      drawVehicle(c,480,245,60,0,camera.pitch);
     }else{
-      c.fillStyle='#e5fff035';
-      for(let y=22;y<440;y+=24)for(let x=22;x<960;x+=24)c.fillRect(x,y,2,2);
-      trace(c,colours&&state?state.routes:summary.routes,engaged?point??null:null,112,14,736,410,engaged&&state?state:undefined,1e-7,colours);
+      if(background)c.drawImage(background.image,0,0);
+      else {
+        c.fillStyle=dark?'#cef9e52b':'#22564230';
+        for(let y=8;y<600;y+=32)for(let x=16;x<960;x+=32)c.fillRect(x,y,3,3);
+      }
+      c.shadowColor='#032d27aa';c.shadowBlur=6;
+      trace(c,state?.routes??summary.routes,engaged?point??null:null,60,100,840,460,state??undefined,.003,colours,true);
     }
-  },[colours,terrain,ms,trip,summary,engaged,story,advanced,dragging,extent]);
+    c.restore();
+  },[colours,terrain,ms,trip,summary,engaged,story,advanced,dragging,background,perspective,dark]);
 
   if(story)return <StoryEditor trip={trip} title={title} summary={summary}/>;
   return <article className="trip-detail">
     <section className="trip-hero" id={advanced?undefined:'replay'} aria-label={t('storyRoute')}>
       <div className="trip-hero-map">
-        <canvas ref={canvas} width={960} height={440} role="img" aria-label={t('storyRoute')}/>
-        <div className="trip-hero-copy"><h2><TripName id={trip.trip.id} fallback={title}/></h2>{date&&title!==date&&<p>{date}</p>}</div>
-      </div>
-      {total>0&&<div className="trip-player player">
-        <ReplayTimeline start={0} end={total} value={ms} clock={tripTime(ms)+' / '+tripTime(total)}
-          keyboardStep={Math.max(1000,total/100)} pause={()=>setPlaying(false)}
-          seek={(value,drag)=>seek(value,drag)} finish={()=>setDragging(false)}/>
-        <div className="transport">
-          <button type="button" className="button secondary" onClick={()=>{engage(true);setPlaying(!playing);}}>
-            <Icon name={playing?'pause':'play'}/>{t(playing?'pauseReplay':'playReplay')}
-          </button>
-          <output>{tripTime(ms)} / {tripTime(total)}</output>
+        <canvas ref={canvas} width={960} height={600} role="img" aria-label={t('storyRoute')}/>
+        <div className="trip-hero-copy"><h2><TripName id={trip.trip.id} fallback={title}/></h2></div>
+        <div className="trip-credit">
+          {!!background?.roads.length&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>}
+          {terrain&&<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noreferrer">Mapzen / AWS</a>}
         </div>
-        {engaged&&<p className="trip-point-values">{point
-          ? [meters(point.altitude),point.kmh===null?'—':Math.round(point.kmh)+' km/h'].join(' · ')
-          :t('replayGap')}</p>}
+        {terrain&&!colours&&<button type="button" className="trip-view" aria-pressed={follow}
+          aria-label={t(follow?'storyRoute':'mode3d')} onClick={()=>setFollow(!follow)}>
+          <Icon name={follow?'route':'target'}/>
+        </button>}
+      </div>
+      {total>0&&<div className="trip-player">
+        <button type="button" className="trip-play" aria-label={t(playing?'pauseReplay':'playReplay')}
+          onClick={()=>{engage(true);setPlaying(!playing);}}>
+          <Icon name={playing?'pause':'play'}/>
+        </button>
+        <div className="trip-scrub">
+          <ReplayTimeline start={0} end={total} value={ms} clock={tripTime(ms)+' / '+tripTime(total)}
+            keyboardStep={Math.max(1000,total/100)} pause={()=>setPlaying(false)}
+            seek={(value,drag)=>seek(value,drag)} finish={()=>setDragging(false)}/>
+          <div className="trip-times">
+            <time>{tripTime(ms)}</time>
+            <span className="trip-point-values">{point
+              ? [meters(point.altitude),point.kmh===null?'—':Math.round(point.kmh)+' km/h'].join(' · ')
+              :t('replayGap')}</span>
+            <time>{tripTime(total)}</time>
+          </div>
+        </div>
       </div>}
     </section>
     <dl className="trip-detail-metrics">
