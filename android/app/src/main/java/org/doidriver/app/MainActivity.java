@@ -11,7 +11,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
     }
     @Override
-    protected void onResume() {
+    public void onResume() {
         super.onResume();
         UpdateFinishedReceiver.onAppVisible(this);
     }
