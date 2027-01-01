@@ -168,10 +168,21 @@ dialog::backdrop{background:#071c17a8}
 .page-group{display:flex;flex-direction:column;gap:var(--gap)}
 .trip-readings{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:14px;border-top:1px solid var(--line);padding-top:10px}
 #follow{position:absolute;z-index:2;right:12px;bottom:52px;border-radius:50%;width:50px;height:50px;padding:0;background:var(--white);color:var(--trail);box-shadow:0 2px 8px #10231c50}
-#map-direction{position:absolute;z-index:2;right:12px;bottom:111px;border-radius:50%;width:50px;height:50px;padding:3px;display:flex;flex-direction:column;gap:1px;background:var(--white);color:var(--trail);box-shadow:0 2px 8px #10231c35;font-size:9px;white-space:nowrap}
+.map-direction-control{position:absolute;z-index:2;right:12px;bottom:111px}
+#map-direction{
+  border-radius:50%;width:50px;height:50px;padding:0;
+  background:var(--white);color:var(--trail);box-shadow:0 2px 8px #10231c35;
+}
 #map-direction:not([data-mode=perspective]){color:var(--accent)}
-#map-direction > .icon{width:18px;height:20px}
 [data-theme=dark] #map-direction{background:#0b2118;color:#d5f3df}
+.map-direction-caption{
+  position:absolute;right:calc(100% + 8px);top:50%;transform:translateY(-50%);
+  pointer-events:none;padding:6px 11px;border-radius:14px;background:var(--white);
+  color:var(--ink);box-shadow:0 2px 9px #10231c35;font-size:12px;font-weight:650;white-space:nowrap;
+  animation:map-direction-caption-in 140ms ease-out both;
+}
+@keyframes map-direction-caption-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.map-direction-caption{animation:none}}
 #follow .icon{width:26px;height:26px}
 #follow[data-following=true]{color:var(--accent);background:#e1fff1}
 #follow[data-following=true]::after{position:absolute;content:"";width:7px;height:7px;background:currentColor;border-radius:50%}

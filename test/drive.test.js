@@ -330,9 +330,13 @@ test('opens at current location, offsets the marker and switches map orientation
   });
   await page.waitForFunction(()=>window.testMap.getBearing()===75);
   assert.equal(await page.evaluate(()=>window.watchCount),0);
+  assert.equal(await page.textContent('#map-direction'),'');
+  const caption=page.locator('.map-direction-caption');
+  assert.equal(await caption.isVisible(),false);
   await page.click('#map-direction');
   await page.waitForFunction(()=>window.testMap.getBearing()===0&&window.testMap.getPitch()===0);
   assert.equal(await page.getAttribute('#map-direction','data-mode'),'north');
+  assert.equal(await caption.isVisible(),true);
   await page.click('#map-direction');
   await page.waitForFunction(()=>window.testMap.getBearing()===0&&
     Math.abs(window.testMap.getPitch()-38)<.01&&Math.abs(window.testMap.getZoom()-13.5)<.01);
@@ -341,6 +345,7 @@ test('opens at current location, offsets the marker and switches map orientation
   await page.waitForFunction(()=>window.testMap.getBearing()===75 &&
     Math.abs(window.testMap.getPitch()-65)<.01 && window.headingFix);
   assert.equal(await page.getAttribute('#map-direction','data-mode'),'perspective');
+  await caption.waitFor({state:'hidden',timeout:3000});
   await page.evaluate(()=>window.headingFix({
     timestamp:Date.now(),coords:{latitude:13.751,longitude:100.501,accuracy:4,heading:105,speed:8}
   }));

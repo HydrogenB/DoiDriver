@@ -210,6 +210,36 @@ function RecordingReplay({snapshot,actions}:DriveProps){
   </section>;
 }
 
+function MapDirection({mode,cycle}:{mode:Snapshot['mapView'];cycle:()=>void}){
+  const [show,setShow]=useState(false);
+  const timer=useRef<number|undefined>(undefined);
+  const name=t(mode==='perspective'?'headingMode':mode==='north'?'northMode':'overviewMode');
+  useLayoutEffect(()=>()=>window.clearTimeout(timer.current),[]);
+  function change(){
+    cycle();
+    window.clearTimeout(timer.current);
+    setShow(true);
+    timer.current=window.setTimeout(()=>setShow(false),1500);
+  }
+  return <div className="map-direction-control">
+    <button id="map-direction" type="button" className="button" data-mode={mode}
+      aria-label={t('mapView')+' · '+name} onClick={change}>
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
+        {mode==='overview'?<>
+          <path d="M5 18h3a3 3 0 0 0 0-6H7a3 3 0 1 1 0-6h10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+          <circle cx="18" cy="6" r="2.5" fill="#a65045"/>
+          <circle cx="5" cy="18" r="1.8" fill="currentColor"/>
+        </>:<g transform={mode==='perspective'?'rotate(-35 12 12)':undefined}>
+          <path d="M12 2.5 18 13l-6-2.5L6 13Z" fill="#a65045"/>
+          <path d="M12 21.5 6 13l6 2.5 6-2.5Z" fill="currentColor"/>
+          {mode==='north'&&<circle cx="12" cy="13" r="1.15" fill="currentColor"/>}
+        </g>}
+      </svg>
+    </button>
+    <span className="map-direction-caption" role="status" hidden={!show}>{name}</span>
+  </div>;
+}
+
 function seekProfile(event:PointerEvent<HTMLInputElement>, inspect:(fraction:number)=>void){
   const {left,width}=event.currentTarget.getBoundingClientRect();
   inspect((event.clientX-left)/Math.max(1,width));
@@ -223,7 +253,6 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const drag=useRef<{id:number;y:number;height:number}|null>(null);
   const moved=useRef(false);
   const onMap=page==='map';
-  const mapViewLabel=t(s.mapView==='perspective'?'headingMode':s.mapView==='north'?'northMode':'overviewMode');
   const expanded=!onMap||level>0;
   const inspecting=onMap?s.profilePoint:null;
   const hudAltitude=inspecting?inspecting.altitude:s.altitude;
@@ -315,16 +344,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     <div id="drive" inert={expanded} style={onMap?undefined:{visibility:"hidden"}}>
       <div id="map" hidden={!s.mapVisible}/>
       <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
-      <button id="map-direction" type="button" className="button" hidden={!s.mapVisible}
-        data-mode={s.mapView} aria-label={t('mapView')+' · '+mapViewLabel}
-        title={t('mapView')+' · '+mapViewLabel} onClick={actions.setMapDirection}>
-        {s.mapView==='overview'?<Icon name="mountain"/>:
-          <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20">
-            <path d="M9 1 16 11 9 9 2 11Z" fill="#a65045"/>
-            <path d="M9 19 2 11 9 13 16 11Z" fill="currentColor"/>
-          </svg>}
-        <span>{mapViewLabel}</span>
-      </button>
+      {onMap&&s.mapVisible&&<MapDirection mode={s.mapView} cycle={actions.setMapDirection}/>}
       <button id="follow" className="button" aria-label={t('follow')} title={t('follow')} hidden={!s.mapVisible}
         data-following={s.following} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/></button>
       <span id="gps" role="status" className={s.good?'good':''} hidden={!s.recording}>{s.gps}</span>
