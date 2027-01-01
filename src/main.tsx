@@ -10,10 +10,10 @@ import { actions, start } from '../public/app.js';
 
 const root = createRoot(document.getElementById('root')!);
 const map = createRef<Map>();
-function enter(){
+function enter(position?:GeolocationCoordinates){
   start(map, (snapshot: Snapshot) => {
     root.render(<Drive snapshot={snapshot} actions={actions}/>);
-  }, {native: Capacitor.isNativePlatform()});
+  }, {native: Capacitor.isNativePlatform(), initialLocation: position});
 }
 updateLanguage();
 applyTheme();

@@ -105,6 +105,11 @@ class RecorderPlugin : Plugin() {
 
     @PluginMethod
     fun execute(call: PluginCall) {
+        if (call.getString("op") == "locationPermission") {
+            return call.resolve(com.getcapacitor.JSObject().apply {
+                put("granted", Recording.allowed(context))
+            })
+        }
         if (call.getString("op") == "carTheme") {
             CarTheme.bridge = java.lang.ref.WeakReference(bridge)
             return call.resolve(com.getcapacitor.JSObject().apply { put("mode", CarTheme.mode) })

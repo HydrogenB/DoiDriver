@@ -37,6 +37,7 @@ let live = initialState();
 let screenLock = null;
 let following = true;
 let locating = false;
+let devicePosition = null;
 let locationDot;
 
 let gpsState = 'idle';
@@ -94,6 +95,8 @@ function drawPins(map) {
 }
 
 const currentTrip = () => demo ?? trip;
+const mapPoint = () => demo || recorder?.recording ? currentPoint() : devicePosition ?? currentPoint();
+const vehiclePoint = () => !demo && !recorder?.recording && devicePosition ? null : currentPoint();
 const currentPoint = () => demo ? demo.points.at(-1) : position ?? trip.points.at(-1);
 const mapAvailable = () => !mapFailed;
 const goodFix = () => recorder?.recording && position && fresh(lastFixAt, performance.now());
@@ -158,7 +161,7 @@ function initMap() {
     render();
     return;
   }
-  const point = currentPoint() ?? currentTrip().points.at(-1);
+  const point = mapPoint();
   try {
     maplibregl.addProtocol('doi', (request,controller) =>
       terrainRequest(request,controller,state => {
@@ -195,7 +198,7 @@ function initMap() {
     element.className = 'car';
     element.setAttribute('role','img');
     marker = new maplibregl.Marker({element});
-    map.on('style.load',()=>map.addLayer(vehicleLayer(currentPoint,maplibregl.MercatorCoordinate)));
+    map.on('style.load',()=>map.addLayer(vehicleLayer(vehiclePoint,maplibregl.MercatorCoordinate)));
 
     const zoomPins = () => map.getContainer().classList.toggle('poi-names',map.getZoom()>=15);
     zoomPins();
@@ -209,8 +212,8 @@ function initMap() {
       activePin=null;
       render();
     });
-    map.on('load',()=>{map.getSource('boundaries')?.setData(parkBorders());if(following&&currentPoint())centerMap(currentPoint(),0);render();});
-    map.on('resize',()=>{if(following&&currentPoint())centerMap(currentPoint(),0);});
+    map.on('load',()=>{map.getSource('boundaries')?.setData(parkBorders());if(following&&mapPoint())centerMap(mapPoint(),0);render();});
+    map.on('resize',()=>{if(following&&mapPoint())centerMap(mapPoint(),0);});
     map.on('moveend', render);
     map.on('movestart', event => { if (event.originalEvent) {following = false;render();} });
     map.on('idle', () => {
@@ -247,7 +250,8 @@ function updateMap() {
   if (!map || !marker) return;
   drawPins(map);
   const points = currentTrip().points;
-  const point = currentPoint() ?? points.at(-1);
+  const point = vehiclePoint();
+  paintDeviceLocation(map);
   const lines = routeSegments(drawingPoints(points)).filter(segment => segment.length > 1)
     .map(segment => segment.map(sample => [sample.lon, sample.lat]));
   map.getSource('trail')?.setData({
@@ -284,6 +288,8 @@ function recoverMap() {
     removePins.forEach(remove => remove());
     removePins = [];
     marker?.remove();
+    locationDot?.remove();
+    locationDot = undefined;
     map.remove();
     mapRef.current = null;
   }
@@ -391,31 +397,59 @@ function follow() {
     render();
     return;
   }
-  if (locating || !navigator.geolocation) return;
-  // A manual location check never creates a trip or changes a recorded fix.
+  locate();
+}
+
+function paintDeviceLocation(map) {
+  if (!devicePosition || demo || recorder?.recording) {
+    locationDot?.remove();
+    locationDot = undefined;
+    return;
+  }
+  if (!locationDot) {
+    const dot = document.createElement('div');
+    dot.className = 'location-dot';
+    dot.setAttribute('role','img');
+    dot.setAttribute('aria-label',t('currentPosition'));
+    locationDot = new maplibregl.Marker({element:dot});
+    locationDot.setLngLat([devicePosition.lon,devicePosition.lat]).addTo(map);
+  } else {
+    locationDot.setLngLat([devicePosition.lon,devicePosition.lat]);
+  }
+}
+
+function useDeviceLocation(coords, duration) {
+  if (!Number.isFinite(coords?.latitude) || !Number.isFinite(coords?.longitude)) return;
+  devicePosition = {lat:coords.latitude,lon:coords.longitude};
+  applyTheme(devicePosition);
+  if (following && !demo && !recorder?.recording) centerMap(devicePosition,duration);
+  if (notice === 'locateFailed') notice = '';
+}
+
+function locate(automatic = false) {
+  if (locating || !navigator.geolocation || (automatic && (recorder?.recording || demo || !following))) return;
+  // A one-shot location read never activates the recorder.
   locating = true;
-  const map=mapRef.current;
-  const finish=coords=>{
-    locating=false;
-    if(map===mapRef.current && !demo && following && !goodFix()){
-      if(coords){
-        const {latitude:lat,longitude:lon}=coords;
-        locationDot?.remove();
-        const dot=document.createElement('div');
-        dot.className='location-dot';
-        locationDot=new maplibregl.Marker({element:dot}).setLngLat([lon,lat]).addTo(map);
-        const current=locationDot;
-        setTimeout(()=>current.remove(),15000);
-        applyTheme({lat,lon});
-        centerMap({lat,lon},400);
-        if(notice==='locateFailed')notice='';
-      }else notice ||= 'locateFailed';
+  const finish = coords => {
+    locating = false;
+    if (!demo && !recorder?.recording) {
+      if (coords) useDeviceLocation(coords,automatic ? 0 : 400);
+      else if (!automatic && following) notice ||= 'locateFailed';
     }
     render();
   };
   render();
   navigator.geolocation.getCurrentPosition(p=>finish(p.coords),()=>finish(null),
     {enableHighAccuracy:true,timeout:10000,maximumAge:3000});
+}
+
+async function locateOnOpen(native) {
+  try {
+    const allowed = native
+      ? (await plugin.execute({op:'locationPermission'}))?.granted
+      : (await navigator.permissions?.query({name:'geolocation'}))?.state === 'granted';
+    if (allowed) locate(true);
+  } catch { /* The follow button remains available when permission can't be queried. */ }
 }
 
 function project(state) {
@@ -461,7 +495,7 @@ async function load(id) {
   }
   gpsState = !data ? 'idle' : data.trip.state === 'interrupted'
     ? 'interrupted' : 'saved';
-  centerMap(currentPoint(),0);
+  if (following) centerMap(mapPoint(),0);
 }
 
 let observing = false;
@@ -507,6 +541,7 @@ function onEvent({state,received,error,more,attached}) {
   } else if (state) {
     if (state.accepted) parkFixes = [...parkFixes.slice(-1),state.accepted];
     project(state);
+    if (state.accepted) devicePosition = position;
     if (more) return;
     if (!nativeMode && hiddenAt !== null) pendingGap = Math.max(pendingGap, received - (lastFixAt ?? hiddenAt));
     lastFixAt = received;
@@ -574,7 +609,7 @@ export const actions = {
   dismissPin: () => { activePin = null; render(); },
   resizeMap:()=>{
     mapRef.current?.resize();
-    if (pendingCenter) centerMap(currentPoint(),0);
+    if (pendingCenter) centerMap(mapPoint(),0);
   },
   refreshVehicle: render,
   theme: value => { chooseTheme(value); render(); },
@@ -596,7 +631,7 @@ export const actions = {
   profile: () => drawProfile(currentTrip())
 };
 
-export function start(ref, onSnapshot, {appsPublished = false, native = false} = {}) {
+export function start(ref, onSnapshot, {appsPublished = false, native = false, initialLocation = null} = {}) {
   updateLanguage();
   const refreshTheme=()=>{if(!document.hidden && applyTheme())render();};
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',refreshTheme);
@@ -667,6 +702,8 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false} =
     else if (observing && !busy && !recovery && !(await recorder.status()).tripId && !recorder.recording)
       await control(() => refresh());
   },10000);
+  if (initialLocation) useDeviceLocation(initialLocation,0);
+  else void locateOnOpen(native);
   prepareCache().then(status=>{
     offlineReady = status.shell;
     render();

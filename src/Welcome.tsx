@@ -11,32 +11,32 @@ export function needsWelcome(){
 }
 
 function requestLocation(){
-  if(Capacitor.isNativePlatform()) return plugin.execute({op:'authorize'});
-  // A browser has no permission-only geolocation prompt. Discard the one-shot fix.
-  return new Promise<void>((resolve,reject)=>{
+  // Reuse the first browser fix when Continue opens the map.
+  return new Promise<GeolocationCoordinates>((resolve,reject)=>{
     if(!navigator.geolocation) return reject();
-    navigator.geolocation.getCurrentPosition(()=>resolve(),reject,
+    navigator.geolocation.getCurrentPosition(fix=>resolve(fix.coords),reject,
       {enableHighAccuracy:true,maximumAge:0,timeout:10000});
   });
 }
 
-export function Welcome({finish}:{finish:()=>void}){
+export function Welcome({finish}:{finish:(position?:GeolocationCoordinates)=>void}){
   const [lang,setLang]=useState(locale);
   const [asking,setAsking]=useState(false);
   function choose(value:Locale){
     chooseLanguage(value);
     setLang(value);
   }
-  function enter(){
+  function enter(position?:GeolocationCoordinates){
     try {localStorage.setItem(key,'done');} catch { /* Session only. */ }
-    finish();
+    finish(position);
   }
   async function allow(){
     if(asking)return;
     setAsking(true);
-    try {await requestLocation();}
-    catch { /* Permission is optional. Start can request it again. */ }
-    enter();
+    try {
+      if (Capacitor.isNativePlatform()) { await plugin.execute({op:'authorize'}); enter(); }
+      else enter(await requestLocation());
+    } catch { enter(); }
   }
   return <main id="welcome" lang={lang}>
     <div className="welcome-card">
@@ -58,7 +58,7 @@ export function Welcome({finish}:{finish:()=>void}){
         <button className="button primary" id="welcome-continue" disabled={asking} onClick={allow}>
           {t(asking?'welcomeWaiting':'welcomeNext')}
         </button>
-        <button id="welcome-skip" disabled={asking} onClick={enter}>{t('welcomeSkip')}</button>
+        <button id="welcome-skip" disabled={asking} onClick={()=>enter()}>{t('welcomeSkip')}</button>
       </div>
     </div>
   </main>;

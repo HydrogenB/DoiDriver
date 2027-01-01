@@ -81,7 +81,14 @@ public class RecorderPlugin: CAPPlugin, CAPBridgedPlugin {
             shareQueue.async { self.share(call) }
             return
         }
-        DispatchQueue.main.async { Recorder.shared.execute(call) }
+        DispatchQueue.main.async {
+            if call.getString("op") == "locationPermission" {
+                let status = CLLocationManager().authorizationStatus
+                call.resolve(["granted": status == .authorizedWhenInUse || status == .authorizedAlways])
+            } else {
+                Recorder.shared.execute(call)
+            }
+        }
     }
 }
 

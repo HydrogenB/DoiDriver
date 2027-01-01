@@ -295,3 +295,30 @@ test('welcome switches language, requests only on Continue and never starts a tr
   assert.equal(await page.textContent('#map-tab'),'Map');
   assert.deepEqual(await page.evaluate(()=>window.requests),[]);
 });
+
+
+test('opens at current location with GPS permission and leaves recording stopped', async t=>{
+  const {browser,url} = await launch(t);
+  const page = await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
+  await page.route(/^https:/,route=>route.abort());
+  await page.addInitScript(()=>{
+    localStorage.setItem('doidriver-welcome-v1','done');
+    navigator.permissions.query=async()=>({state:'granted'});
+    navigator.geolocation.getCurrentPosition=success=>success({coords:{latitude:13.75,longitude:100.5}});
+    navigator.geolocation.watchPosition=()=>{throw Error('Recording must stay off');};
+  });
+  await page.goto(url);
+  await page.waitForSelector('#record:enabled');
+  const marker = page.locator('.location-dot');
+  await marker.waitFor();
+  await page.waitForFunction(()=>{
+    const dot=document.querySelector('.location-dot')?.getBoundingClientRect();
+    const map=document.querySelector('#map')?.getBoundingClientRect();
+    return dot && map && Math.abs(dot.x+dot.width/2-map.x-map.width/2)<3;
+  });
+  assert.equal(await page.getAttribute('#record','data-active'),'false');
+  assert.equal(await page.textContent('#distance'),'0.00');
+  await page.reload();
+  await marker.waitFor();
+  assert.equal(await page.getAttribute('#record','data-active'),'false');
+});
