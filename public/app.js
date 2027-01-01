@@ -10,7 +10,7 @@ import {profileLandmarks} from '../src/map/profile-places.ts';
 import {installBundledAreas,installedAreas,areaSlots,pinAreas} from '../src/areas/install.ts';
 import {prepareCache, terrainAttribution} from '../src/map/cache.ts';
 import {terrainRequest} from '../src/map/terrain.ts';
-import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints, distanceBetween } from './trip.js';
+import { demoTrip, emptyTrip, recentGrade, routeSegments, drawingPoints, distanceBetween, travelHeading } from './trip.js';
 import { integer, meters, kilometers } from '../src/format.ts';
 
 const byId = id => document.getElementById(id);
@@ -37,6 +37,11 @@ let position = null;
 let live = initialState();
 let screenLock = null;
 let following = true;
+let northUp = false;
+let idleHeadingEnabled = false;
+let headingWatch = null;
+let headingWatchEpoch = 0;
+let deviceFixTime = 0;
 let locating = false;
 let devicePosition = null;
 let profilePoint = null;
@@ -130,7 +135,9 @@ function render() {
     activePin, location: gpsLive ? position : null, route: active.points, car: point ?? null,
     altitude: point?.altitude ?? (terrain ? ground / 1.5 : null),
     gpsAltitude: point?.altitude ?? null,
-    heading: good && Number.isFinite(point?.heading) ? point.heading : null,
+    heading: good && Number.isFinite(point?.heading) ? point.heading :
+      !recorder?.recording ? devicePosition?.heading ?? null : null,
+    northUp,
     offlineReady,
     profilePoint,
     profilePlace: profilePoint ? localProfilePlace(active.points,profilePoint) : null,
@@ -199,6 +206,7 @@ function initMap() {
         terrain: { source: 'dem', exaggeration: 1.5 }, sky: {}
       }
     });
+    lockMapRotation(map);
     const element = document.createElement('div');
     element.className = 'car';
     element.setAttribute('role','img');
@@ -220,7 +228,7 @@ function initMap() {
     map.on('load',()=>{map.getSource('boundaries')?.setData(parkBorders());if(following&&mapPoint())centerMap(mapPoint(),0);render();});
     map.on('resize',()=>{if(following&&mapPoint())centerMap(mapPoint(),0);});
     map.on('moveend', render);
-    map.on('movestart', event => { if (event.originalEvent) {following = false;render();} });
+    map.on('movestart', event => { if (event.originalEvent) {following = false;syncHeadingWatch();render();} });
     map.on('idle', () => {
       if (!following || !mapAvailable()) return;
       const terrain = map.queryTerrainElevation(map.getCenter());
@@ -279,8 +287,10 @@ function centerMap(point, duration) {
   const panel = byId('details');
   pendingCenter = panel?.dataset.page !== 'map' || panel.dataset.level === '2';
   if (pendingCenter) return;
-  const camera = profilePoint === point ? { center: [point.lon, point.lat] } :
-    { center: [point.lon, point.lat], zoom: 15, pitch: 65, bearing: point.heading ?? map.getBearing() };
+  const center = [point.lon, point.lat];
+  const padding = {top: Math.round(map.getContainer().clientHeight * .28),bottom:0,left:0,right:0};
+  const camera = profilePoint === point ? {center,padding} :
+    {center,padding,zoom:15,pitch:65,bearing:northUp?0:point.heading??map.getBearing()};
   if (!duration || !map.isStyleLoaded()) map.jumpTo(camera);
   else map.easeTo({ ...camera, duration });
 }
@@ -495,14 +505,65 @@ function toggleDemo() {
   render();
   centerMap(currentPoint() ?? trip.points.at(-1), 0);
 }
+function lockMapRotation(map) {
+  if (northUp) {
+    map.dragRotate.disable();
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+  } else {
+    map.dragRotate.enable();
+    map.touchZoomRotate.enableRotation();
+    map.keyboard.enableRotation();
+  }
+}
+
+function setMapDirection() {
+  northUp = !northUp;
+  idleHeadingEnabled = !northUp;
+  const map = mapRef.current;
+  const heading = (demo || recorder?.recording ? currentPoint() : devicePosition)?.heading;
+  if (map) {
+    lockMapRotation(map);
+    map.easeTo({
+      bearing: northUp ? 0 : heading ?? 0,
+      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 230
+    });
+  }
+  if (northUp) syncHeadingWatch();
+  else void locateOnOpen(nativeMode, true);
+  render();
+}
+
+function syncHeadingWatch() {
+  const enabled = idleHeadingEnabled && !northUp && following && !document.hidden && !demo &&
+    !busy && !recorder?.recording && navigator.geolocation?.watchPosition;
+  if (!enabled) {
+    if (headingWatch !== null) {
+      ++headingWatchEpoch;
+      navigator.geolocation.clearWatch(headingWatch);
+      headingWatch = null;
+    }
+    return;
+  }
+  if (headingWatch !== null) return;
+  const epoch = ++headingWatchEpoch;
+  headingWatch = navigator.geolocation.watchPosition(fix=>{
+    if (epoch !== headingWatchEpoch || recorder?.recording || document.hidden || !following) return;
+    useDeviceLocation(fix.coords,360,fix.timestamp);
+    render();
+  },()=>{}, {enableHighAccuracy:true,timeout:10000,maximumAge:1000});
+}
+
 function follow() {
   following = true;
+  profilePoint = null;
   if (demo || goodFix()) {
     centerMap(currentPoint(),400);
     render();
     return;
   }
   locate();
+  void locateOnOpen(nativeMode, true);
 }
 
 function paintDeviceLocation(map) {
@@ -523,11 +584,16 @@ function paintDeviceLocation(map) {
   }
 }
 
-function useDeviceLocation(coords, duration) {
+function useDeviceLocation(coords, duration, timestamp = Date.now()) {
   if (!Number.isFinite(coords?.latitude) || !Number.isFinite(coords?.longitude)) return;
-  devicePosition = {lat:coords.latitude,lon:coords.longitude};
+  if (timestamp < deviceFixTime) return;
+  deviceFixTime = timestamp;
+  const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : 0;
+  const heading = travelHeading({latitude:coords.latitude, longitude:coords.longitude,
+    speed:coords.speed, heading:coords.heading, accuracy},devicePosition);
+  devicePosition = {lat:coords.latitude,lon:coords.longitude,accuracy,heading:heading ?? devicePosition?.heading ?? null};
   applyTheme(devicePosition);
-  if (following && !demo && !recorder?.recording) centerMap(devicePosition,duration);
+  if (following && !demo && !profilePoint && !recorder?.recording) centerMap(devicePosition,duration);
   if (notice === 'locateFailed') notice = '';
 }
 
@@ -535,25 +601,28 @@ function locate(automatic = false) {
   if (locating || !navigator.geolocation || (automatic && (recorder?.recording || demo || !following))) return;
   // A one-shot location read never activates the recorder.
   locating = true;
-  const finish = coords => {
+  const finish = (coords,timestamp) => {
     locating = false;
     if (!demo && !recorder?.recording) {
-      if (coords) useDeviceLocation(coords,automatic ? 0 : 400);
+      if (coords) useDeviceLocation(coords,automatic ? 0 : 400,timestamp);
       else if (!automatic && following) notice ||= 'locateFailed';
     }
     render();
   };
   render();
-  navigator.geolocation.getCurrentPosition(p=>finish(p.coords),()=>finish(null),
+  navigator.geolocation.getCurrentPosition(p=>finish(p.coords,p.timestamp),()=>finish(null),
     {enableHighAccuracy:true,timeout:10000,maximumAge:3000});
 }
 
-async function locateOnOpen(native) {
+async function locateOnOpen(native, watchOnly = false) {
   try {
     const allowed = native
       ? (await plugin.execute({op:'locationPermission'}))?.granted
       : (await navigator.permissions?.query({name:'geolocation'}))?.state === 'granted';
-    if (allowed) locate(true);
+    if (allowed && !document.hidden) {
+      if (!watchOnly) locate(true);
+      syncHeadingWatch();
+    }
   } catch { /* The follow button remains available when permission can't be queried. */ }
 }
 
@@ -631,11 +700,12 @@ async function control(work) {
       error.message === 'legacyCleanup' ? 'legacyCleanup' :
       error.message === 'active' ? 'active' :
       'webError';
-  } finally { busy = false; render(); }
+  } finally { busy = false; syncHeadingWatch(); render(); }
 }
 
 function onEvent({state,received,error,more,attached}) {
   if (attached) {
+    syncHeadingWatch();
     ++loadVersion;
     clearTrip();
     demo = null;
@@ -647,7 +717,7 @@ function onEvent({state,received,error,more,attached}) {
   } else if (state) {
     if (state.accepted) parkFixes = [...parkFixes.slice(-1),state.accepted];
     project(state);
-    if (state.accepted) devicePosition = position;
+    if (state.accepted) { devicePosition = position; deviceFixTime = state.accepted.utcMs; }
     if (more) return;
     if (!nativeMode && hiddenAt !== null) pendingGap = Math.max(pendingGap, received - (lastFixAt ?? hiddenAt));
     lastFixAt = received;
@@ -729,11 +799,11 @@ export const actions = {
     try {
       await saveTrip(recorder,data);
       await refresh(data.trip.id);
-    } finally { busy = false; render(); }
+    } finally { busy = false; syncHeadingWatch(); render(); }
   },
   select: id => control(() => load(id)),
   finish: () => control(async () => { await recorder.closeInterrupted(selected); await refresh(selected); }),
-  reset, follow, retry: recoverMap, paint,
+  reset, follow, setMapDirection, retry: recoverMap, paint,
   inspectProfile, clearProfile,
   profile: () => drawProfile(currentTrip())
 };
@@ -759,7 +829,17 @@ export function start(ref, onSnapshot, {appsPublished = false, native = false, i
     syncCar();
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { hiddenAt = performance.now(); return; }
+    if (document.hidden) {
+      hiddenAt = performance.now();
+      syncHeadingWatch();
+      return;
+    }
+    if (hiddenAt !== null) {
+      following = true;
+      profilePoint = null;
+      if (recorder?.recording) centerMap(currentPoint(),0);
+      else void locateOnOpen(native);
+    }
     if (native) syncNative();
     else if (hiddenAt !== null && recorder?.recording) {
       pendingGap = Math.max(pendingGap, performance.now() - (lastFixAt ?? hiddenAt));

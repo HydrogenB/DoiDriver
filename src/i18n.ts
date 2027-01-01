@@ -3,6 +3,10 @@ import thailand from './thailand.json';
 export type Locale = 'th' | 'en';
 export type Choice = Locale | 'auto';
 export const messages = {
+  northUp:{th:'ล็อกทิศเหนือขึ้น',en:'Lock north up'},
+  headingUp:{th:'หมุนแผนที่ตามทิศรถ',en:'Follow travel heading'},
+  northMode:{th:'เหนือ',en:'North'},
+  headingMode:{th:'ตามรถ',en:'Heading'},
   profileInspect:{th:'เลื่อนดูความสูงตามเส้นทาง',en:'Scrub elevation along route'},
   profileNear:{th:'ใกล้',en:'Near'},
   profileHistory:{th:'ย้อนหลัง',en:'Past point'},

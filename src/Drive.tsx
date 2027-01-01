@@ -30,6 +30,7 @@ export type Snapshot = Readonly<{
   grade: number | null;
   speed: string;
   heading: number | null;
+  northUp: boolean;
   profilePoint: {distance:number; altitude:number; utcMs?:number; grade?:number|null; speed?:number|null}|null;
   profileSeekable: boolean;
   profilePlace: string|null;
@@ -68,6 +69,7 @@ export type DriveProps = {
     theme(value: Theme): void;
     record(): void;
     follow(): void;
+    setMapDirection(): void;
     reset(): void;
     saveTrip(data:TripSnapshot):Promise<void>;
     readTrip(id:string): Promise<TripSnapshot>;
@@ -312,6 +314,15 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     <div id="drive" inert={expanded} style={onMap?undefined:{visibility:"hidden"}}>
       <div id="map" hidden={!s.mapVisible}/>
       <div id="trace" hidden={s.mapVisible}><canvas id="trace-canvas"/><p id="trace-text">{t('trace')}</p></div>
+      <button id="map-direction" type="button" className="button" hidden={!s.mapVisible}
+        aria-label={t('northUp')} aria-pressed={s.northUp}
+        title={t(s.northUp?'headingUp':'northUp')} onClick={actions.setMapDirection}>
+        <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20">
+          <path d="M9 1 16 11 9 9 2 11Z" fill="#c93636"/>
+          <path d="M9 19 2 11 9 13 16 11Z" fill="currentColor"/>
+        </svg>
+        <span>{t(s.northUp?'northMode':'headingMode')}</span>
+      </button>
       <button id="follow" className="button" aria-label={t('follow')} title={t('follow')} hidden={!s.mapVisible}
         data-following={s.following} disabled={!s.canFollow} onClick={actions.follow}><Icon name="target"/></button>
       {s.recording && <div className="live-chip">{t('tracking')} · {kilometers(s.distance)} {t('km')}</div>}

@@ -117,7 +117,7 @@ test('drive fits mobile screens, drag and follow, offline summary and recording'
     await page.waitForFunction(() => document.querySelector('.car').getBoundingClientRect().width > 10);
     const start = await car.boundingBox();
     const frame = await page.locator('#map').boundingBox();
-    assert.ok(Math.abs(start.y+start.height/2-frame.y-frame.height/2)<3,'centered follow marker');
+    assert.ok(Math.abs(start.y+start.height/2-frame.y-frame.height*.64)<4,'follow marker below center');
     await page.mouse.move(210, 250);
     await page.mouse.down();
     await page.mouse.move(140, 250, { steps: 15 });
@@ -297,25 +297,56 @@ test('welcome switches language, requests only on Continue and never starts a tr
 });
 
 
-test('opens at current location with GPS permission and leaves recording stopped', async t=>{
+test('opens at current location, offsets the marker and switches map orientation', async t=>{
   const {browser,url} = await launch(t);
-  const page = await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});
+  const page = await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844},reducedMotion:'reduce'});
   await page.route(/^https:/,route=>route.abort());
   await page.addInitScript(()=>{
-    localStorage.setItem('doidriver-welcome-v1','done');
     navigator.permissions.query=async()=>({state:'granted'});
-    navigator.geolocation.getCurrentPosition=success=>success({coords:{latitude:13.75,longitude:100.5}});
-    navigator.geolocation.watchPosition=()=>{throw Error('Recording must stay off');};
+    window.lat=13.75;
+    window.watchCount=0;
+    navigator.geolocation.getCurrentPosition=success=>success({
+      timestamp:Date.now(),coords:{latitude:window.lat,longitude:100.5,accuracy:4,heading:75,speed:8}
+    });
+    navigator.geolocation.watchPosition=success=>{ window.watchCount++; window.headingFix=success; return 7; };
+    navigator.geolocation.clearWatch=()=>{ window.headingFix=undefined; };
   });
   await page.goto(url);
+  await page.evaluate(()=>{
+    const Original=window.maplibregl.Map;
+    window.maplibregl.Map=class extends Original {
+      constructor(options) { super(options); window.testMap=this; }
+    };
+  });
+  await page.click('#welcome-skip');
   await page.waitForSelector('#record:enabled');
-  const marker = page.locator('.location-dot');
+  const marker=page.locator('.location-dot');
   await marker.waitFor();
   await page.waitForFunction(()=>{
     const dot=document.querySelector('.location-dot')?.getBoundingClientRect();
     const map=document.querySelector('#map')?.getBoundingClientRect();
-    return dot && map && Math.abs(dot.x+dot.width/2-map.x-map.width/2)<3;
+    return dot && map && Math.abs(dot.x+dot.width/2-map.x-map.width/2)<3 &&
+      Math.abs(dot.y+dot.height/2-map.y-map.height*.64)<4;
   });
+  await page.waitForFunction(()=>window.testMap.getBearing()===75);
+  assert.equal(await page.evaluate(()=>window.watchCount),0);
+  await page.click('#map-direction');
+  await page.waitForFunction(()=>window.testMap.getBearing()===0);
+  assert.equal(await page.getAttribute('#map-direction','aria-pressed'),'true');
+  await page.click('#map-direction');
+  await page.waitForFunction(()=>window.testMap.getBearing()===75 && window.headingFix);
+  await page.evaluate(()=>window.headingFix({
+    timestamp:Date.now(),coords:{latitude:13.751,longitude:100.501,accuracy:4,heading:105,speed:8}
+  }));
+  await page.waitForFunction(()=>window.testMap.getBearing()===105);
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.lat=13.76;
+    Object.defineProperty(document,'hidden',{configurable:true,value:false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(()=>Math.abs(window.testMap.getCenter().lat-13.76)<.00001);
   assert.equal(await page.getAttribute('#record','data-active'),'false');
   assert.equal(await page.textContent('#distance'),'0.00');
   await page.reload();
