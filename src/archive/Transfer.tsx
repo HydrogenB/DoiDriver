@@ -5,12 +5,29 @@ import type {TripSnapshot} from '../recorder/web';
 import {t} from '../i18n';
 import {seaLevel} from '../core/fixes';
 import {openTrip,pack,tripFile,tripZip} from './format';
-import {canShare,share} from './share';
+import {Capacitor} from '@capacitor/core';
+import {canShare,share,saveDownload} from './share';
 import {nameExport} from './export-name';
 
 function message(e:unknown) {
   if (e instanceof Error && ['archiveVersion','archiveMissing','archiveCollision','archiveSpace','archiveInvalid'].includes(e.message)) return e.message;
   return 'archiveFailed';
+}
+
+export function SaveDownload({file}:{file:File}){
+  const [status,setStatus]=useState('');
+  const [saving,setSaving]=useState(false);
+  useLayoutEffect(()=>{setStatus('');},[file]);
+  if(Capacitor.getPlatform()!=='android')return null;
+  return <>
+    <button type="button" className="button secondary" disabled={saving} onClick={async()=>{
+      setSaving(true);setStatus('');
+      try{setStatus(t('downloadSaved')+await saveDownload(file));}
+      catch{setStatus(t('archiveFailed'));}
+      finally{setSaving(false);}
+    }}><Icon name="download"/>{t(saving?'libraryLoading':'areaDownload')}</button>
+    {status&&<small className="download-status" role="status">{status}</small>}
+  </>;
 }
 
 export function ExportTrip({trip,media,includeMedia=false}:{trip:TripSnapshot;media?:File;includeMedia?:boolean}) {
@@ -54,6 +71,7 @@ export function ExportTrip({trip,media,includeMedia=false}:{trip:TripSnapshot;me
     </select></label>
     {mode!=='video' && mode!=='csv' && <p>{t('archivePrivacy')}</p>}
     {ready && <p>{ready.name} · {ready.size.toLocaleString()} B</p>}
+    {ready&&<SaveDownload file={ready}/>}
     {ready && !canShare(ready) && <p>{t('archiveDownload')}</p>}
     <button type="button" className="button secondary" onClick={send}>
       {t(busy?'libraryLoading':!ready?'archivePrepare':canShare(ready)?'archiveShare':'areaDownload')}

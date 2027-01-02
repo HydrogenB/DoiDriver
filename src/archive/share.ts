@@ -1,7 +1,7 @@
 import {Capacitor} from '@capacitor/core';
 import {plugin} from '../recorder/native';
 
-export async function stageShare(file:File,send:(args:Record<string,unknown>)=>Promise<unknown>,destination:'shareOpen'|'shareSave'='shareOpen') {
+export async function stageShare(file:File,send:(args:Record<string,unknown>)=>Promise<unknown>,destination:'shareOpen'|'shareSave'|'shareDownload'='shareOpen') {
   const token=crypto.randomUUID();
   try {
     await send({op:'shareStart',token,name:file.name,size:file.size});
@@ -12,7 +12,8 @@ export async function stageShare(file:File,send:(args:Record<string,unknown>)=>P
       for (let j=0;j<bytes.length;j+=8192) binary+=String.fromCharCode(...bytes.subarray(j,j+8192));
       await send({op:'shareChunk',token,data:btoa(binary)});
     }
-    await send({op:destination,token,type:file.type});
+    const result=await send({op:destination,token,type:file.type.split(';')[0]});
+    if(destination==='shareDownload')return (result as {name:string}).name;
   } catch (error) {
     await send({op:'shareCancel',token}).catch(()=>{});
     throw error;
@@ -32,6 +33,10 @@ export async function share(file:File) {
     return;
   }
   download(file);
+}
+
+export async function saveDownload(file:File){
+  return await stageShare(file,args=>plugin.execute(args),'shareDownload')??file.name;
 }
 
 export function saveMedia(file:File){

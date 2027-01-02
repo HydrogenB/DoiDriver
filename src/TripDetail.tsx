@@ -1,4 +1,5 @@
 import {TripName,useTripName} from './history/TripName';
+import {DiagnosticExport} from './obd/DiagnosticExport';
 import {Analysis} from './obd/Analysis';
 import {at} from './obd/protocol';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type TouchEvent} from 'react';
@@ -212,6 +213,7 @@ export function TripDetail({trip,story,chart,management,openStory,profilePoint,i
         ['high',meters(summary.high)]
       ].map(([key,value])=><div key={key}><dt>{t(key)}</dt><dd>{value}</dd></div>)}
     </dl>
+    <DiagnosticExport key={trip.trip.id} trip={trip}/>
     <div className="trip-story-entry">
       <button type="button" className="button primary" disabled={!summary.routes.length}
         onClick={()=>{setPlaying(false);openStory();}}><Icon name="download"/>{t('storyCreate')}</button>

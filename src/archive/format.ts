@@ -21,7 +21,7 @@ export async function pack(files:File[]):Promise<File> {
 }
 export const tripZip=(snapshot:TripSnapshot)=>archive([tripFile(snapshot)]);
 
-async function archive(files:File[]) {
+export async function archive(files:File[],level=0) {
   const names=new Set([indexName]);
   if (files.length>15 || files.reduce((n,f)=>n+f.size,0)>archiveLimit-MiB) space();
   for (const {name} of files) {
@@ -29,7 +29,7 @@ async function archive(files:File[]) {
     names.add(name.toLowerCase());
   }
   const entries:Item[]=[];
-  const writer=new ZipWriter(new BlobWriter(),{useWebWorkers:false,level:0});
+  const writer=new ZipWriter(new BlobWriter(),{useWebWorkers:false,level});
   for (const file of files) {
     const hash=sha256.create();
     await file.stream().pipeTo(new WritableStream({write(bytes){hash.update(bytes);}}));

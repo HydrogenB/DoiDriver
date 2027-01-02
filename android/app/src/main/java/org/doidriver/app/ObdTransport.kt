@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit.SECONDS
 // A single worker owns each transport. Only cancellation and timeouts close it externally.
 internal interface ObdTransport : Closeable {
     fun connect()
-    fun query(command: String): String
+    fun query(command: String, reply: StringBuilder): String
 
     companion object {
         fun create(app: Context, kind: String, address: String): ObdTransport {
@@ -43,10 +43,9 @@ private class Classic(device: BluetoothDevice) : ObdTransport {
         return try { block() } finally { timeout.cancel(false) }
     }
     override fun connect() = timed { socket.connect() }
-    override fun query(command: String) = timed(if (command=="0100") 20L else 12L) {
+    override fun query(command: String, reply: StringBuilder) = timed(if (command=="0100") 20L else 12L) {
         socket.outputStream.write((command + "\r").toByteArray(Charsets.US_ASCII))
         val input = socket.inputStream
-        val reply = StringBuilder()
         while (reply.length < 4096) {
             val ch = input.read()
             if (ch < 0) break
@@ -99,12 +98,11 @@ private class LowEnergy(app: Context, adapter: BluetoothAdapter, address: String
         }
         throw IOException("unsupported")
     }
-    override fun query(command: String): String {
+    override fun query(command: String, reply: StringBuilder): String {
         val mode = if (tx.properties and Gatt.PROPERTY_WRITE != 0) Gatt.WRITE_TYPE_DEFAULT
                    else Gatt.WRITE_TYPE_NO_RESPONSE
         val end = System.nanoTime() + SECONDS.toNanos(if (command=="0100") 20L else 12L)
         await { device.write(service,tx.uuid,bytesToString((command+"\r").toByteArray()),mode,12000L,it) }
-        val reply = StringBuilder()
         while (reply.length < 4096) {
             val data = chunks.poll(end-System.nanoTime(),java.util.concurrent.TimeUnit.NANOSECONDS)
             if (data.isNullOrEmpty() || reply.length+data.length>4096) throw IOException()

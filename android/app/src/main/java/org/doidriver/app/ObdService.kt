@@ -132,6 +132,7 @@ class ObdService : Service() {
         val wake = getSystemService(PowerManager::class.java).newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK,"DoiDriver:OBD").apply { setReferenceCounted(false) }
         val commands = Regex("AT(Z|E0|L0|H0|H1|AT1|SP0|DPN|SH7E1|SH7DF)|01[0-9A-F]{2}|221E1C")
+        val trace = ObdTrace(applicationContext,s)
         Rhino.enter().use { js ->
             js.languageVersion = Rhino.VERSION_ES6
             js.setInterpretedMode(true)
@@ -140,7 +141,7 @@ class ObdService : Service() {
                 override fun call(cx: Rhino, context: Scriptable, self: Scriptable?, args: Array<out Any>): Any {
                     val cmd = args[0].toString()
                     if (s.cancelled || !commands.matches(cmd)) throw IOException("unsupported")
-                    return requireNotNull(s.transport).query(cmd)
+                    return trace.query(requireNotNull(s.transport),cmd)
                 }
             })
             val source = assets.open("public/obd-core.js").bufferedReader().use { it.readText() }
@@ -154,6 +155,7 @@ class ObdService : Service() {
                     wake.acquire(180000L)
                     var renewed = SystemClock.elapsedRealtime()
                     s.reset()
+                    trace.begin()
                     s.status = "connecting"
                     val transport = ObdTransport.create(applicationContext,s.device.getString("kind"),s.device.getString("id"))
                     s.transport = transport
@@ -161,6 +163,7 @@ class ObdService : Service() {
                     transport.connect()
                     s.status = "checking"
                     s.supported = JSONArray(invoke("begin"))
+                    trace.ready()
                     s.retrying = false
                     while (!s.cancelled) {
                         if (SystemClock.elapsedRealtime()-renewed >= 60000L) {
@@ -168,7 +171,8 @@ class ObdService : Service() {
                             renewed = SystemClock.elapsedRealtime()
                         }
                         val trip = Recording.tripId
-                        val row = JSONObject(invoke(if (s.mazda && s.status=="connected") "mazda" else "poll"))
+                        val op = if (s.mazda && s.status=="connected") "mazda" else "poll"
+                        val row = JSONObject(invoke(if (trip != null) "$op-record" else op))
                         if (s.cancelled) return
                         if (row.getString("key")!="atf" || s.mazda) {
                             if (!row.isNull("value")) {
@@ -184,6 +188,7 @@ class ObdService : Service() {
                         Thread.sleep(90)
                     }
                 } catch (error: Exception) {
+                    trace.event(if (s.cancelled) "disconnect" else "error",error.javaClass.simpleName)
                     if (s.cancelled || error is InterruptedException) return
                     val message = error.message.orEmpty()
                     s.status = when {

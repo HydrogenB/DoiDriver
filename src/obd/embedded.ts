@@ -29,10 +29,10 @@ function transmission(){
   if(!ok(headers?'ATH1':'ATH0')||!restored)throw Error('unsupported');
  }
 }
-function poll(mazda:boolean){
+function poll(mazda:boolean,recording:boolean){
  if(!mazda)nextAtf=0;
  const atf=mazda&&!queue.length&&Date.now()>=nextAtf;
- if(!queue.length)queue=plan.cycle(Date.now());
+ if(!queue.length)queue=plan.cycle(Date.now(),recording);
  const key:Key=atf?'atf':queue.shift()!;
  const count=plan.active.length;
  const value=atf?transmission():plan.read(key,wire(command(key)),Date.now());
@@ -47,5 +47,5 @@ function poll(mazda:boolean){
   supported:plan.active.length!==count?plan.active:undefined});
 }
 export function dispatch(op:string){
- return op==='begin'?begin():poll(op==='mazda');
+ return op==='begin'?begin():poll(op.indexOf('mazda')===0,op.indexOf('-record')>=0);
 }

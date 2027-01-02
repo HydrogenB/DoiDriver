@@ -178,10 +178,11 @@ export function pollPlan(supported:Key[]){
  const priority:Key[]=['rpm','load','coolant','speed','fuelRate','fuel','voltage','oil'];
  const active=supported.slice();
  const unlisted=priority.filter(k=>!active.includes(k));
+ const additional=keys.filter(k=>k!=='atf'&&!priority.includes(k)&&!active.includes(k));
  const sources:Sources={};
  const failures:Partial<Record<Key,number>>={},retry:Partial<Record<Key,number>>={};
  let round=0,misses=0,live=false;
- function cycle(now:number){
+ function cycle(now:number,recording=false){
   const fast=priority.filter(k=>active.includes(k));
   const slow=active.filter(k=>!priority.includes(k));
   const list=fast.concat(slow.filter((_,i)=>active.length<=12||i%2===round%2));
@@ -190,7 +191,11 @@ export function pollPlan(supported:Key[]){
   if(!due.length)due.push(active.find(k=>(retry[k]??0)<=now)??active[0]);
   // A few ECUs omit a working standard PID from the advertised bitmap.
   // Only try one missing dashboard PID per pass, once per connection.
-  if(live&&round>2&&unlisted.length)due.push(unlisted.shift()!);
+  if(live&&round>2){
+   if(unlisted.length)due.push(unlisted.shift()!);
+   // Collect one extra standard dashboard PID per pass while tracing.
+   else if(recording&&additional.length)due.push(additional.shift()!);
+  }
   return due;
  }
  function read(key:Key,reply:string,now:number){

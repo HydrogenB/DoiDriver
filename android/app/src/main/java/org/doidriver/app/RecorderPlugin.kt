@@ -80,11 +80,21 @@ class RecorderPlugin : Plugin() {
                     file.appendBytes(bytes)
                 }
                 "shareCancel" -> shares.remove(token)?.first?.parentFile?.deleteRecursively()
-                "shareSave" -> {
+                "shareSave", "shareDownload" -> {
                     val (file,size) = requireNotNull(shares[token])
                     require(file.length() == size)
                     val type = requireNotNull(call.getString("type"))
-                    require(type == "image/png" || type == "video/mp4")
+                    val download = call.getString("op") == "shareDownload"
+                    if (download) {
+                        val formats = mapOf("zip" to "application/zip","json" to "application/json","csv" to "text/csv",
+                            "png" to "image/png","gif" to "image/gif","mp4" to "video/mp4","webm" to "video/webm")
+                        require(formats[file.extension.lowercase()] == type)
+                    } else require(type == "image/png" || type == "video/mp4")
+                    val folder = when {
+                        download -> Environment.DIRECTORY_DOWNLOADS
+                        type == "video/mp4" -> Environment.DIRECTORY_MOVIES
+                        else -> Environment.DIRECTORY_PICTURES
+                    }
                     val video = type == "video/mp4"
                     if (Build.VERSION.SDK_INT < 29) {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -93,10 +103,10 @@ class RecorderPlugin : Plugin() {
                             return
                         }
                         @Suppress("DEPRECATION")
-                        val directory = File(Environment.getExternalStoragePublicDirectory(
-                            if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES),"DoiDriver")
+                        val directory = File(Environment.getExternalStoragePublicDirectory(folder),"DoiDriver")
                         require(directory.isDirectory || directory.mkdirs())
-                        val published = File.createTempFile("DoiDriver-Story-",
+                        val published = if (download) File.createTempFile(file.nameWithoutExtension+"-", "."+file.extension,directory)
+                            else File.createTempFile("DoiDriver-Story-",
                             if (video) ".mp4" else ".png",directory)
                         try {
                             published.outputStream().use { output -> file.inputStream().use { it.copyTo(output) } }
@@ -106,17 +116,25 @@ class RecorderPlugin : Plugin() {
                         }
                         shares.remove(token)
                         file.parentFile?.deleteRecursively()
+                        if (download) {
+                            call.resolve(com.getcapacitor.JSObject().apply { put("name",published.name) })
+                            return
+                        }
                         MediaScannerConnection.scanFile(context,arrayOf(published.path),arrayOf(type)) { _,uri ->
                             if (uri != null) call.resolve() else call.reject("share")
                         }
                         return
                     }
                     val resolver = context.contentResolver
-                    val target = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    val target = when {
+                        download -> MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                        video -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                        else -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    }
                     val values = ContentValues().apply {
                         put(MediaStore.MediaColumns.DISPLAY_NAME,file.name)
                         put(MediaStore.MediaColumns.MIME_TYPE,type)
-                        put(MediaStore.MediaColumns.RELATIVE_PATH,(if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES)+"/DoiDriver")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH,folder+"/DoiDriver")
                         put(MediaStore.MediaColumns.IS_PENDING,1)
                     }
                     val uri = requireNotNull(resolver.insert(target,values))
@@ -130,6 +148,15 @@ class RecorderPlugin : Plugin() {
                     }
                     shares.remove(token)
                     file.parentFile?.deleteRecursively()
+                    if (download) {
+                        val actual = runCatching {
+                            resolver.query(uri,arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),null,null,null)?.use {
+                                if (it.moveToFirst()) it.getString(0) else null
+                            }
+                        }.getOrNull()
+                        call.resolve(com.getcapacitor.JSObject().apply { put("name",actual ?: file.name) })
+                        return
+                    }
                 }
                 "shareOpen" -> {
                     val (file,size) = requireNotNull(shares[token])

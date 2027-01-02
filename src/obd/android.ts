@@ -13,6 +13,7 @@ type Bridge={
  configure(options:{token:string;mazda:boolean}):Promise<void>;
  status(options:{token?:string;after?:number}):Promise<NativeStatus|{status:'idle'}>;
  samples(options:{trip:string;after:number;fuel:boolean}):Promise<{rows:Reading[];cursor:number}>;
+ trace(options:{trip:string;after:number}):Promise<{lines:string;cursor:number;count:number}>;
  clear(options:{trip:string}):Promise<void>;
 };
 export const nativeObd=Capacitor.getPlatform()==='android'&&Capacitor.isPluginAvailable('DoiObd')

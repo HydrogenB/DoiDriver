@@ -66,6 +66,12 @@ class ObdPlugin : Plugin() {
             call.resolve(ObdStore.page(context,trip,call.data.optLong("after"),call.data.optBoolean("fuel")))
         } catch (_: Exception) { call.reject("storage") }
     }
+    @PluginMethod fun trace(call: PluginCall) {
+        try {
+            val trip = requireNotNull(call.getString("trip"))
+            call.resolve(ObdStore.tracePage(context,trip,call.data.optLong("after")))
+        } catch (_: Exception) { call.reject("storage") }
+    }
     @PluginMethod fun clear(call: PluginCall) {
         try {
             ObdStore.clear(context,requireNotNull(call.getString("trip")))

@@ -205,6 +205,9 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
       {s.retrying&&<button className="button secondary" onClick={()=>void disconnect()}>{l('หยุดลองเชื่อมต่อ','Stop reconnecting')}</button>}
     </>}
   </div>}
+  {active&&android&&s.trip&&!s.storageError&&<small className="trace-recording">
+    {l('กำลังเก็บข้อมูลดิบ OBD · ส่งออก ZIP ได้เมื่อจบทริป','Recording raw OBD · Export ZIP after the trip')}
+  </small>}
   {active&&draft&&<div className="layout-hint" role="status">
     {l('เลื่อนกลุ่มด้วยลูกศร ลากหรือแตะสองค่าเพื่อสลับตำแหน่ง','Use arrows to move groups. Drag or tap two values to swap.')}
   </div>}

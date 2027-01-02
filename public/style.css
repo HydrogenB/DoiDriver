@@ -874,6 +874,12 @@ footer{text-align:center;padding-bottom:8px}
   .trip-times{flex-wrap:wrap}
   .trip-point-values{order:3;width:100%}
 }
+.trace-export small,.download-status{display:block;overflow-wrap:anywhere;color:var(--accent)}
+.trace-export,.trace-export>div{display:grid;gap:8px}
+.trace-export>div{grid-template-columns:1fr auto}
+.trace-export label,.trace-recording{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--muted)}
+.trace-export input{width:19px;height:19px;accent-color:var(--accent)}
+.trace-recording{color:var(--accent);padding-block:6px}
 .trip-story-entry>.button,.story-actions>.button{width:100%}
 .trip-management>.button{margin-bottom:8px}
 .trip-management .transfer,.trip-data .transfer{margin-block:7px 12px}

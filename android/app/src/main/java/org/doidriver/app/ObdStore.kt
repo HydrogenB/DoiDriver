@@ -17,6 +17,8 @@ internal object ObdStore {
         db.execSQL("CREATE TABLE IF NOT EXISTS samples(seq INTEGER PRIMARY KEY AUTOINCREMENT, trip TEXT NOT NULL, metric TEXT NOT NULL, utc INTEGER NOT NULL, reading REAL NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS samples_trip ON samples(trip,seq)")
         db.execSQL("CREATE INDEX IF NOT EXISTS samples_fuel ON samples(trip,metric,seq)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS trace(seq INTEGER PRIMARY KEY AUTOINCREMENT, trip TEXT NOT NULL, event TEXT NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS trace_trip ON trace(trip,seq)")
         instance = db
         return db
     }
@@ -24,8 +26,27 @@ internal object ObdStore {
         db(context).execSQL("INSERT INTO samples(trip,metric,utc,reading) VALUES(?,?,?,?)",
             arrayOf(trip,row.getString("key"),row.getLong("utcMs"),row.getDouble("value")))
     }
+    fun trace(context: Context, trip: String, event: JSONObject) {
+        db(context).execSQL("INSERT INTO trace(trip,event) VALUES(?,?)",arrayOf(trip,event.toString()))
+    }
+    fun tracePage(context: Context, trip: String, after: Long): JSObject {
+        val lines = StringBuilder()
+        var cursor = after
+        var count = 0
+        db(context).rawQuery("SELECT seq,event FROM trace WHERE trip=? AND seq>? ORDER BY seq LIMIT 256",
+            arrayOf(trip,after.toString())).use { result ->
+            while (result.moveToNext()) {
+                cursor = result.getLong(0)
+                lines.append(result.getString(1)).append(10.toChar())
+                count++
+                if (lines.length >= 128*1024) break
+            }
+        }
+        return JSObject().apply { put("lines",lines.toString()); put("cursor",cursor); put("count",count) }
+    }
     fun clear(context: Context, trip: String) {
         require(Recording.tripId != trip)
+        db(context).delete("trace","trip=?",arrayOf(trip))
         db(context).delete("samples","trip=?",arrayOf(trip))
     }
     fun page(context: Context, trip: String, after: Long, fuel: Boolean): JSObject {

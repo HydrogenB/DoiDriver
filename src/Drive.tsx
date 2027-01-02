@@ -5,6 +5,7 @@ import {LocalProfile} from './LocalProfile';
 import type {Theme} from './theme';
 import { Icon } from './Icon';
 import {captureLive,liveScene} from './media/scene';
+import {SaveDownload} from './archive/Transfer';
 import {share,canShare} from './archive/share';
 import {Replay} from './Replay';
 import { History } from './History';
@@ -181,6 +182,7 @@ function LivePhoto({snapshot:s}:{snapshot:Snapshot}){
     <dialog ref={preview} id="photo-preview" aria-label={t('photo')} onClose={()=>{generation.current++;setFile(undefined);}}>
       <p>{t('photoPreview')}</p>
       <canvas ref={canvas} width="1920" height="1080"/>
+      {file&&<SaveDownload file={file}/>}
       <div className="actions">
         <button className="button primary" disabled={!file} onClick={()=>file&&share(file).catch(()=>setError(true))}>
           {t(!file?'libraryLoading':canShare(file)?'archiveShare':'areaDownload')}

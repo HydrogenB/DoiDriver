@@ -114,6 +114,7 @@ export const messages = {
   mediaDecode:{th:'ตรวจภาพ ขนาด เวลา หรือความโปร่งใสไม่ผ่าน ลองเลือกรูปแบบหรือขนาดอื่น',en:'Could not verify frames, size, timing or transparency. Try another format or size.'},
   mediaFailed:{th:'สร้างไฟล์ไม่ได้ ตรวจพื้นที่ว่างแล้วลองอีกครั้ง',en:'Render failed. Check free space and retry.'},
   gifLimit:{th:'GIF ต้องมีอย่างน้อย 2 เฟรมและไม่เกิน 15 วินาที ปรับช่วงหรืออัตราเล่นก่อนสร้าง',en:'GIF needs at least 2 frames and up to 15 seconds. Adjust range or playback rate.'},
+  downloadSaved:{th:'บันทึกแล้ว · ดาวน์โหลด → DoiDriver → ',en:'Saved · Downloads → DoiDriver → '},
   archivePrepare:{th:'เตรียมไฟล์',en:'Prepare file'},
   archiveShare:{th:'แชร์ผ่านระบบ',en:'Share via device'},
   archiveDownload:{th:'เบราว์เซอร์แชร์ไฟล์นี้ไม่ได้ ดาวน์โหลดแล้วแชร์จากแอปไฟล์',en:'This browser cannot share this file. Download it and share from your files app.'},
