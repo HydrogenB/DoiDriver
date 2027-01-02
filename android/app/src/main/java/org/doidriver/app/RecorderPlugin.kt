@@ -30,7 +30,7 @@ internal object Recording {
     private var instance: RecorderCore? = null
     fun core(app: Context) = instance ?: RecorderCore(app).also { instance = it }
     var generation: String? = null
-    var tripId: String? = null
+    @Volatile var tripId: String? = null
     fun allowed(app: Context) = app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
         PackageManager.PERMISSION_GRANTED
 

@@ -143,6 +143,8 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
   </>,bar)}
   {active&&settings&&<section id="obd-settings" className="obd-settings">
     <strong>{aliases[profile]||s.device?.name}</strong>
+    {android&&<small>{l('อ่าน OBD ต่อเมื่อพับแอปหรือล็อกจอ กดบันทึกเพื่อเก็บพร้อมทริป ตัดการเชื่อมต่อเพื่อหยุดอ่าน',
+     'OBD stays connected in the background. Record to save trip data. Disconnect to stop reading.')}</small>}
     <label>{l('หน้าปัด','Dashboard')}
      <select value={preset} onChange={e=>{change(e.target.value);save('preset',e.target.value);}}>
       {Object.keys(presets).map((id,i)=><option key={id} value={id}>{names[i]}</option>)}

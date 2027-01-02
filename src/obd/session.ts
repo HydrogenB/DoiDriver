@@ -1,4 +1,6 @@
-import {open,type Device,type Link} from './link';
+import {nativeObd,nativeSamples,type NativeStatus} from './android';
+import {locale} from '../i18n';
+import {open,chooseBle,type Device,type Link} from './link';
 import {addRate,emptyFuel,insights,type FuelTotal,command,decode,discover,readMazdaAtf,type Key,type Reading} from './protocol';
 import {append,recordedFuel} from './store';
 import {addSignal,isTemperature,type SignalHistory} from './signals';
@@ -21,14 +23,30 @@ let current:Link|undefined,epoch=0,retry=0,trip='',booted=false;
 let opening:Promise<Link|undefined>|undefined;
 let connectionDevice:Device|undefined;
 let writes=Promise.resolve();
+let fuelCursor=0,fuelSpeed:Reading|undefined;
+async function syncNativeFuel(id:string){
+ if(!nativeObd||!id||trip!==id)return;
+ const {rows,cursor}=await nativeSamples(id,fuelCursor,true);
+ if(id!==trip||!rows.length)return;
+ let tripFuel=state.tripFuel;
+ for(const row of rows){
+  if(row.key==='speed')fuelSpeed=row;
+  else if(row.key==='fuelRate')tripFuel=addRate(tripFuel,row,fuelSpeed);
+ }
+ fuelCursor=cursor;
+ emit({tripFuel});
+}
 export function recording(id:string){
  if(trip===id)return writes;
  trip=id;
+ fuelCursor=0;fuelSpeed=undefined;
  emit({trip,tripFuel:emptyFuel(),storageError:false});
  if(id){
   writes=writes.then(async()=>{
    const rows=await recordedFuel(id);
+   if(nativeObd&&!load('fuel-'+id,null))save('fuel-'+id,{price:load('price',''),tank:load('tank',''),baseline:load('baseline','')});
    if(trip===id&&rows.length)emit({tripFuel:{...insights(rows),last:undefined}});
+   await syncNativeFuel(id);
   }).catch(()=>emit({storageError:true}));
  }
  return writes;
@@ -39,6 +57,7 @@ const atfSetting=(device:Device)=>'mazda-atf-'+device.kind+':'+device.id;
 let nextAtf=0;
 export function enableMazdaAtf(enabled:boolean){
  if(state.status!=='connected'||!state.device)return;
+ if(nativeObd)void nativeObd.configure({token:nativeToken,mazda:enabled}).catch(()=>{void refreshAndroid();});
  // Web Serial has no persistent adapter identity.
  if(state.device.kind!=='serial')save(atfSetting(state.device),enabled);
  const supported=state.supported.filter(k=>k!=='atf');
@@ -50,26 +69,117 @@ export function enableMazdaAtf(enabled:boolean){
 export async function disconnect(){
  if(state.status==='disconnecting')return;
  const gen=++epoch;clearTimeout(retry);
+ clearTimeout(refreshTimer);
  const pending=opening;
  const old=current;current=undefined;
  connectionDevice=undefined;
  save('last',null);
- emit({status:old||pending?'disconnecting':'idle',device:undefined,supported:[],values:{},signals:{},retrying:false,
+ emit({status:old||pending||nativeObd?'disconnecting':'idle',device:undefined,supported:[],values:{},signals:{},retrying:false,
   connectionFuel:{...state.connectionFuel,last:undefined},tripFuel:{...state.tripFuel,last:undefined}});
+ if(nativeObd){
+  try{await nativeObd.stop();nativeToken='';nativeCursor=0;monitor=false;}
+  catch{emit({status:'error'});return;}
+ }
  await Promise.allSettled([old?.close(),pending?.then(link=>link?.close())]);
  if(gen===epoch)emit({status:'idle'});
+}
+let nativeToken='',stream='',nativeCursor=0,refreshTimer=0,reading=false,monitor=false;
+function acceptAndroid(s:NativeStatus){
+ const same=stream===s.stream&&nativeToken===s.token;
+ const live=s.status==='connected';
+ const values:Snapshot['values']=live&&same?{...state.values}:{};
+ let signals:SignalHistory=live&&same?{...state.signals}:{};
+ if(live){
+  if(!same||state.status!=='connected'){
+   const d=s.device;
+   save('profiles',[d,...profiles().filter(p=>p.id!==d.id||p.kind!==d.kind)].slice(0,12));
+   save('last',d);
+  }
+  if(!s.mazda){delete values.atf;delete signals.atf;}
+  for(const item of s.rows){
+   const {key,value,utcMs}=item;
+   if(key==='atf'&&!s.mazda)continue;
+   if(value===null){
+    if(isTemperature(key)){delete values[key];delete signals[key];}
+    continue;
+   }
+   const row={key,value,utcMs};
+   values[key]=row;
+   signals=addSignal(signals,row);
+  }
+ }
+ nativeToken=s.token;stream=s.stream;nativeCursor=s.cursor;monitor=true;
+ emit({values,signals,status:s.status,device:s.device,retrying:s.retrying,
+  supported:live?(s.mazda?[...s.supported,'atf']:s.supported):[],
+  connectionFuel:s.fuel??emptyFuel(),storageError:state.storageError||s.storageError});
+}
+function scheduleRefresh(){
+ clearTimeout(refreshTimer);
+ if(!document.hidden)refreshTimer=window.setTimeout(()=>void refreshAndroid(),400);
+}
+// This timer only refreshes the UI. The service owns the adapter and the trip log.
+async function refreshAndroid(attach=false){
+ if(!nativeObd||document.hidden)return;
+ if(reading){scheduleRefresh();return;}
+ const gen=epoch;
+ reading=true;
+ try{
+  const s=await nativeObd.status({token:nativeToken,after:nativeCursor});
+  if(gen!==epoch)return;
+  if(s.status==='idle'){
+   if(attach){
+    const d=load<Device|null>('last',null);
+    if(d&&d.kind!=='serial')void connect(d,false,true);
+   }else if(nativeToken)emit({status:'lost',values:{},signals:{},supported:[],retrying:false});
+   return;
+  }
+  acceptAndroid(s);
+  if(trip){
+   const id=trip;
+   writes=writes.then(()=>syncNativeFuel(id)).catch(()=>emit({storageError:true}));
+   await writes;
+  }
+  if(gen===epoch&&(s.retrying||['checking','connecting','connected'].includes(s.status)))scheduleRefresh();
+ }catch{
+  if(gen===epoch){emit({status:'lost',values:{},signals:{},supported:[],retrying:true});scheduleRefresh();}
+ }finally{reading=false;}
 }
 export function resume(){
  if(booted)return;
  booted=true;
+ if(nativeObd){
+  document.addEventListener('visibilitychange',()=>{
+   if(!document.hidden&&state.status!=='disconnecting'&&(monitor||state.status==='idle'))void refreshAndroid(true);
+  });
+  void refreshAndroid(true);
+  return;
+ }
  const d=load<Device|null>('last',null);
  if(d&&d.kind!=='serial'&&(d.kind!=='ble'||!('bluetooth' in navigator)||'getDevices' in (navigator.bluetooth as object)))void connect(d,false,true);
 }
 export async function connect(device?:Device,viaSerial=false,recovery=false){
- if(state.status==='connecting'||state.status==='checking'||state.status==='disconnecting'||current)return;
+ if(state.status==='connecting'||state.status==='checking'||state.status==='disconnecting'||state.status==='connected'||current)return;
  clearTimeout(retry);
  const gen=++epoch;
  emit({status:'connecting',device,supported:[],values:{},signals:{},retrying:false});
+ if(nativeObd){
+  monitor=false;
+  clearTimeout(refreshTimer);
+  try{
+   const d=device??await chooseBle();
+   if(gen!==epoch)return;
+   await nativeObd.start({...d,language:locale,mazda:load<boolean>(atfSetting(d),false)===true,recover:recovery});
+   if(gen!==epoch)return;
+   nativeToken='';nativeCursor=0;monitor=true;
+   scheduleRefresh();
+  }catch(error){
+   if(gen!==epoch)return;
+   const e=error as Error;
+   const denied=e.message==='permission'||e.name==='NotAllowedError'||e.name==='SecurityError';
+   emit({status:denied?'permission':e.name==='NotFoundError'||e.name==='AbortError'?'idle':'error'});
+  }
+  return;
+ }
  let link:Link|undefined;
  let live=false;
  try{

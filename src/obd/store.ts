@@ -1,4 +1,5 @@
 import {openDB} from 'idb';
+import {nativeObd,nativeSamples} from './android';
 import {keys,pids,type Reading} from './protocol';
 import type {TripSnapshot} from '../recorder/web';
 
@@ -19,6 +20,7 @@ function db(){
 }
 export async function append(id:string,rows:Reading[],replace=false){
  const d=await db();
+ if(replace&&nativeObd)await nativeObd.clear({trip:id});
    const tx=d.transaction('samples','readwrite');
   if(replace)for(const key of await tx.store.index('trip').getAllKeys(id))await tx.store.delete(key);
   await Promise.all([tx.done,...rows.map(row=>tx.store.add({...row,tripId:id}))]);
@@ -30,9 +32,9 @@ export async function recordedFuel(id:string){
 }
 export async function enrich(trip:TripSnapshot){
  const d=await db();
-  const rows:Reading[]=await d.getAllFromIndex('samples','trip',trip.trip.id);
-  return rows.length?{...trip,obd:cleanReadings(rows.sort((a,b)=>a.utcMs-b.utcMs))}:trip;
-
+ const older:Reading[]=await d.getAllFromIndex('samples','trip',trip.trip.id);
+ const rows=older.concat((await nativeSamples(trip.trip.id)).rows);
+ return rows.length?{...trip,obd:cleanReadings(rows.sort((a,b)=>a.utcMs-b.utcMs))}:trip;
 }
 export function csv(rows:Reading[]){
  return new File(['utcMs,metric,value,unit\r\n',...cleanReadings(rows).map(r=>[r.utcMs,r.key,r.value,pids[r.key][3]].join(',')+'\r\n')],'obd.csv',{type:'text/csv'});

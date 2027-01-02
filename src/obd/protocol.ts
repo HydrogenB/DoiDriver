@@ -35,7 +35,7 @@ export const command=(k:Key)=>k==='atf'?'221E1C':'01'+hex(pids[k][0]);
 function payload(reply:string,prefix:string){
  return reply.toUpperCase().split(/[\r\n>]/).map(line=>line.replace(/\s/g,'').replace(/^SEARCHING\.{3}/,''))
   .filter(line=>line.startsWith(prefix)&&/^(?:[0-9A-F]{2})+$/.test(line))
-  .map(line=>Array.from(line.slice(prefix.length).matchAll(/../g),m=>parseInt(m[0],16)));
+  .map(line=>(line.slice(prefix.length).match(/../g)??[]).map(pair=>parseInt(pair,16)));
 }
 export function decode(key:Key,reply:string){
  const [id,n,read]=pids[key];
@@ -63,19 +63,26 @@ export async function readMazdaAtf(send:Send){
   if(!await ok('ATH0')||!restored)throw Error('unsupported');
  }
 }
-export async function discover(send:Send){
- for(const cmd of ['ATZ','ATE0','ATL0','ATH0','ATSP0'])await send(cmd);
- const supported=new Set<number>();
- for(const base of [0,32,64]){
-  if(base&&!supported.has(base))break;
-  for(const row of payload(await send('01'+hex(base)),'41'+hex(base))){
-   if(row.length<4)continue;
-   for(let bit=0;bit<32;bit++)if(row[bit>>3]&(128>>(bit%8)))supported.add(base+bit+1);
-  }
- }
+export const initialize=['ATZ','ATE0','ATL0','ATH0','ATSP0'];
+export function scanPage(supported:Set<number>,base:number,reply:string){
+ payload(reply,'41'+hex(base)).forEach(row=>{
+  if(row.length<4)return;
+  for(let bit=0;bit<32;bit++)if(row[bit>>3]&(128>>(bit%8)))supported.add(base+bit+1);
+ });
+}
+export function supportedKeys(supported:Set<number>){
  const found=keys.filter(k=>k!=='atf'&&supported.has(pids[k][0]));
  if(!found.length)throw Error('noECU');
  return found;
+}
+export async function discover(send:Send){
+ for(const cmd of initialize)await send(cmd);
+ const supported=new Set<number>();
+ for(const base of [0,32,64]){
+  if(base&&!supported.has(base))break;
+  scanPage(supported,base,await send('01'+hex(base)));
+ }
+ return supportedKeys(supported);
 }
 export function at(rows:Reading[],utcMs:number){
  const values:Partial<Record<Key,number>>={};

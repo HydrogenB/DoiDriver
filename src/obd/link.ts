@@ -6,9 +6,6 @@ export type Device={id:string,name:string,kind:'classic'|'ble'|'serial'};
 export type Link={device:Device,send:Send,close:()=>Promise<void>};
 const classic=registerPlugin<{
  devices():Promise<{list:{id:string,name:string}[]}>;
- open(options:{id:string}):Promise<void>;
- query(options:{cmd:string}):Promise<{reply:string}>;
- disconnect():Promise<void>;
 }>('ObdClassic');
 export const paired=async()=> (await classic.devices()).list.map(d=>({...d,name:d.name||d.id,kind:'classic' as const}));
 type Port={
@@ -38,11 +35,13 @@ export function channel(){
  });
  return {receive,lost,bind};
 }
+export async function chooseBle():Promise<Device>{
+ await BleClient.initialize({androidNeverForLocation:true});
+ const d=await BleClient.requestDevice({optionalServices:services});
+ return {kind:'ble',name:d.name||'OBD BLE',id:d.deviceId};
+}
 export async function open(device?:Device,viaSerial=false):Promise<Link>{
- if(device?.kind==='classic'){
-  await classic.open({id:device.id});
-  return {device,send:async cmd=>(await classic.query({cmd})).reply,close:()=>classic.disconnect()};
- }
+ if(device?.kind==='classic')throw Error('unsupported');
  const pipe=channel();
  if(viaSerial&&serial){
   const port=await serial.requestPort({filters:[{bluetoothServiceClassId:'00001101-0000-1000-8000-00805f9b34fb'}]});
