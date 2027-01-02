@@ -153,7 +153,7 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
     <label className="obd-atf">{l('อ่านอุณหภูมิน้ำมันเกียร์ Mazda 2','Mazda 2 transmission temperature')}
      <input type="checkbox" checked={s.supported.includes('atf')} onChange={e=>enableMazdaAtf(e.target.checked)}/>
     </label>
-    <small>{l('สำหรับ Mazda 2 เกียร์อัตโนมัติ ยังไม่ได้ยืนยันกับรุ่นปี 2018','For automatic Mazda 2 vehicles. Unverified on the 2018 model.')}</small>
+    <small>{l('เฉพาะ Mazda 2 เกียร์อัตโนมัติ ยังไม่ยืนยันกับปี 2018 ปิดก่อนย้ายหัวอ่านไปคันอื่น','Automatic Mazda 2 only. Unverified for 2018. Turn off before moving the adapter to another car.')}</small>
     {thermal.map(key=><label key={key}>{l('เตือน'+label(key)+'ที่ (°C)',label(key)+' alert (°C)')}
       <input type="number" inputMode="numeric" min="1" max="215" placeholder={l('ปิด','Off')} value={limits[key][profile]??''}
        onChange={e=>{

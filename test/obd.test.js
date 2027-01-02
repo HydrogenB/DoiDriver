@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import {chromium} from 'playwright';
-import {at,decode,discover,insights,fuelStats,economy,readMazdaAtf} from '../src/obd/protocol.ts';
+import {at,decode,discover,insights,fuelStats,economy,readMazdaAtf,pollPlan} from '../src/obd/protocol.ts';
 import {addSignal,loadPattern,signalTrend} from '../src/obd/signals.ts';
 import {saveTrip} from '../src/history/library.ts';
 import {append,enrich,csv} from '../src/obd/store.ts';
@@ -81,7 +81,7 @@ test('ELM supported pages, multiple ECU replies and standard sensors',async()=>{
   return ({'0100':'SEARCHING...\r41 00 18 18 00 01\r410000010000','0120':'412000020001','0140':'414040000004'})[cmd]??'OK';
  });
  assert.deepEqual(p,['rpm','load','coolant','speed','fuelRate','fuel','voltage','maf']);
- assert.deepEqual(requests,['ATZ','ATE0','ATL0','ATH0','ATSP0','0100','0120','0140']);
+ assert.deepEqual(requests,['ATZ','ATE0','ATL0','ATH1','ATAT1','ATSP0','0100','0120','0140']);
  assert.equal(decode('rpm','010C\r41 0C 1A F8\r>'),1726);
  assert.equal(decode('rpm','410C1A'),null);
  assert.equal(decode('ambient','414628'),0);
@@ -97,6 +97,61 @@ test('ELM supported pages, multiple ECU replies and standard sensors',async()=>{
  assert.equal(decode('voltage','41423714'),14.1);
 
  await assert.rejects(discover(async()=> 'NO DATA'),/noECU/);
+});
+
+test('CAN and legacy headers, partial responses and changing ECU order',async()=>{
+ const replies={'0100':'SEARCHING...\r7E9 06 41 00 00 08 00 00\r7E8 06 41 00 18 10 00 01 00',
+  '0120':'18 DA F1 10 06 41 20 00 02 00 01','0140':'7E8:06414040000004'};
+ assert.deepEqual(await discover(async cmd=>replies[cmd]??'OK'),['rpm','load','coolant','speed','fuelRate','fuel','voltage']);
+ for(const response of ['7E8 04 41 0C 1A F8 00 00 00','7E8 8 04 41 0C 1A F8 FF FF FF',
+   '18DAF11004410C1AF8','48 6B 10 41 0C 1A F8 22','84 F1 10 41 0C 1A F8','04 41 0C 1A F8']){
+  assert.equal(decode('rpm',response),1726,response);
+ }
+ for(const response of ['7E8 03 41 0C 1A F8','7E8 04 41 0C 1A','7E8 03 7F 01 78','7E8 10 07 41 0C 1A F8',
+   '41 0C 1A F8\r41 0C 1B F8','010C\rCAN ERROR','7E8 04 41 0D 1A F8']){
+  assert.equal(decode('rpm',response),null,response);
+ }
+ const reader=pollPlan(['rpm','speed']);
+ const engine='7E8 04 41 0C 1A F8',other='7E9 04 41 0C 10 00';
+ assert.equal(reader.read('rpm',other+'\r'+engine,0),1726);
+ assert.equal(reader.read('rpm',engine+'\r'+other,1),1726);
+ assert.equal(reader.read('rpm',other,2),null);
+ assert.equal(reader.read('rpm',engine,3),1726);
+ assert.equal(reader.read('speed','7E9 03 41 0D 00',4),0);
+});
+
+test('broken capability maps retry without headers, then verify real Mode 01 values',async()=>{
+ const sent=[];
+ const found=await discover(async cmd=>{
+  sent.push(cmd);
+  return ({'0100':'NO DATA','010C':'410C0000','0105':'41057B','012F':'412F80','015C':'415C8B'})[cmd]??'?';
+ });
+ assert.deepEqual(found,['rpm','coolant','fuel','oil']);
+ assert.deepEqual(sent.slice(6,9),['0100','ATH0','0100']);
+ assert.equal(sent.includes('221E1C'),false);
+ const ids=await discover(async cmd=>({'0100':'410000100001','0120':'NO DATA','0142':'41423714'})[cmd]??'?');
+ assert.deepEqual(ids,['rpm','voltage']);
+});
+
+test('unsupported probes stay out of the dashboard and missing sensors back off independently',()=>{
+ const plan=pollPlan(['rpm','coolant','speed','fuelRate']);
+ let now=0;
+ const queries=[];
+ for(let i=0;i<14;i++){
+  const list=plan.cycle(now);
+  assert.ok(list.indexOf('speed')<list.indexOf('fuelRate'));
+  for(const k of list){
+   queries.push(k);
+   plan.read(k,({rpm:'410C1234',speed:'410D12',fuelRate:'415E0022',oil:'415C8B'})[k]??'NO DATA',now);
+  }
+  now+=100;
+ }
+ assert.ok(plan.active.includes('oil'));
+ assert.equal(plan.active.includes('voltage'),false);
+ assert.equal(queries.filter(k=>k==='voltage').length,1);
+ assert.equal(queries.filter(k=>k==='rpm').length,14);
+ assert.ok(queries.filter(k=>k==='coolant').length<5);
+ assert.equal(queries.includes('atf'),false);
 });
 
 test('Mazda ATF requires a matching TCM response and restores standard polling',async()=>{
@@ -165,7 +220,7 @@ test('web serial adapter: fragmented replies, recording, disconnect and GPS cont
     readable:new ReadableStream({start(c){input=c;}}),
     writable:new WritableStream({write(bytes){
      const cmd=new TextDecoder().decode(bytes).trim();
-     if(!/^(AT(Z|E0|L0|H0|SP0)|01[0-9A-F]{2})$/.test(cmd))throw Error('Unexpected command');
+     if(!/^(AT(Z|E0|L0|H0|H1|AT1|SP0)|01[0-9A-F]{2})$/.test(cmd))throw Error('Unexpected command');
      const s=cmd==='0104'&&window.dropLoad?'NO DATA':cmd==='010D'?'410D00':({'0100':'410018180001','0120':'412000020001','0140':'414000000004','012F':'412F80','015E':'415E02D0','010C':'410C1AF8','0104':'410480','0105':'41057B','010D':'410D2A'})[cmd]??'OK';
      for(const part of [s.slice(0,2),s.slice(2)+'\r>'])input.enqueue(new TextEncoder().encode(part));
     }})};

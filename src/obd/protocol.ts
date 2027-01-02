@@ -31,26 +31,59 @@ export type Send=(request:string)=>Promise<string>;
 const hex=(n:number)=>n.toString(16).toUpperCase().padStart(2,'0');
 export const command=(k:Key)=>k==='atf'?'221E1C':'01'+hex(pids[k][0]);
 
-// Headers and echoes are disabled during initialization. Ignore incomplete replies.
-function payload(reply:string,prefix:string){
- return reply.toUpperCase().split(/[\r\n>]/).map(line=>line.replace(/\s/g,'').replace(/^SEARCHING\.{3}/,''))
-  .filter(line=>line.startsWith(prefix)&&/^(?:[0-9A-F]{2})+$/.test(line))
-  .map(line=>(line.slice(prefix.length).match(/../g)??[]).map(pair=>parseInt(pair,16)));
+// Current live PIDs all fit in one frame. Validate the response boundary,
+// PCI length and echoed service/PID before interpreting any data bytes.
+function frames(reply:string,prefix:string,size:number){
+ const frames:{source:string;data:string;pci:boolean}[]=[];
+ const bytes=prefix.length/2+size;
+ reply.toUpperCase().split(/[\r\n>]/).forEach(raw=>{
+  let line=raw.replace(/[\s:]/g,'').replace(/^(?:SEARCHING\.{3}|BUSINIT\.{3}OK)/,'');
+  if(!/^[A-F0-9]+$/.test(line))return;
+  let source='';
+  const can=/^(7E[89A-F]|18DAF1[0-9A-F]{2})/.exec(line);
+  const legacy=/^(?:486B|416B|[89A-C][0-9A-F]F1)([0-9A-F]{2})/.exec(line);
+  if(can){
+   source=can[1];
+   line=line.slice(source.length);
+   // Some adapters print the CAN data length in addition to the PCI byte.
+   if(line.length%2&&parseInt(line[0],16)===(line.length-1)/2)line=line.slice(1);
+   if(line.startsWith('08')&&line.length===18)line=line.slice(2);
+   if(line.length>16)return;
+  }else if(legacy){
+   source=legacy[1];
+   line=line.slice(6);
+   if(line.length!==bytes*2&&line.length!==bytes*2+2)return;
+  }
+  if(line.length%2)return;
+  const pci=!legacy&&line.startsWith(hex(bytes));
+  if(pci)line=line.slice(2);
+  if(!line.startsWith(prefix)||line.length<bytes*2||line.length>16)return;
+  frames.push({source,data:line.slice(prefix.length,bytes*2),pci});
+ });
+ return frames;
 }
-export function decode(key:Key,reply:string){
+export type Sources=Partial<Record<Key,string>>;
+export function decode(key:Key,reply:string,sources?:Sources){
  const [id,n,read]=pids[key];
  if(key==='atf'){
-  // Mazda TCM only. Require one 5-byte positive reply with the expected CAN ID and DID.
-  const frame=/^7E905621E1C([0-9A-F]{2})([0-9A-F]{2})(?:[0-9A-F]{2}){0,2}$/.exec(
-    reply.trim().toUpperCase().replace(/[ \t]/g,''));
-  if(!frame)return null;
-  const value=read(parseInt(frame[1],16),parseInt(frame[2],16));
+  // Only accept the addressed TCM, never a different ECU's copy of the DID.
+  const matches=frames(reply,'621E1C',2).filter(f=>f.source==='7E9'&&f.pci);
+  if(matches.length!==1)return null;
+  const data=matches[0].data;
+  const value=read(parseInt(data.slice(0,2),16),parseInt(data.slice(2),16));
   return value>=-40&&value<=215?value:null;
  }
- const bytes=payload(reply,'41'+hex(id)).find(row=>row.length>=n);
- return bytes?Number(read(bytes[0],bytes[1]).toFixed(3)):null;
+ const replies=frames(reply,'41'+hex(id),n);
+ const pinned=sources?.[key];
+ // Keep a stable responder per signal across reversed reply order or a missing ECU.
+ const source=pinned??replies.map(r=>r.source).filter(Boolean).sort()[0]??'';
+ const matches=replies.filter(r=>r.source===source);
+ if(!matches.length||matches.some(r=>r.data!==matches[0].data))return null;
+ if(sources&&source)sources[key]=source;
+ const data=matches[0].data;
+ return Number(read(parseInt(data.slice(0,2),16),parseInt(data.slice(2),16)).toFixed(3));
 }
-export async function readMazdaAtf(send:Send){
+export async function readMazdaAtf(send:Send,headers=false){
  // Only 11-bit ISO 15765-4 at 500 kbit/s. Never send the OEM request by broadcast.
  if(!/^A?6$/i.test((await send('ATDPN')).trim()))return null;
  const ok=async(cmd:string)=>(await send(cmd)).trim().toUpperCase()==='OK';
@@ -60,29 +93,120 @@ export async function readMazdaAtf(send:Send){
   return decode('atf',await send(command('atf')));
  }finally{
   const restored=await ok('ATSH7DF');
-  if(!await ok('ATH0')||!restored)throw Error('unsupported');
+  if(!await ok(headers?'ATH1':'ATH0')||!restored)throw Error('unsupported');
  }
 }
-export const initialize=['ATZ','ATE0','ATL0','ATH0','ATSP0'];
-export function scanPage(supported:Set<number>,base:number,reply:string){
- payload(reply,'41'+hex(base)).forEach(row=>{
-  if(row.length<4)return;
-  for(let bit=0;bit<32;bit++)if(row[bit>>3]&(128>>(bit%8)))supported.add(base+bit+1);
- });
+// The async browser and synchronous Android service advance the same discovery
+// sequence. Probe only read-only standard PIDs if a capability page is broken.
+export function discovery(){
+ const queue=['ATZ','ATE0','ATL0','ATH1','ATAT1','ATSP0','0100'];
+ const ids=new Set<number>();
+ let headers=true;
+ const attempts:Record<string,number>={};
+ const probes:Record<string,Key>={};
+ function probe(from:number,to:number){
+  keys.forEach(key=>{
+   const id=pids[key][0];
+   if(id>from&&id<=to&&!ids.has(id)){
+    probes[command(key)]=key;
+    queue.push(command(key));
+   }
+  });
+ }
+ function receive(cmd:string,reply:string){
+  if(cmd==='ATH0')headers=false;
+  if(cmd==='ATH1'&&reply.includes('?'))headers=false;
+  if(!cmd.startsWith('01'))return;
+  const probeKey=probes[cmd];
+  if(probeKey){
+   if(decode(probeKey,reply)!=null)ids.add(pids[probeKey][0]);
+   return;
+  }
+  const base=parseInt(cmd.slice(2),16);
+  const rows=frames(reply,'41'+hex(base),4);
+  if(!rows.length){
+   if(!attempts[cmd]){
+    attempts[cmd]=1;
+    if(base===0)queue.push('ATH0');
+    queue.push(cmd);
+   }else if(base===0){
+    // Verify a responding ECU before spending time on a full direct scan.
+    queue.push('010C','010D','0105');
+    probes['010C']='rpm';probes['010D']='speed';probes['0105']='coolant';
+    direct=true;
+   }else probe(base,96);
+   return;
+  }
+  rows.forEach(({data})=>{
+   const bitmap=parseInt(data,16);
+   for(let bit=0;bit<32;bit++)if(bitmap&(1<<(31-bit)))ids.add(base+bit+1);
+  });
+  if(base<64&&ids.has(base+32))queue.push('01'+hex(base+32));
+ }
+ let direct=false,checkedEmpty=false;
+ function next(){
+  if(!queue.length&&!checkedEmpty&&!direct&&!keys.some(k=>ids.has(pids[k][0]))){
+   checkedEmpty=true;
+   direct=true;
+   probe(4,5);probe(11,13);
+  }
+  if(direct&&!queue.length&&ids.size){
+   direct=false;
+   probe(0,96);
+  }
+  return queue.shift();
+ }
+ function result(){
+  const supported=keys.filter(k=>k!=='atf'&&ids.has(pids[k][0]));
+  if(!supported.length)throw Error('noECU');
+  return {supported,headers};
+ }
+ return {next,receive,result};
 }
-export function supportedKeys(supported:Set<number>){
- const found=keys.filter(k=>k!=='atf'&&supported.has(pids[k][0]));
- if(!found.length)throw Error('noECU');
- return found;
+export async function detect(send:Send){
+ const scan=discovery();
+ for(let cmd=scan.next();cmd;cmd=scan.next())scan.receive(cmd,await send(cmd));
+ return scan.result();
 }
 export async function discover(send:Send){
- for(const cmd of initialize)await send(cmd);
- const supported=new Set<number>();
- for(const base of [0,32,64]){
-  if(base&&!supported.has(base))break;
-  scanPage(supported,base,await send('01'+hex(base)));
+ return (await detect(send)).supported;
+}
+
+// Always sample speed before rate. With a large PID set, spread slower metrics
+// across rounds. Repeatedly absent sensors cannot block the others forever.
+export function pollPlan(supported:Key[]){
+ const priority:Key[]=['rpm','load','coolant','speed','fuelRate','fuel','voltage','oil'];
+ const active=supported.slice();
+ const unlisted=priority.filter(k=>!active.includes(k));
+ const sources:Sources={};
+ const failures:Partial<Record<Key,number>>={},retry:Partial<Record<Key,number>>={};
+ let round=0,misses=0,live=false;
+ function cycle(now:number){
+  const fast=priority.filter(k=>active.includes(k));
+  const slow=active.filter(k=>!priority.includes(k));
+  const list=fast.concat(slow.filter((_,i)=>active.length<=12||i%2===round%2));
+  round++;
+  const due=list.filter(k=>(retry[k]??0)<=now);
+  if(!due.length)due.push(active.find(k=>(retry[k]??0)<=now)??active[0]);
+  // A few ECUs omit a working standard PID from the advertised bitmap.
+  // Only try one missing dashboard PID per pass, once per connection.
+  if(live&&round>2&&unlisted.length)due.push(unlisted.shift()!);
+  return due;
  }
- return supportedKeys(supported);
+ function read(key:Key,reply:string,now:number){
+  const value=decode(key,reply,sources);
+  if(value!=null){
+   live=true;
+   if(!active.includes(key))active.push(key);
+   misses=0;failures[key]=0;retry[key]=0;
+  }else if(active.includes(key)){
+   const count=failures[key]=(failures[key]??0)+1;
+   if(count>=2)retry[key]=now+Math.min(30000,1000*2**Math.min(5,count-2));
+   if(++misses>=active.length*2)throw Error('noECU');
+  }
+  return value;
+ }
+ return {cycle,read,active};
 }
 export function at(rows:Reading[],utcMs:number){
  const values:Partial<Record<Key,number>>={};

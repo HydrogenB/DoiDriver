@@ -41,6 +41,8 @@ internal class ObdSession(val device: JSONObject, @Volatile var mazda: Boolean, 
         stream = UUID.randomUUID().toString()
     }
     @Synchronized fun publish(row: JSONObject) {
+        row.optJSONArray("supported")?.let { supported = it }
+        row.remove("supported")
         row.optJSONObject("fuel")?.let { fuel = it }
         row.remove("fuel")
         row.put("seq",++seq)
@@ -129,7 +131,7 @@ class ObdService : Service() {
     private fun runSession(s: ObdSession) {
         val wake = getSystemService(PowerManager::class.java).newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK,"DoiDriver:OBD").apply { setReferenceCounted(false) }
-        val commands = Regex("AT(Z|E0|L0|H0|H1|SP0|DPN|SH7E1|SH7DF)|01[0-9A-F]{2}|221E1C")
+        val commands = Regex("AT(Z|E0|L0|H0|H1|AT1|SP0|DPN|SH7E1|SH7DF)|01[0-9A-F]{2}|221E1C")
         Rhino.enter().use { js ->
             js.languageVersion = Rhino.VERSION_ES6
             js.setInterpretedMode(true)

@@ -29,7 +29,7 @@ export function channel(){
  const bind=(write:(bytes:Uint8Array)=>Promise<void>):Send=>cmd=>new Promise((resolve,reject)=>{
   if(pending)return reject(Error('busy'));
   buffer='';
-  const timer=setTimeout(lost,12000);
+  const timer=setTimeout(lost,cmd==='0100'?20000:12000);
   pending={ok:s=>{clearTimeout(timer);resolve(s);},fail:e=>{clearTimeout(timer);reject(e);}};
   write(new TextEncoder().encode(cmd+'\r')).catch(lost);
  });

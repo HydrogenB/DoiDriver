@@ -38,12 +38,12 @@ private class Classic(device: BluetoothDevice) : ObdTransport {
         createRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"))
     }
     private val timer = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
-    private fun <T> timed(block: () -> T): T {
-        val timeout = timer.schedule({ runCatching { socket.close() }; Unit }, 12, SECONDS)
+    private fun <T> timed(seconds: Long = 12, block: () -> T): T {
+        val timeout = timer.schedule({ runCatching { socket.close() }; Unit }, seconds, SECONDS)
         return try { block() } finally { timeout.cancel(false) }
     }
     override fun connect() = timed { socket.connect() }
-    override fun query(command: String) = timed {
+    override fun query(command: String) = timed(if (command=="0100") 20L else 12L) {
         socket.outputStream.write((command + "\r").toByteArray(Charsets.US_ASCII))
         val input = socket.inputStream
         val reply = StringBuilder()
@@ -102,7 +102,7 @@ private class LowEnergy(app: Context, adapter: BluetoothAdapter, address: String
     override fun query(command: String): String {
         val mode = if (tx.properties and Gatt.PROPERTY_WRITE != 0) Gatt.WRITE_TYPE_DEFAULT
                    else Gatt.WRITE_TYPE_NO_RESPONSE
-        val end = System.nanoTime() + SECONDS.toNanos(12)
+        val end = System.nanoTime() + SECONDS.toNanos(if (command=="0100") 20L else 12L)
         await { device.write(service,tx.uuid,bytesToString((command+"\r").toByteArray()),mode,12000L,it) }
         val reply = StringBuilder()
         while (reply.length < 4096) {

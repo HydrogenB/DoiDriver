@@ -1,7 +1,7 @@
 import {nativeObd,nativeSamples,type NativeStatus} from './android';
 import {locale} from '../i18n';
 import {open,chooseBle,type Device,type Link} from './link';
-import {addRate,emptyFuel,insights,type FuelTotal,command,decode,discover,readMazdaAtf,type Key,type Reading} from './protocol';
+import {addRate,emptyFuel,insights,type FuelTotal,command,detect,pollPlan,readMazdaAtf,type Key,type Reading} from './protocol';
 import {append,recordedFuel} from './store';
 import {addSignal,isTemperature,type SignalHistory} from './signals';
 
@@ -195,22 +195,22 @@ export async function connect(device?:Device,viaSerial=false,recovery=false){
   const d=link.device;
   emit({status:'checking',device:d});
   const send=async(cmd:string)=>{
-   if(!/^(AT(Z|E0|L0|H0|H1|SP0|DPN|SH7E1|SH7DF)|01[0-9A-F]{2}|221E1C)$/.test(cmd))throw Error('unsupported');
+   if(!/^(AT(Z|E0|L0|H0|H1|AT1|SP0|DPN|SH7E1|SH7DF)|01[0-9A-F]{2}|221E1C)$/.test(cmd))throw Error('unsupported');
    if(gen!==epoch)throw Error('cancel');
    return link!.send(cmd);
   };
-  const supported=await discover(send);
+  const {supported,headers}=await detect(send);
   if(gen!==epoch)return;
   const polling:Key[]=[...supported,'atf'];
   const mazda=d.kind!=='serial'&&load<boolean>(atfSetting(d),false)===true;
   nextAtf=0;
-  let misses=0;
+  const plan=pollPlan(supported);
   while(gen===epoch){
-   for(const key of polling){
+   for(const key of plan.cycle(Date.now()).concat('atf')){
     if(gen!==epoch)return;
     if(key==='atf'&&(!live||!state.supported.includes('atf')||Date.now()<nextAtf))continue;
     const start=trip;
-    const value=key==='atf'?await readMazdaAtf(send):decode(key,await send(command(key)));
+    const value=key==='atf'?await readMazdaAtf(send,headers):plan.read(key,await send(command(key)),Date.now());
     if(gen!==epoch)return;
     if(value===null&&isTemperature(key)&&state.values[key]){
      emit({values:{...state.values,[key]:undefined},signals:{...state.signals,[key]:[]}});
@@ -221,8 +221,8 @@ export async function connect(device?:Device,viaSerial=false,recovery=false){
      if(value===null)continue;
     }
     if(value!==null){
-     if(key!=='atf')misses=0;
      const row={key,value,utcMs:Date.now()};
+     if(live&&!state.supported.includes(key))emit({supported:[...state.supported,key]});
      if(!live){
       live=true;
       const sameConnection=recovery&&connectionDevice?.id===d.id&&connectionDevice.kind===d.kind;
@@ -253,7 +253,6 @@ export async function connect(device?:Device,viaSerial=false,recovery=false){
        if(start===trip&&gen===epoch)emit({tripFuel:{...state.tripFuel,last:undefined}});
       });
      }
-     if(++misses>=supported.length*2)throw Error('noECU');
     }
     await new Promise(resolve=>setTimeout(resolve,90));
    }
