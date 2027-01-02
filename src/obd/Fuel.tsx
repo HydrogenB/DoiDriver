@@ -1,7 +1,7 @@
 import {useState,type ReactNode} from 'react';
 import {locale} from '../i18n';
 import {tripTime} from '../media/story';
-import {economy,fuelStats,type FuelTotal} from './protocol';
+import {economy,fuelStats,fuelForDisplay,type FuelTotal} from './protocol';
 import {TileGrid,type Card,type TileLayout} from './TileGrid';
 import {load,save} from './session';
 
@@ -13,6 +13,15 @@ type Props={id:string,total:FuelTotal,level?:number,rate:boolean,history?:boolea
 export function useFuelSettings(id:string,history=false){
  const key='fuel-'+id;
  const [editing,setEditing]=useState<{id:string;price:string;tank:string;baseline:string}>();
+ const [choice,choose]=useState<{id:string;enabled:boolean}>();
+ const gasKey='petrol-trip-'+id;
+ const gasoline=choice?.id===id?choice.enabled:!!id&&load<boolean>(gasKey,false);
+ const confirmGasoline=<label>{l('รถเบนซิน · ประมาณจากมวลอากาศ (MAF)','Gasoline · Estimate from air flow (MAF)')}
+  <input type="checkbox" checked={!!gasoline} onChange={e=>{
+   const enabled=e.target.checked;
+   if(id)save(gasKey,enabled);
+   choose({id,enabled});
+  }}/></label>;
  const defaults={price:load('price',''),tank:load('tank',''),baseline:load('baseline','')};
  const settings=editing?.id===id?editing:id?{...defaults,...load(key,{})}:defaults;
  function field(name:'price'|'tank'|'baseline',title:string){
@@ -26,31 +35,35 @@ export function useFuelSettings(id:string,history=false){
     setEditing({id,...next});
    }}/></label>;
  }
- return {...settings,field};
+ return {...settings,field,gasoline,confirmGasoline};
 }
-export function Fuel({id,total,level,rate,history,configuration}:Props & {
+export function Fuel({id,total:raw,level,rate,history,configuration}:Props & {
  configuration:ReturnType<typeof useFuelSettings>;
 }){
  const {price,tank,baseline,field}=configuration;
+ const total=fuelForDisplay(raw,configuration.gasoline,+baseline);
  const litres=total.litres;
  const {cost,left}=fuelStats(litres,level,Number(price),Number(tank));
  const stats=economy(total,level,+price,+tank,+baseline);
- if(!rate&&level==null&&litres==null)return null;
+ if(!rate&&level==null&&litres==null&&!raw.distance)return null;
  const measured=litres!=null||level!=null;
  return <section className="obd-fuel">
+  {total.source==='baseline'&&<small>{l('ประมาณจากระยะทาง OBD และ กม./ลิตรที่กรอก','Estimate from OBD distance and entered km/L')}</small>}
+  {raw.source==='maf'&&!raw.fuelType&&configuration.confirmGasoline}
+  {total.source==='maf'&&<small>{l('ประมาณจาก MAF สำหรับเบนซิน · อาจคลาดเคลื่อนตามส่วนผสมเชื้อเพลิงและช่วงตัดน้ำมัน','Gasoline MAF estimate · Blend and fuel cut affect accuracy')}</small>}
   {measured&&<>
    <small>{history?l('ทั้งทริป','Trip'):id?l('ทริปนี้','This trip'):l('ตั้งแต่เชื่อมต่อ','Since connection')}
     {litres!=null&&<> · {l('ช่วงที่อ่านอัตราสิ้นเปลืองได้','Fuel-rate coverage')} {tripTime(total.coverage)}</>}
    </small>
    <dl className="obd-grid">
     {litres!=null&&<div><dt>{l('ใช้ไป','Used')}</dt><dd>{litres.toFixed(2)} <small>{l('ลิตร','L')}</small></dd></div>}
-    {level!=null&&<div><dt>{history?l('เหลือล่าสุด','Last level'):l('คงเหลือ','Remaining')}</dt>
+    {level!=null&&<div><dt>{history?l('เหลือ · กรอง 30 วิ.','Level · 30 s filter'):l('คงเหลือ','Remaining')}</dt>
       <dd>{left==null?<small>{l('ตั้งค่าความจุถัง','Set tank size')}</small>:<FuelAmount left={left}/>}</dd></div>}
     {cost!=null&&<div><dt>{l('ค่าน้ำมันโดยประมาณ','Estimated fuel cost')}</dt><dd>฿{cost.toFixed(2)}</dd></div>}
    </dl>
    {+price>0&&<small>{l('ราคาที่กรอก','Entered price')} · {(+price).toFixed(2)} {l('บาท/ลิตร','THB/L')}</small>}
    {stats.kmPerLitre!=null&&<small className="fuel-basis">
-    {stats.measured?l('เฉลี่ยจาก OBD','OBD average'):l('ค่าเฉลี่ยที่กรอก','Entered average')} · {stats.kmPerLitre.toFixed(1)} {l('กม./ลิตร','km/L')}
+    {stats.measured?total.source==='maf'?l('เฉลี่ยโดยประมาณ','Est. average'):l('เฉลี่ยจาก OBD','OBD average'):l('ค่าเฉลี่ยที่กรอก','Entered average')} · {stats.kmPerLitre.toFixed(1)} {l('กม./ลิตร','km/L')}
     {stats.perKm!=null&&<> · {stats.perKm.toFixed(2)} {l('บาท/กม.','THB/km')}</>}
     {stats.range!=null&&<> · {history?l('จากระดับล่าสุด','At last reading'):l('วิ่งได้อีก','Range')} ≈{stats.range.toLocaleString(locale)} {l('กม.','km')}</>}
    </small>}
@@ -66,23 +79,25 @@ export function Fuel({id,total,level,rate,history,configuration}:Props & {
 
 export type LiveFuel={
  stats:ReturnType<typeof economy>;price:number;tank:number;total:FuelTotal;trip:boolean;
- rate?:number;hasRate:boolean;level?:number;scope:ReactNode;
+ age?:string;rateAge?:string;rate?:number;hasRate:boolean;level?:number;scope:ReactNode;
 };
 export function FuelOverview({data,layout,open,hasLevel}:{
  data:LiveFuel;layout:TileLayout;open:boolean;hasLevel:boolean;
 }){
- const {total,trip,tank,price,level,rate,hasRate,scope,stats:{left,range,kmPerLitre,perKm,measured}}=data;
+ const {total,trip,tank,price,level,rate,hasRate,scope,age,rateAge,stats:{left,range,kmPerLitre,perKm,measured}}=data;
  const {cost}=fuelStats(total.litres,level,price,tank);
  const period=trip?l('ทริปนี้','This trip'):l('ตั้งแต่เชื่อมต่อ','Since connection');
  const primary:Card[]=[],secondary:Card[]=[];
  if(hasLevel){
-  primary.push({id:'range',title:l('วิ่งได้อีกประมาณ','Est. range'),content:<>
+  primary.push({id:'range',trend:age?'missing':undefined,title:l('วิ่งได้อีกประมาณ','Est. range'),content:<>
     <strong>{range==null?'—':<>{range.toLocaleString(locale)} <small>{l('กม.','km')}</small></>}</strong>
+    {age&&<span>{age}</span>}
     {range==null&&left!=null&&<span>{hasRate?l('รอค่าเฉลี่ย','Collecting data'):l('ตั้งค่า กม./ลิตร','Set km/L')}</span>}
    </>},
-   {id:'fuel',title:l('น้ำมันคงเหลือ','Fuel left'),tone:level!=null&&level<25?'amber':undefined,content:<>
+   {id:'fuel',title:l('น้ำมันคงเหลือ','Fuel left'),trend:age?'missing':undefined,tone:!age&&level!=null&&level<25?'amber':undefined,content:<>
     <strong><FuelAmount left={left}/></strong>
-    {left==null&&<span>{level==null?l('รอข้อมูล','Waiting'):l('ตั้งค่าความจุถัง','Set tank size')}</span>}
+    {age&&<span>{age}</span>}
+    {left==null&&level!=null&&<span>{l('ตั้งค่าความจุถัง','Set tank size')}</span>}
    </>});
  }
  if(kmPerLitre!=null||hasRate)secondary.push({
@@ -100,6 +115,9 @@ export function FuelOverview({data,layout,open,hasLevel}:{
   {level!=null&&left!=null&&<meter className="obd-tank-meter" min={0} max={tank} value={left} data-low={level<25}
    aria-label={l('น้ำมันคงเหลือ','Fuel level')} aria-valuetext={'≈'+left.toFixed(1)+' '+l('ลิตร','L')}/>}
   <TileGrid {...layout} cards={secondary} className="fuel-spend"/>
+  {(total.source==='maf'||total.source==='baseline'||rateAge)&&<small className="fuel-basis">
+    {[total.source==='baseline'?l('≈ จาก กม./ลิตรที่กรอก','≈ Entered km/L'):total.source==='maf'?l('≈ ประมาณจาก MAF · เบนซิน','≈ MAF estimate · Gasoline'):'',rateAge].filter(Boolean).join(' · ')}
+  </small>}
   {open&&<div className="obd-fuel">
    {scope}
    <small>{period}{total.litres!=null&&<> · {l('ช่วงที่อ่านอัตราสิ้นเปลืองได้','Fuel-rate coverage')} {tripTime(total.coverage)}</>}</small>

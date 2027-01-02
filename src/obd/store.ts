@@ -28,7 +28,7 @@ export async function append(id:string,rows:Reading[],replace=false){
 export async function recordedFuel(id:string){
  const d=await db();
  const rows:Reading[]=await d.getAllFromIndex('samples','trip',id);
- return rows.filter(r=>r.key==='fuelRate'||r.key==='speed').sort((a,b)=>a.utcMs-b.utcMs);
+ return rows.filter(r=>r.key==='fuelRate'||r.key==='speed'||r.key==='maf'||r.key==='fuelType').sort((a,b)=>a.utcMs-b.utcMs);
 }
 export async function enrich(trip:TripSnapshot){
  const d=await db();

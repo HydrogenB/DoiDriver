@@ -15,7 +15,7 @@ internal class ObdTrace(private val context: Context, private val session: ObdSe
     private fun entry(type: String) = JSONObject()
         .put("event",type).put("utcMs",System.currentTimeMillis())
         .put("elapsedMs",SystemClock.elapsedRealtime()).put("connection",attempt)
-        .put("transport",session.device.optString("kind")).put("mazdaAtf",session.mazda)
+        .put("transport",session.device.optString("kind")).put("atfProfile",session.profile)
 
     private fun write(trip: String, row: JSONObject) {
         if (Recording.tripId != trip) return

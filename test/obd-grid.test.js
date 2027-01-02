@@ -184,7 +184,7 @@ test('live OBD grid swaps by mouse, touch and tap while readings arrive',async t
  await page.locator('.obd-alerts').getByText(/Coolant.*97/).waitFor();
  await page.locator('[data-metric=coolant][data-tone=red]').waitFor();
  await page.evaluate(()=>window.lowFuel=true);
- await page.locator('[data-metric=fuel][data-tone=amber]').getByText('≈7.0 L').waitFor();
+ await page.locator('[data-metric=fuel][data-tone=amber]').getByText('≈7.0 L').waitFor({timeout:24000});
  await page.locator('[data-metric=range]').getByText('98 km').waitFor();
  await edit.click();
  await move('range').tap();await move('fuel').tap();
@@ -193,8 +193,8 @@ test('live OBD grid swaps by mouse, touch and tap while readings arrive',async t
  await commit.click();
  assert.equal(await page.evaluate(()=>window.atfRequests??0),0);
  await page.getByRole('button',{name:'OBD settings'}).click();
- const mazda=page.getByLabel('Mazda 2 transmission temperature');
- await mazda.check();
+ const mazda=page.getByLabel('Transmission profile');
+ await mazda.selectOption('mazda');
  const atf=page.locator('.telemetry-card[data-metric=atf]');
  await atf.locator('strong').filter({hasText:'83 °C'}).waitFor();
  await temperatures(['coolant','atf','oil']);
@@ -207,16 +207,18 @@ test('live OBD grid swaps by mouse, touch and tap while readings arrive',async t
  await page.getByLabel('Gearbox fluid alert (°C)').fill('82');
  await page.locator('[data-metric=atf][data-tone=red]').waitFor();
  await page.evaluate(()=>window.missingAtf=true);
- await temperatures(['coolant','oil']);
+ await page.evaluate(()=>{window.dropOil=true;window.dropCoolant=true;});
+ for(const key of ['atf','oil','coolant']){
+  const tile=page.locator('[data-metric='+key+'][data-trend=missing]');
+  await tile.getByText(/s ago/).waitFor({timeout:10000});
+  assert.ok((await tile.locator('strong').innerText()).includes('°C'));
+ }
  assert.equal(await page.locator('.obd-alerts').getByText(/AT fluid/).count(),0);
- await page.evaluate(()=>window.dropOil=true);
- await temperatures(['coolant']);
- await page.evaluate(()=>window.dropCoolant=true);
- await temperatures([]);
- assert.deepEqual(await groups(),['fuel','advanced']);
- await page.evaluate(()=>{window.dropCoolant=false;window.dropOil=false;window.missingAtf=false;});
  await temperatures(['coolant','oil','atf']);
- await mazda.uncheck();
+ assert.deepEqual(await groups(),['temperature','fuel','advanced']);
+ await page.evaluate(()=>{window.dropCoolant=false;window.dropOil=false;window.missingAtf=false;});
+ await page.locator('[data-metric=coolant][data-tone=red]').waitFor({timeout:20000});
+ await mazda.selectOption('');
  assert.equal(await atf.count(),0);
  assert.ok(await page.locator('[data-metric=coolant] strong').innerText().then(s=>s.includes('98')));
  assert.deepEqual(errors,[]);

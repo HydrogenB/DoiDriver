@@ -1,12 +1,13 @@
+import {profiles as gearboxProfiles} from './transmission';
 import {useEffect,useState,useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
 import {FuelAmount,useFuelSettings} from './Fuel';
-import {LiveSignals} from './LiveSignals';
+import {LiveSignals,ageLabel} from './LiveSignals';
 import {Icon} from '../Icon';
 import {locale} from '../i18n';
 import {android,canBle,canSerial,paired,type Device} from './link';
-import {economy,pids,remainingLitres,type Key} from './protocol';
-import {connect,disconnect,enableMazdaAtf,lastDevice,load,profiles,save,snapshot,subscribe} from './session';
+import {economy,filteredLevel,fuelForDisplay,gasolineRate,pids,remainingLitres,type Key} from './protocol';
+import {connect,disconnect,selectTransmission,lastDevice,load,profiles,save,snapshot,subscribe} from './session';
 import {groupOrder,signalKeys,staleMs,temperatures,tileOrder} from './signals';
 const l=(th:string,en:string)=>locale==='th'?th:en;
 export const label=(key:Key)=>pids[key][locale==='th'?4:5];
@@ -38,7 +39,7 @@ export function MapObd(){
  if(k==='fuel'){
   const tank=load('tank','');
   const capacity=state.trip?load('fuel-'+state.trip,{tank}).tank:tank;
-  const left=remainingLitres(value(k),+capacity);
+  const left=remainingLitres(filteredLevel(state.signals.fuel??[]),+capacity);
   return left==null?null:<span className="map-obd">{label(k)} <FuelAmount left={left}/></span>;
  }
  return <span className="map-obd">{label(k)} {number(k,value(k))} {pids[k][3]}</span>;
@@ -74,8 +75,12 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
  const connectionScope=!s.trip||(fuelScope?.trip===s.trip&&fuelScope.scope==='connection');
  const fuelId=connectionScope?'':s.trip;
  const fuel=useFuelSettings(fuelId);
- const total=connectionScope?s.connectionFuel:s.tripFuel;
- const stats=economy(total,value('fuel'),+fuel.price,+fuel.tank,+fuel.baseline);
+ const raw=connectionScope?s.connectionFuel:s.tripFuel;
+ const total=fuelForDisplay({...raw,fuelType:raw.fuelType??s.values.fuelType?.value},fuel.gasoline,+fuel.baseline);
+ const level=filteredLevel(s.signals.fuel??[]);
+ const stats=economy(total,level,+fuel.price,+fuel.tank,+fuel.baseline);
+ const lastUpdate=Math.max(0,...Object.values(s.values).map(r=>r?.utcMs??0));
+ const lastAge=ageLabel(now,lastUpdate||undefined);
  const names=[l('ขึ้นดอย','Mountain'),l('เดินทาง','Touring'),l('สมรรถนะ','Performance'),l('สุขภาพรถ','Health'),l('กำหนดเอง','Custom')];
  const messages={
   idle:l('ยังไม่ได้เชื่อมต่อ','Disconnected'),connecting:l('กำลังเชื่อมหัวอ่าน…','Connecting to adapter…'),
@@ -87,18 +92,19 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
   permission:l('เปิดสิทธิ์ Bluetooth ในการตั้งค่าก่อนเชื่อมใหม่','Allow Bluetooth access in settings, then try again.'),
   error:l('เชื่อมต่อไม่สำเร็จ ตรวจสอบว่า Bluetooth เปิดอยู่และหัวอ่านมีไฟ','Check that Bluetooth is on and the adapter has power.')
  };
- const available=s.supported.filter(k=>value(k)!==undefined);
+ const available=s.supported.filter(k=>k!=='fuelType'&&s.values[k]!=null);
  const selected=(preset==='custom'?custom:presets[preset]??[]).filter(k=>available.includes(k));
  const signals=signalKeys.filter(k=>s.supported.includes(k)&&(preset!=='custom'||custom.includes(k)));
  const ordered=preset==='custom'?selected:[...new Set([...selected,...available])];
  const extra=ordered.filter(k=>k!=='fuelRate'&&!signalKeys.some(id=>id===k));
- const hasRate=s.supported.includes('fuelRate')&&(preset!=='custom'||custom.includes('fuelRate'));
- const hasFuel=signals.includes('fuel')||hasRate||(preset!=='custom'&&(s.connectionFuel.litres!=null||s.tripFuel.litres!=null));
+ const hasRate=(s.supported.includes('fuelRate')||total.source==='maf')&&(preset!=='custom'||custom.includes('fuelRate'));
+ const hasFuel=total.source==='baseline'||signals.includes('fuel')||hasRate||(preset!=='custom'&&(s.connectionFuel.litres!=null||s.tripFuel.litres!=null));
  function metric(k:Key){
-  const n=value(k)!;
+  const n=s.values[k]!.value;
+  const age=ageLabel(now,s.values[k]?.utcMs);
   const runtime=k==='runtime';
   const clock=[Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,'0')).join(':');
-  return <div key={k}><dt>{label(k)}</dt><dd>{runtime?clock:number(k,n)} {!runtime&&<small>{pids[k][3]}</small>}</dd></div>;
+  return <div key={k} style={age?{color:'var(--secondary)'}:undefined}><dt>{label(k)}</dt><dd>{runtime?clock:number(k,n)} {!runtime&&<small>{pids[k][3]}</small>}</dd><small style={{display:'block',minHeight:'1.55em'}}>{age}</small></div>;
  }
  const [aliases,rename]=useState(()=>load<Record<string,string>>('aliases',{}));
  const profile=s.device?s.device.kind+':'+s.device.id:'';
@@ -129,7 +135,7 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
      save('tile-order',draft.tiles);save('group-order',draft.groups);setOrder(draft);setDraft(undefined);
     }}>{l('บันทึก','Save')}</button>
   </aside>:<>
-    <span role="status" data-live={!!available.length}>{available.length?messages.connected:l('รอข้อมูล','Waiting')}</span>
+    <span role="status" data-live={!!available.length&&!lastAge}>{lastAge||messages.connected}</span>
     <button type="button" className="layout-action layout-edit" aria-label={l('แก้ไขหน้าปัด','Edit dashboard')}
      onClick={()=>{
       showSettings(false);setDraft(order);
@@ -150,10 +156,14 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
       {Object.keys(presets).map((id,i)=><option key={id} value={id}>{names[i]}</option>)}
      </select>
     </label>
-    <label className="obd-atf">{l('อ่านอุณหภูมิน้ำมันเกียร์ Mazda 2','Mazda 2 transmission temperature')}
-     <input type="checkbox" checked={s.supported.includes('atf')} onChange={e=>enableMazdaAtf(e.target.checked)}/>
+    <label>{l('รุ่นรถ · อ่านค่าเพิ่มเติม','Transmission profile')}
+     <select value={s.profile??''} onChange={e=>selectTransmission(e.target.value)}>
+      <option value="">{l('ปิด · OBD มาตรฐาน','Off · Standard OBD')}</option>
+      {gearboxProfiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+     </select>
     </label>
-    <small>{l('เฉพาะ Mazda 2 เกียร์อัตโนมัติ ยังไม่ยืนยันกับปี 2018 ปิดก่อนย้ายหัวอ่านไปคันอื่น','Automatic Mazda 2 only. Unverified for 2018. Turn off before moving the adapter to another car.')}</small>
+    <small>{l('เลือกเฉพาะรุ่นเกียร์อัตโนมัติที่ตรงกับรถ ปิดก่อนย้ายหัวอ่าน · * Mazda 2 ปี 2018 ยังต้องทดสอบ','Match the automatic model. Disable before switching cars. * 2018 Mazda 2 unverified.')}</small>
+    {s.profile&&<small>{s.values.atf?l('อ่านน้ำมันเกียร์ได้','Transmission reading received'):l('ยังไม่มีคำตอบที่ใช้ได้ · ดูรายละเอียดใน ZIP','No valid reading yet · See diagnostic ZIP')}</small>}
     {thermal.map(key=><label key={key}>{l('เตือน'+label(key)+'ที่ (°C)',label(key)+' alert (°C)')}
       <input type="number" inputMode="numeric" min="1" max="215" placeholder={l('ปิด','Off')} value={limits[key][profile]??''}
        onChange={e=>{
@@ -167,14 +177,15 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
     {s.device?.kind!=='serial'&&<label>{l('ชื่อรถ','Vehicle name')} <input maxLength={40} value={aliases[profile]||''} placeholder={s.device?.name} onChange={e=>{
       const next={...aliases,[profile]:e.target.value};rename(next);save('aliases',next);
     }}/></label>}
+    {s.supported.includes('maf')&&!s.values.fuelType?.value&&raw.source!=='direct'&&fuel.confirmGasoline}
     {fuel.field('price',l('ราคา (บาท/ลิตร)','Price (THB/L)'))}
     {fuel.field('tank',l('ความจุถัง (ลิตร)','Tank capacity (L)'))}
     {fuel.field('baseline',l('ค่าเฉลี่ยที่กรอก (กม./ลิตร)','Entered average (km/L)'))}
     <small>{l('ใช้ค่าเฉลี่ยที่กรอกจนกว่าจะวัดความเร็วและอัตราใช้น้ำมันคู่กันได้อย่างน้อย 1 กม. และใช้น้ำมัน 0.01 ลิตร ระยะที่เหลือเป็นค่าประมาณตามการขับ',
       'The entered average is used until paired speed and fuel-rate readings cover 1 km and 0.01 L. Range varies with driving.')}</small>
     {s.supported.length>0&&<label>{l('แสดงบนแผนที่','Show on map')} <select value={s.supported.includes(map as Key)?map:''} onChange={e=>{setMap(e.target.value);save('map',e.target.value);}}>
-     <option value="">{l('ปิด','Off')}</option>{s.supported.map(k=><option key={k} value={k}>{label(k)}</option>)}</select></label>}
-    {preset==='custom'&&s.supported.length>0&&<div className="obd-choices">{s.supported.map(k=><label key={k}>
+     <option value="">{l('ปิด','Off')}</option>{s.supported.filter(k=>k!=='fuelType').map(k=><option key={k} value={k}>{label(k)}</option>)}</select></label>}
+    {preset==='custom'&&s.supported.length>0&&<div className="obd-choices">{s.supported.filter(k=>k!=='fuelType').map(k=><label key={k}>
       <input type="checkbox" checked={custom.includes(k)} onChange={e=>{
        const v=e.target.checked?[...custom,k]:custom.filter(it=>it!==k);choose(v);save('custom',v);
       }}/>{label(k)}</label>)}</div>}
@@ -217,7 +228,9 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
     limits={{coolant:+limits.coolant[profile],atf:+limits.atf[profile],oil:+limits.oil[profile]}}
     fuel={hasFuel?{
      stats,price:+fuel.price,tank:+fuel.tank,total,trip:!!fuelId,
-     rate:hasRate?value('fuelRate'):undefined,hasRate,level:signals.includes('fuel')?value('fuel'):undefined,
+     rate:!hasRate?undefined:total.source==='maf'&&value('maf')!=null?gasolineRate(value('maf')!):value('fuelRate'),
+     hasRate,level:signals.includes('fuel')?level:undefined,age:ageLabel(now,s.values.fuel?.utcMs),
+     rateAge:ageLabel(now,total.last?.utcMs),
      scope:s.trip?<div className="obd-scope" role="group" aria-label={l('ช่วงข้อมูลน้ำมัน','Fuel period')}>
        <button type="button" aria-pressed={!connectionScope} onClick={()=>setFuelScope({trip:s.trip,scope:'trip'})}>{l('ทริปนี้','This trip')}</button>
        <button type="button" aria-pressed={connectionScope} onClick={()=>setFuelScope({trip:s.trip,scope:'connection'})}>{l('ตั้งแต่เชื่อมต่อ','Since connection')}</button>

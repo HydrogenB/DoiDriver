@@ -33,7 +33,7 @@ export function DiagnosticExport({trip}:{trip:TripSnapshot}){
   setMessage('');
   try{
    const file=await diagnosticZip(trip,after=>bridge.trace({trip:id,after}),
-    {gps,build:__PREVIEW__,fuel:load('fuel-'+id,{})});
+    {gps,build:__PREVIEW__,gasoline:load('petrol-trip-'+id,false),fuel:load('fuel-'+id,{})});
    if(!alive.current)return;
    if(save){
     const name=await saveDownload(file);

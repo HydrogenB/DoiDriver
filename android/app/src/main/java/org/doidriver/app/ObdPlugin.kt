@@ -38,12 +38,15 @@ class ObdPlugin : Plugin() {
             val kind = requireNotNull(call.getString("kind"))
             require(BluetoothAdapter.checkBluetoothAddress(address) && kind in listOf("classic","ble"))
             val device = JSONObject().put("id",address).put("kind",kind).put("name",call.getString("name") ?: "OBD")
-            val session = ObdSession(device,call.getBoolean("mazda",false)==true,call.getString("language")=="th",
+            val session = ObdSession(device,profile(call),call.getString("language")=="th",
                 call.getBoolean("recover",false)==true)
             ObdService.start(context.applicationContext,session)
             call.resolve()
         } catch (_: Exception) { call.reject("bluetooth") }
     }
+    private fun profile(call: PluginCall) = call.getString("profile").orEmpty().takeIf {
+        it in setOf("mazda","toyota","toyota700","honda","isuzu","isuzu21","nissan")
+    }.orEmpty()
     @PluginMethod fun status(call: PluginCall) {
         val s = ObdService.current
         if (s == null) call.resolve(JSObject().apply { put("status","idle") })
@@ -52,7 +55,7 @@ class ObdPlugin : Plugin() {
     @PluginMethod fun configure(call: PluginCall) {
         val s = ObdService.current
         if (s == null || call.getString("token")!=s.token) return call.reject("lost")
-        s.mazda = call.getBoolean("mazda",false)==true
+        s.profile = profile(call)
         call.resolve()
     }
     @PluginMethod fun stop(call: PluginCall) {

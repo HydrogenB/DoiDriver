@@ -14,6 +14,12 @@ const name=(key:Signal)=>key==='atf'?l('น้ำมันเกียร์','A
 const format=(key:Signal,n:number)=>n.toLocaleString(locale,{maximumFractionDigits:key==='voltage'?1:0});
 const duration=(seconds:number)=>l(`${seconds} วิ.`,`${seconds} s`);
 
+export function ageLabel(now:number,utcMs?:number){
+ if(utcMs==null||now-utcMs<staleMs)return '';
+ const seconds=Math.floor((now-utcMs)/1000);
+ return l('ล่าสุด '+seconds+' วิ. ก่อน',seconds+' s ago');
+}
+
 function chartScale(key:Signal,rows:Reading[]){
  if(key==='load'||key==='throttle')return [0,100];
  const values=rows.map(r=>r.value);
@@ -57,7 +63,7 @@ function Chart({metric,rows,now}:{metric:Signal;rows:Reading[];now:number}){
 
 function interpretation(key:Signal,rows:Reading[],now:number,limits:Props['limits']){
  const latest=rows.at(-1);
- if(!latest||now-latest.utcMs>=staleMs)return {trend:'missing',note:l('รอข้อมูล','Waiting')};
+ if(!latest||now-latest.utcMs>=staleMs)return {trend:'missing',note:''};
  if(key==='load'){
   const load=loadPattern(rows,now);
   return {trend:load.high?'effort':'live',note:load.sustained?l('โหลดสูง ','High ')+duration(load.seconds):''};
@@ -88,20 +94,22 @@ export function LiveSignals({keys,history,now,limits,layout,groups,moveGroup,fue
   if(key==='fuel')continue;
   const rows=visibleSignal(history[key]??[],now);
   const {tone,trend,note}=interpretation(key,rows,now,limits);
-  const latest=trend==='missing'?undefined:rows.at(-1);
+  const latest=history[key]?.at(-1);
+  const age=ageLabel(now,latest?.utcMs);
   if(isTemperature(key)&&!latest)continue;
   const title=name(key);
   if(tone==='red'&&latest&&isTemperature(key)){
    warnings.push({id:key,tone,text:title+' '+format(key,latest.value)+'°C · '+l('ถึงเกณฑ์ที่ตั้งไว้ ','Limit ')+limits[key]+'°C'});
   }
   const card:Card={id:key,title,tone,trend,content:<>
-    <strong>{latest?<>{format(key,latest.value)} <small>{unit(key)}</small></>:'—'}</strong>
-    {latest&&<Chart metric={key} rows={rows} now={now}/>}
+    <strong style={age?{color:'var(--secondary)'}:undefined}>{latest?<>{format(key,latest.value)} <small>{unit(key)}</small></>:'—'}</strong>
+    {age?<span style={{display:'block',height:'clamp(24px,7cqw,34px)',marginTop:4,color:'var(--secondary)'}}>{age}</span>:
+      rows.length>0&&<Chart metric={key} rows={rows} now={now}/>}
     {note&&(tone==='amber'||trend==='effort')&&<span>{note}</span>}
   </>};
   (isTemperature(key)?thermal:advanced).push(card);
  }
- if(fuel?.level!=null&&fuel.level<25)warnings.push({id:'fuel',tone:'amber',text:l('น้ำมันต่ำกว่า ¼ ถัง','Less than ¼ tank left')});
+ if(!fuel?.age&&fuel?.level!=null&&fuel.level<25)warnings.push({id:'fuel',tone:'amber',text:l('น้ำมันต่ำกว่า ¼ ถัง','Less than ¼ tank left')});
  const sorted=layout.order.flatMap(id=>advanced.filter(card=>card.id===id));
  const count=Math.max(0,sorted.length-3)+extra.length+(altitude!=null?1:0);
  const visible=groups.filter(group=>group==='fuel'?!!fuel:group==='temperature'?thermal.length:advanced.length||count);
@@ -109,7 +117,7 @@ export function LiveSignals({keys,history,now,limits,layout,groups,moveGroup,fue
  const expanded=more||!!moveGroup||!advanced.length;
  const toggle=(open:boolean,set:(v:boolean)=>void,label:string)=><button type="button" aria-expanded={open}
   onClick={()=>set(!open)}>{open?l('ย่อข้อมูล −','Less −'):label+' +'}</button>;
- if(!visible.length)return <small>{l('รอข้อมูลจากรถ','Waiting for readings')}</small>;
+ if(!visible.length)return null;
  return <section className="telemetry" aria-label={l('ภาพรวมการขับ','Driving overview')}>
   {warnings.length>0&&<div className="obd-alerts" role="status">
    {warnings.map(w=><div key={w.id} data-tone={w.tone}>{w.text}</div>)}

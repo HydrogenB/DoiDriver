@@ -49,7 +49,11 @@ export async function ungroup(groupId:string|null, tripId:string) {
 
 export async function forgetTrip(id:string){
   await ungroup(null,id);
-  if(typeof window!=='undefined')window.localStorage.removeItem('doi-trip-name:'+id);
+  if(typeof window!=='undefined'){
+    window.localStorage.removeItem('doi-trip-name:'+id);
+    window.localStorage.removeItem('doi-obd-petrol-trip-'+id);
+    window.localStorage.removeItem('doi-obd-fuel-'+id);
+  }
 }
 
 export async function saveTrip(recorder:{

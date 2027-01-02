@@ -4,13 +4,13 @@ import type {Key,Reading,FuelTotal} from './protocol';
 
 export type NativeStatus={
  status:'connecting'|'checking'|'connected'|'lost'|'noECU'|'unsupported'|'permission'|'error';
- token:string;stream:string;cursor:number;device:Device;supported:Key[];mazda:boolean;
- retrying:boolean;storageError:boolean;fuel?:FuelTotal;rows:Array<Omit<Reading,'value'>&{value:number|null}>;
+ token:string;stream:string;cursor:number;device:Device;supported:Key[];profile:string;
+ retrying:boolean;storageError:boolean;fuel?:FuelTotal;rows:Array<Omit<Reading,'value'>&{value:number|null;profile?:string}>;
 };
 type Bridge={
- start(options:Device&{language:string;mazda:boolean;recover:boolean}):Promise<void>;
+ start(options:Device&{language:string;profile:string;recover:boolean}):Promise<void>;
  stop():Promise<void>;
- configure(options:{token:string;mazda:boolean}):Promise<void>;
+ configure(options:{token:string;profile:string}):Promise<void>;
  status(options:{token?:string;after?:number}):Promise<NativeStatus|{status:'idle'}>;
  samples(options:{trip:string;after:number;fuel:boolean}):Promise<{rows:Reading[];cursor:number}>;
  trace(options:{trip:string;after:number}):Promise<{lines:string;cursor:number;count:number}>;

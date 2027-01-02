@@ -1,9 +1,10 @@
+import {profileFor,readTransmission} from './transmission';
 import {nativeObd,nativeSamples,type NativeStatus} from './android';
 import {locale} from '../i18n';
 import {open,chooseBle,type Device,type Link} from './link';
-import {addRate,emptyFuel,insights,type FuelTotal,command,detect,pollPlan,readMazdaAtf,type Key,type Reading} from './protocol';
+import {addFuel,emptyFuel,insights,type FuelTotal,command,detect,pollPlan,type Key,type Reading} from './protocol';
 import {append,recordedFuel} from './store';
-import {addSignal,isTemperature,type SignalHistory} from './signals';
+import {addSignal,type SignalHistory} from './signals';
 
 export function load<T>(key:string,value:T):T{
  try{return JSON.parse(localStorage.getItem('doi-obd-'+key)??'null')??value;}catch{return value;}
@@ -12,7 +13,7 @@ export function save(key:string,value:unknown){
  try{localStorage.setItem('doi-obd-'+key,JSON.stringify(value));}catch{/* Session remains usable without preferences. */}
 }
 type Status='idle'|'connecting'|'checking'|'disconnecting'|'connected'|'lost'|'noECU'|'unsupported'|'permission'|'error';
-type Snapshot={trip:string,tripFuel:FuelTotal,connectionFuel:FuelTotal,status:Status,device?:Device,signals:SignalHistory,
+type Snapshot={profile?:string;trip:string,tripFuel:FuelTotal,connectionFuel:FuelTotal,status:Status,device?:Device,signals:SignalHistory,
  supported:Key[],values:Partial<Record<Key,Reading>>,storageError?:boolean,retrying:boolean};
 let state:Snapshot={trip:'',tripFuel:emptyFuel(),connectionFuel:emptyFuel(),status:'idle',supported:[],values:{},signals:{},retrying:false};
 const listeners=new Set<()=>void>();
@@ -31,7 +32,7 @@ async function syncNativeFuel(id:string){
  let tripFuel=state.tripFuel;
  for(const row of rows){
   if(row.key==='speed')fuelSpeed=row;
-  else if(row.key==='fuelRate')tripFuel=addRate(tripFuel,row,fuelSpeed);
+  tripFuel=addFuel(tripFuel,row,fuelSpeed);
  }
  fuelCursor=cursor;
  emit({tripFuel});
@@ -53,18 +54,21 @@ export function recording(id:string){
 }
 export function profiles(){return load<Device[]>('profiles',[]);}
 export const lastDevice=()=>load<Device|null>('last',null)??profiles()[0];
-const atfSetting=(device:Device)=>'mazda-atf-'+device.kind+':'+device.id;
-let nextAtf=0;
-export function enableMazdaAtf(enabled:boolean){
- if(state.status!=='connected'||!state.device)return;
- if(nativeObd)void nativeObd.configure({token:nativeToken,mazda:enabled}).catch(()=>{void refreshAndroid();});
- // Web Serial has no persistent adapter identity.
- if(state.device.kind!=='serial')save(atfSetting(state.device),enabled);
+const atfSetting=(device:Device)=>'transmission-'+device.kind+':'+device.id;
+function savedProfile(d:Device){
+ if(d.kind==='serial')return '';
+ return profileFor(load<string>(atfSetting(d),''))?.id??'';
+}
+let nextAtf=0,nextOil=0;
+export function selectTransmission(profile:string){
+ if(state.status!=='connected'||!state.device||(profile&&!profileFor(profile)))return;
+ if(nativeObd)void nativeObd.configure({token:nativeToken,profile}).catch(()=>{void refreshAndroid();});
+ if(state.device.kind!=='serial')save(atfSetting(state.device),profile);
  const supported=state.supported.filter(k=>k!=='atf');
  const values={...state.values},signals={...state.signals};
  delete values.atf;delete signals.atf;
- nextAtf=0;
- emit({supported:enabled?[...supported,'atf']:supported,values,signals});
+ nextAtf=0;nextOil=0;
+ emit({profile,supported:profile?[...supported,'atf']:supported,values,signals});
 }
 export async function disconnect(){
  if(state.status==='disconnecting')return;
@@ -95,14 +99,12 @@ function acceptAndroid(s:NativeStatus){
    save('profiles',[d,...profiles().filter(p=>p.id!==d.id||p.kind!==d.kind)].slice(0,12));
    save('last',d);
   }
-  if(!s.mazda){delete values.atf;delete signals.atf;}
+  if(!s.profile||state.profile!==s.profile){delete values.atf;delete signals.atf;}
+  if(state.profile!==s.profile){delete values.oil;delete signals.oil;}
   for(const item of s.rows){
    const {key,value,utcMs}=item;
-   if(key==='atf'&&!s.mazda)continue;
-   if(value===null){
-    if(isTemperature(key)){delete values[key];delete signals[key];}
-    continue;
-   }
+   if(item.profile&&item.profile!==s.profile)continue;
+   if(value===null)continue;
    const row={key,value,utcMs};
    values[key]=row;
    signals=addSignal(signals,row);
@@ -110,7 +112,7 @@ function acceptAndroid(s:NativeStatus){
  }
  nativeToken=s.token;stream=s.stream;nativeCursor=s.cursor;monitor=true;
  emit({values,signals,status:s.status,device:s.device,retrying:s.retrying,
-  supported:live?(s.mazda?[...s.supported,'atf']:s.supported):[],
+  profile:s.profile,supported:live?(s.profile?[...s.supported,'atf']:s.supported):[],
   connectionFuel:s.fuel??emptyFuel(),storageError:state.storageError||s.storageError});
 }
 function scheduleRefresh(){
@@ -168,7 +170,7 @@ export async function connect(device?:Device,viaSerial=false,recovery=false){
   try{
    const d=device??await chooseBle();
    if(gen!==epoch)return;
-   await nativeObd.start({...d,language:locale,mazda:load<boolean>(atfSetting(d),false)===true,recover:recovery});
+   await nativeObd.start({...d,language:locale,profile:savedProfile(d),recover:recovery});
    if(gen!==epoch)return;
    nativeToken='';nativeCursor=0;monitor=true;
    scheduleRefresh();
@@ -195,28 +197,33 @@ export async function connect(device?:Device,viaSerial=false,recovery=false){
   const d=link.device;
   emit({status:'checking',device:d});
   const send=async(cmd:string)=>{
-   if(!/^(AT(Z|E0|L0|H0|H1|AT1|SP0|DPN|SH7E1|SH7DF)|01[0-9A-F]{2}|221E1C)$/.test(cmd))throw Error('unsupported');
+   if(!/^(AT(Z|E0|L0|H0|H1|AT1|SP0|DPN|SH(7E0|7E1|7DF|701|700|7E2|621|DA1DF1|DB33F1))|01[0-9A-F]{2}|22(1310|1E1C|1627|2201|1940|8042|110C))$/.test(cmd))throw Error('unsupported');
    if(gen!==epoch)throw Error('cancel');
    return link!.send(cmd);
   };
   const {supported,headers}=await detect(send);
   if(gen!==epoch)return;
   const polling:Key[]=[...supported,'atf'];
-  const mazda=d.kind!=='serial'&&load<boolean>(atfSetting(d),false)===true;
-  nextAtf=0;
+  const profile=savedProfile(d);
+  nextAtf=0;nextOil=0;
   const plan=pollPlan(supported);
   while(gen===epoch){
-   for(const key of plan.cycle(Date.now()).concat('atf')){
+   const pass=plan.cycle(Date.now(),!!trip);
+   const oil=live&&state.profile==='mazda'&&!plan.active.includes('oil')&&!pass.includes('oil')&&Date.now()>=nextOil;
+   if(oil)pass.push('oil');
+   for(const key of pass.concat('atf')){
     if(gen!==epoch)return;
     if(key==='atf'&&(!live||!state.supported.includes('atf')||Date.now()<nextAtf))continue;
     const start=trip;
-    const value=key==='atf'?await readMazdaAtf(send,headers):plan.read(key,await send(command(key)),Date.now());
+    const selected=state.profile;
+    const value=oil&&key==='oil'?await readTransmission(send,headers,'mazdaOil'):key==='atf'?await readTransmission(send,headers,selected??''):plan.read(key,await send(command(key)),Date.now());
     if(gen!==epoch)return;
-    if(value===null&&isTemperature(key)&&state.values[key]){
-     emit({values:{...state.values,[key]:undefined},signals:{...state.signals,[key]:[]}});
+    if(oil&&key==='oil'){
+     if(selected!==state.profile)continue;
+     nextOil=Date.now()+(value==null?30000:3000);
     }
     if(key==='atf'){
-     if(!state.supported.includes('atf'))continue;
+     if(!state.supported.includes('atf')||state.profile!==selected)continue;
      nextAtf=Date.now()+(value===null?15000:2000);
      if(value===null)continue;
     }
@@ -231,23 +238,23 @@ export async function connect(device?:Device,viaSerial=false,recovery=false){
        save('profiles',[d,...profiles().filter(p=>p.id!==d.id||p.kind!==d.kind)].slice(0,12));
        save('last',d);
       }else save('last',null);
-      emit({status:'connected',supported:mazda?polling:supported,values:{[key]:row},
+      emit({status:'connected',profile,supported:profile?polling:supported,values:{[key]:row},
        connectionFuel:sameConnection?{...state.connectionFuel,last:undefined}:emptyFuel()});
      }
-     if(start&&start===trip&&(key==='fuel'||key==='fuelRate')&&!load('fuel-'+start,null)){
+     if(start&&start===trip&&(key==='speed'||key==='fuel'||key==='fuelRate'||key==='maf')&&!load('fuel-'+start,null)){
       save('fuel-'+start,{price:load('price',''),tank:load('tank',''),baseline:load('baseline','')});
      }
-     if(key==='fuelRate'){
+     if(key==='speed'||key==='fuelRate'||key==='maf'||key==='fuelType'){
       const speed=state.values.speed;
-      emit({connectionFuel:addRate(state.connectionFuel,row,speed)});
+      emit({connectionFuel:addFuel(state.connectionFuel,row,speed)});
       if(start&&start===trip)writes=writes.then(()=>{
-       if(start===trip&&gen===epoch&&state.status==='connected')emit({tripFuel:addRate(state.tripFuel,row,speed)});
+       if(start===trip&&gen===epoch&&state.status==='connected')emit({tripFuel:addFuel(state.tripFuel,row,speed)});
       });
      }
      emit({values:{...state.values,[key]:row},signals:addSignal(state.signals,row)});
      if(start&&start===trip)writes=writes.then(()=>append(start,[row])).catch(()=>emit({storageError:true}));
     }else{
-     if(key==='fuelRate'){
+     if(key==='fuelRate'||(key==='maf'&&state.connectionFuel.source==='maf')){
       emit({connectionFuel:{...state.connectionFuel,last:undefined}});
       writes=writes.then(()=>{
        if(start===trip&&gen===epoch)emit({tripFuel:{...state.tripFuel,last:undefined}});

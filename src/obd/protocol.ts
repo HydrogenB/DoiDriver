@@ -1,3 +1,4 @@
+import {readTransmission} from './transmission';
 type Decoder=(a:number,b:number)=>number;
 const byte:Decoder=a=>a, pct:Decoder=a=>a*100/255,temp:Decoder=a=>a-40;
 const word:Decoder=(a,b)=>a*256+b;
@@ -7,6 +8,7 @@ export const pids={
  coolant:[5,1,temp,'°C','น้ำหล่อเย็น','Coolant'],
  speed:[13,1,byte,'km/h','ความเร็วรถ','Speed'],
  throttle:[17,1,pct,'%','ลิ้นปีกผีเสื้อ','Throttle'],
+ fuelType:[81,1,byte,'','ชนิดเชื้อเพลิง','Fuel type'],
  fuelRate:[94,2,(a,b)=>word(a,b)/20,'L/h','ใช้น้ำมัน','Fuel rate'],
  fuel:[47,1,pct,'%','น้ำมันคงเหลือ','Fuel level'],
  voltage:[66,2,(a,b)=>word(a,b)/1000,'V','แรงดัน ECU','ECU voltage'],
@@ -83,19 +85,7 @@ export function decode(key:Key,reply:string,sources?:Sources){
  const data=matches[0].data;
  return Number(read(parseInt(data.slice(0,2),16),parseInt(data.slice(2),16)).toFixed(3));
 }
-export async function readMazdaAtf(send:Send,headers=false){
- // Only 11-bit ISO 15765-4 at 500 kbit/s. Never send the OEM request by broadcast.
- if(!/^A?6$/i.test((await send('ATDPN')).trim()))return null;
- const ok=async(cmd:string)=>(await send(cmd)).trim().toUpperCase()==='OK';
- if(!await ok('ATH1'))return null;
- try{
-  if(!await ok('ATSH7E1'))return null;
-  return decode('atf',await send(command('atf')));
- }finally{
-  const restored=await ok('ATSH7DF');
-  if(!await ok(headers?'ATH1':'ATH0')||!restored)throw Error('unsupported');
- }
-}
+export function readMazdaAtf(send:Send,headers=false){return readTransmission(send,headers,'mazda');}
 // The async browser and synchronous Android service advance the same discovery
 // sequence. Probe only read-only standard PIDs if a capability page is broken.
 export function discovery(){
@@ -181,16 +171,23 @@ export function pollPlan(supported:Key[]){
  const additional=keys.filter(k=>k!=='atf'&&!priority.includes(k)&&!active.includes(k));
  const sources:Sources={};
  const failures:Partial<Record<Key,number>>={},retry:Partial<Record<Key,number>>={};
- let round=0,misses=0,live=false;
+ const verify=priority.filter(k=>!active.includes(k)&&(k==='fuelRate'||k==='oil'));
+ let round=0,misses=0,live=false,traced=false;
  function cycle(now:number,recording=false){
   const fast=priority.filter(k=>active.includes(k));
-  const slow=active.filter(k=>!priority.includes(k));
+  if(active.includes('maf')&&!active.includes('fuelRate'))fast.splice(fast.indexOf('speed')+1,0,'maf');
+  const slow=active.filter(k=>!fast.includes(k));
   const list=fast.concat(slow.filter((_,i)=>active.length<=12||i%2===round%2));
   round++;
+  if(recording&&!traced&&active.includes('fuelType'))retry.fuelType=0;
   const due=list.filter(k=>(retry[k]??0)<=now);
   if(!due.length)due.push(active.find(k=>(retry[k]??0)<=now)??active[0]);
   // A few ECUs omit a working standard PID from the advertised bitmap.
   // Only try one missing dashboard PID per pass, once per connection.
+  if(recording&&!traced){
+   traced=true;
+   verify.forEach(k=>{if(!active.includes(k)&&!unlisted.includes(k))unlisted.push(k);});
+  }
   if(live&&round>2){
    if(unlisted.length)due.push(unlisted.shift()!);
    // Collect one extra standard dashboard PID per pass while tracing.
@@ -203,7 +200,7 @@ export function pollPlan(supported:Key[]){
   if(value!=null){
    live=true;
    if(!active.includes(key))active.push(key);
-   misses=0;failures[key]=0;retry[key]=0;
+   misses=0;failures[key]=0;retry[key]=key==='fuelType'?now+30000:0;
   }else if(active.includes(key)){
    const count=failures[key]=(failures[key]??0)+1;
    if(count>=2)retry[key]=now+Math.min(30000,1000*2**Math.min(5,count-2));
@@ -220,8 +217,43 @@ export function at(rows:Reading[],utcMs:number){
  for(let i=lo-1;i>=0&&utcMs-rows[i].utcMs<=5000;i--)values[rows[i].key]??=rows[i].value;
  return values;
 }
-export type FuelTotal={litres:number|null,coverage:number,last?:Reading,previousKph?:number,pairedKm:number,pairedLitres:number};
+export type FuelTotal={source?:'direct'|'maf'|'baseline';distance?:FuelTotal;fuelType?:number;days?:Record<string,number>;litres:number|null,coverage:number,last?:Reading,previousKph?:number,pairedKm:number,pairedLitres:number};
 export function emptyFuel():FuelTotal{return {litres:null,coverage:0,pairedKm:0,pairedLitres:0};}
+export const fuelDay=(ms:number)=>Math.floor((ms+7*3600000)/86400000);
+export function fuelDate(day:number){return new Date(day*86400000).toISOString().slice(0,10);}
+// Gasoline model at lambda=1. Keep raw air flow and direct fuel readings distinct.
+export const gasolineRate=(gramsPerSecond:number)=>gramsPerSecond*3600/(14.7*745);
+export function fuelForDisplay(total:FuelTotal,gasoline:boolean,baseline=0):FuelTotal{
+ const usable=total.source!=='maf'||total.fuelType===1||(!total.fuelType&&gasoline);
+ if(usable&&total.litres!=null)return total;
+ const distance=total.distance;
+ if(baseline>0&&Number.isFinite(baseline)&&distance?.litres!=null){
+  const days:Record<string,number>={};
+  for(const day in distance.days)days[day]=distance.days[day]/baseline;
+  return {...emptyFuel(),source:'baseline',litres:distance.litres/baseline,coverage:distance.coverage,days,last:distance.last};
+ }
+ return usable?total:emptyFuel();
+}
+export function addFuel(total:FuelTotal,r:Reading,speed?:Reading,start=-Infinity,end=Infinity):FuelTotal{
+ // The same trapezoidal integration of km/h over hours yields km.
+ if(r.key==='speed')return {...total,distance:addRate(total.distance??emptyFuel(),r,undefined,start,end)};
+ if(r.key==='fuelType')return {...total,fuelType:r.value};
+ if(r.key==='maf'){
+  if(total.source==='direct')return total;
+  return addRate({...total,source:'maf'},{key:'fuelRate',utcMs:r.utcMs,value:gasolineRate(r.value)},speed,start,end);
+ }
+ if(r.key!=='fuelRate')return total;
+ // Never sum two estimates of the same interval. Direct rate wins for the trip.
+ const raw=total.source==='maf'?{...emptyFuel(),fuelType:total.fuelType,distance:total.distance}:total;
+ return addRate({...raw,source:'direct'},r,speed,start,end);
+}
+export function filteredLevel(rows:readonly Reading[]){
+ const last=rows.at(-1);
+ if(!last)return undefined;
+ const recent=rows.filter(r=>last.utcMs-r.utcMs<=30000).map(r=>r.value).sort((a,b)=>a-b);
+ const mid=recent.length>>1;
+ return recent.length%2?recent[mid]:(recent[mid]+recent[mid-1])/2;
+}
 export function addRate(total:FuelTotal,row:Reading,speed?:Reading,start=-Infinity,end=Infinity):FuelTotal{
  const prev=total.last;
  if(!Number.isFinite(row.value)||row.value<0)return {...total,last:undefined};
@@ -231,9 +263,14 @@ export function addRate(total:FuelTotal,row:Reading,speed?:Reading,start=-Infini
  const next={...total,last:row,previousKph:kph};
  if(!prev)return next;
  const dt=row.utcMs-prev.utcMs,a=Math.max(start,prev.utcMs),b=Math.min(end,row.utcMs);
- if(dt<=0||dt>5000||b<=a)return next;
+ if(dt<=0||dt>(total.source==="maf"?8000:5000)||b<=a)return next;
  const integral=(from:number,to:number)=>(from+(to-from)*((a-prev.utcMs)+(b-prev.utcMs))/(2*dt))*(b-a)/3600000;
  const litres=integral(prev.value,row.value);
+ const day=fuelDay(a),midnight=(day+1)*86400000-7*3600000;
+ const before=b<=midnight?litres:(prev.value+(row.value-prev.value)*((a-prev.utcMs)+(midnight-prev.utcMs))/(2*dt))*(midnight-a)/3600000;
+ next.days={...total.days};
+ next.days[day]=(total.days?.[day]??0)+before;
+ if(b>midnight)next.days[day+1]=(total.days?.[day+1]??0)+litres-before;
  next.coverage+=b-a;
  next.litres=(total.litres??0)+litres;
  if(kph!=null&&total.previousKph!=null){
@@ -261,15 +298,16 @@ export function economy(total:FuelTotal,level:number|undefined,price:number,tank
  return {left,kmPerLitre,perKm,range,measured};
 }
 export function insights(rows:Reading[],[start,end]:readonly [number,number]=[-Infinity,Infinity]){
- let total=emptyFuel(),level:number|undefined,speed:Reading|undefined;
+ let total=emptyFuel(),speed:Reading|undefined;
+ const levels:Reading[]=[];
  const peaks:Partial<Record<Key,Reading>>={};
  for(const r of rows){
   if(r.utcMs>=start&&r.utcMs<end){
    if(r.value>(peaks[r.key]?.value??-Infinity))peaks[r.key]=r;
-   if(r.key==='fuel')level=r.value;
+   if(r.key==='fuel')levels.push(r);
   }
   if(r.key==='speed')speed=r;
-  if(r.key==='fuelRate')total=addRate(total,r,speed,start,end);
+  total=addFuel(total,r,speed,start,end);
  }
- return {peaks,level,...total};
+ return {peaks,level:filteredLevel(levels),...total};
 }

@@ -22,7 +22,7 @@ import java.io.IOException
 import java.util.ArrayDeque
 import java.util.UUID
 
-internal class ObdSession(val device: JSONObject, @Volatile var mazda: Boolean, val thai: Boolean, val recover: Boolean) {
+internal class ObdSession(val device: JSONObject, @Volatile var profile: String, val thai: Boolean, val recover: Boolean) {
     val token = UUID.randomUUID().toString()
     @Volatile var cancelled = false
     @Volatile var transport: ObdTransport? = null
@@ -55,7 +55,7 @@ internal class ObdSession(val device: JSONObject, @Volatile var mazda: Boolean, 
         for (row in recent) if (row.getLong("seq")>after) rows.put(row)
         return JSObject().apply {
             put("device",device); put("token",token); put("stream",stream); put("status",status)
-            put("supported",supported); put("mazda",mazda); put("retrying",retrying)
+            put("supported",supported); put("profile",profile); put("retrying",retrying)
             put("storageError",storageError); put("rows",rows); put("cursor",seq); put("fuel",fuel)
         }
     }
@@ -131,7 +131,7 @@ class ObdService : Service() {
     private fun runSession(s: ObdSession) {
         val wake = getSystemService(PowerManager::class.java).newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK,"DoiDriver:OBD").apply { setReferenceCounted(false) }
-        val commands = Regex("AT(Z|E0|L0|H0|H1|AT1|SP0|DPN|SH7E1|SH7DF)|01[0-9A-F]{2}|221E1C")
+        val commands = Regex("AT(Z|E0|L0|H0|H1|AT1|SP0|DPN|SH(7E0|7E1|7DF|701|700|7E2|621|DA1DF1|DB33F1))|01[0-9A-F]{2}|22(1310|1E1C|1627|2201|1940|8042|110C)")
         val trace = ObdTrace(applicationContext,s)
         Rhino.enter().use { js ->
             js.languageVersion = Rhino.VERSION_ES6
@@ -171,10 +171,12 @@ class ObdService : Service() {
                             renewed = SystemClock.elapsedRealtime()
                         }
                         val trip = Recording.tripId
-                        val op = if (s.mazda && s.status=="connected") "mazda" else "poll"
+                        val profile = s.profile
+                        val op = if (profile.isNotEmpty() && s.status=="connected") profile else "poll"
                         val row = JSONObject(invoke(if (trip != null) "$op-record" else op))
                         if (s.cancelled) return
-                        if (row.getString("key")!="atf" || s.mazda) {
+                        if (!row.optBoolean("oem") || profile == s.profile) {
+                            if (row.optBoolean("oem")) row.put("profile",profile)
                             if (!row.isNull("value")) {
                                 live = true
                                 failures = 0

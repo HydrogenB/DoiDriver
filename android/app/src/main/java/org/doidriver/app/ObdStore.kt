@@ -50,7 +50,7 @@ internal object ObdStore {
         db(context).delete("samples","trip=?",arrayOf(trip))
     }
     fun page(context: Context, trip: String, after: Long, fuel: Boolean): JSObject {
-        val filter = if (fuel) " AND metric IN ('speed','fuelRate')" else ""
+        val filter = if (fuel) " AND metric IN ('speed','fuelRate','maf','fuelType')" else ""
         val rows = JSONArray()
         var cursor = after
         db(context).rawQuery("SELECT seq,metric,utc,reading FROM samples WHERE trip=? AND seq>?$filter ORDER BY seq LIMIT 512",

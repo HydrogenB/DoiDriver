@@ -238,7 +238,8 @@ test('web serial adapter: fragmented replies, recording, disconnect and GPS cont
  await page.locator('.obd-rest dd').filter({hasText:/^0 km\/h$/}).waitFor();
  await page.evaluate(()=>window.dropLoad=true);
  await page.locator('.telemetry-card[data-metric=load][data-trend=missing]').waitFor();
- assert.equal(await page.locator('.telemetry-card[data-metric=load] strong').innerText(),'—');
+ assert.equal(await page.locator('.telemetry-card[data-metric=load] strong').innerText(),'50 %');
+ await page.locator('.telemetry-card[data-metric=load]').getByText(/\d+ s ago/).waitFor();
  await page.evaluate(()=>window.dropLoad=false);
  await page.locator('.telemetry-card[data-metric=load] .telemetry-chart').waitFor();
  await page.locator('[data-group=fuel] header button').click();
@@ -355,7 +356,8 @@ test('OBD archive to trip, timeline, metric map, CSV and Performance Story',asyn
  await metrics.getByLabel('Price (THB/L)').fill('36');
  await metrics.getByLabel('Tank capacity (L)').fill('44');
  await metrics.getByText('฿3.60').waitFor();
- await metrics.getByText('≈22.0 L').waitFor();
+ // Median of 53, 52, 51 and 50 percent in the 30-second window.
+ await metrics.getByText('≈22.7 L').waitFor();
  await page.evaluate(()=>localStorage.setItem('doi-obd-price','"40"'));
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('doi-obd-fuel-obd-test')).price),'36');
  await metrics.locator('select').selectOption('load');
@@ -379,7 +381,10 @@ test('OBD archive to trip, timeline, metric map, CSV and Performance Story',asyn
  await stats.getByText('0.10 L').waitFor();
  await period.selectOption('2026-12');
  await stats.getByText('0.07 L').waitFor();
- await stats.locator('summary').click();
+ await stats.getByText('≈฿2.40',{exact:true}).first().waitFor();
+ await stats.getByText('Daily fuel costs').click();
+ await stats.getByText('2026-12-31').waitFor();
+ await stats.getByText('Compare trip peaks').click();
  await stats.getByText('35 %').waitFor();
  await stats.locator('table button').click();
  await page.waitForSelector('#history');
@@ -389,5 +394,6 @@ test('OBD archive to trip, timeline, metric map, CSV and Performance Story',asyn
  assert.equal(await period.inputValue(),'2026-12');
  await period.selectOption('2027-01');
  await stats.getByText('0.03 L').waitFor();
+ await stats.getByText('≈฿1.20',{exact:true}).first().waitFor();
  assert.deepEqual(errors,[]);
 });
