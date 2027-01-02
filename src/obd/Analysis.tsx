@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
-import {at,insights,type Key,pids} from './protocol';
+import {at,insights,type Key,pids,remainingLitres} from './protocol';
 import {label,number} from './Dashboard';
-import {Fuel} from './Fuel';
+import {Fuel,FuelAmount,useFuelSettings} from './Fuel';
 import {locale} from '../i18n';
 import type {TripSnapshot} from '../recorder/web';
 import {sample} from '../media/timeline';
@@ -13,6 +13,7 @@ export function Analysis({trip,time,mode,change,seek}:{trip:TripSnapshot,time?:n
  const rows=trip.obd!;
  const total=useMemo(()=>insights(rows),[rows]);
  const {peaks,level}=total;
+ const fuel=useFuelSettings(trip.trip.id,true);
  const values=time==null?{}:at(rows,time);
  const climbs=useMemo(()=>{
   const {routes}=sample(trip,0);
@@ -33,8 +34,10 @@ export function Analysis({trip,time,mode,change,seek}:{trip:TripSnapshot,time?:n
  },[trip,rows]);
  return <section className="obd-summary">
   <h3>OBD</h3>
-  <Fuel key={trip.trip.id} id={trip.trip.id} total={total} level={level} rate={total.litres!=null} history/>
-  {!!Object.keys(values).length&&<dl className="obd-grid">{(Object.keys(values) as Key[]).map(k=><div key={k}><dt>{label(k)}</dt><dd>{number(k,values[k])} <small>{pids[k][3]}</small></dd></div>)}</dl>}
+  <Fuel key={trip.trip.id} id={trip.trip.id} total={total} level={level} rate={total.litres!=null} history configuration={fuel}/>
+  {!!Object.keys(values).length&&<dl className="obd-grid">{(Object.keys(values) as Key[]).map(k=><div key={k}><dt>{label(k)}</dt>
+   <dd>{k==='fuel'?<FuelAmount left={remainingLitres(values[k],+fuel.tank)}/>:<>{number(k,values[k])} <small>{pids[k][3]}</small></>}</dd>
+  </div>)}</dl>}
   {(peaks.load||peaks.coolant)&&<label>{l('สีเส้นทาง','Route colour')} <select value={mode} onChange={e=>change(e.target.value as Mode)}>
    <option value="">GPS</option>
    {peaks.load&&<option value="load">{label('load')}</option>}

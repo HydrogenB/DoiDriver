@@ -369,7 +369,7 @@ test('opens at current location, offsets the marker and switches map orientation
   assert.equal(await caption.isVisible(),true);
   await page.click('#map-direction');
   await page.waitForFunction(()=>window.testMap.getBearing()===0&&
-    Math.abs(window.testMap.getPitch()-52)<.01&&Math.abs(window.testMap.getZoom()-12.5)<.01);
+    Math.abs(window.testMap.getPitch()-65)<.01&&Math.abs(window.testMap.getZoom()-12.5)<.01);
   assert.equal(await page.getAttribute('#map-direction','data-mode'),'overview');
   assert.ok(await page.evaluate(needleTracksNorth));
   await page.click('#map-direction');
@@ -468,12 +468,12 @@ test('map labels the current GPS area before recording and refreshes while open'
   const page = await browser.newPage({locale:'th-TH', viewport:{width:390,height:844}});
   await page.route(/^https:/, route => route.abort());
   await page.context().grantPermissions(['geolocation']);
-  await page.context().setGeolocation({latitude:19.121,longitude:98.94,accuracy:6});
+  await page.context().setGeolocation({latitude:18.4,longitude:99.28,accuracy:6});
   await page.goto(url);
   await page.click('#welcome-skip');
   const label = page.locator('#current-place');
-  await label.filter({hasText:'สันมหาพน'}).waitFor();
-  assert.match(await label.textContent(), /แม่แตง · เชียงใหม่/);
+  await label.getByText('เวียงตาล',{exact:true}).waitFor();
+  assert.equal(await label.locator('span').textContent(),'อ.ห้างฉัตร จ.ลำปาง');
   for(const line of await label.locator('strong, span').all()){
     const style=await line.evaluate(el=>{
       const css=getComputedStyle(el);
@@ -675,7 +675,7 @@ test('Overview shows the recent part of a long trip with a tilted north-up camer
       visible:recent.x>0&&current.x<map.getCanvas().clientWidth,older:older.x};
   });
   assert.equal(camera.bearing,0);
-  assert.ok(camera.zoom>=11.25&&camera.zoom<12.5&&Math.abs(camera.pitch-52)<.01&&camera.visible&&camera.older<0,JSON.stringify(camera));
+  assert.ok(camera.zoom>=11.25&&camera.zoom<12.5&&Math.abs(camera.pitch-65)<.01&&camera.visible&&camera.older<0,JSON.stringify(camera));
   assert.ok(camera.center>98.54&&camera.center<98.61);
   await page.click('#map-direction');
   await page.waitForFunction(()=>Math.abs(window.overviewMap.getCenter().lng-98.62)<.00001);

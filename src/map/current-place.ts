@@ -41,6 +41,18 @@ export function placeAt(data: ThaiPlaces, longitude: number, latitude: number): 
   const province = district ? data.provinces[district[0]] : Object.values(data.provinces).find(contains);
   const subdistrict = district?.[2].find(contains);
   const name = (names: Names) => names[locale === 'th' ? 0 : 1] || names[0] || names[1];
+  if (locale === 'th') {
+    const local = subdistrict && name(subdistrict[0]);
+    const area = district && name(district[1][0]);
+    const region = province && name(province[0]);
+    const title = local || area || region;
+    const bangkok = district?.[0] === '10';
+    const detail = [
+      local && area && (bangkok ? 'เขต' : 'อ.') + area,
+      (local || area) && region && (bangkok ? region : 'จ.' + region),
+    ].filter(Boolean).join(' ');
+    return title ? {title, detail} : null;
+  }
   const [title, ...context] = [...new Set([subdistrict, district?.[1], province]
     .flatMap(shape => shape ? [name(shape[0])] : []).filter(Boolean))];
   return title ? {title, detail: context.join(' · ')} : null;

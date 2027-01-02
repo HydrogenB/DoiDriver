@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import {chromium} from 'playwright';
-import {at,decode,discover,insights,fuelStats} from '../src/obd/protocol.ts';
+import {at,decode,discover,insights,fuelStats,economy,readMazdaAtf} from '../src/obd/protocol.ts';
+import {addSignal,loadPattern,signalTrend} from '../src/obd/signals.ts';
 import {saveTrip} from '../src/history/library.ts';
 import {append,enrich,csv} from '../src/obd/store.ts';
 import {openTrip,tripFile,tripZip} from '../src/archive/format.ts';
@@ -24,6 +25,53 @@ test('fuel totals use sampled periods and optional tank and price',()=>{
  assert.equal(clipped.coverage,2000);
  assert.equal(clipped.litres,.01);
  assert.equal(clipped.peaks.coolant.value,85);
+});
+
+test('range and cost use matched speed and fuel intervals, with a separate user estimate',()=>{
+ const point=(utcMs,speed,rate)=>[
+  ...(speed==null?[]:[{utcMs,key:'speed',value:speed}]),{utcMs,key:'fuelRate',value:rate}];
+ const rows=Array.from({length:31},(_,i)=>point(i*2000,72,6)).flat();
+ const full=insights(rows);
+ const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+ close(full.pairedKm,1.2);
+ close(full.pairedLitres,.1);
+ const stats=economy(full,50,36,40,17);
+ assert.equal(stats.measured,true);
+ close(stats.kmPerLitre,12);
+ close(stats.perKm,3);
+ assert.equal(stats.left,20);
+ assert.equal(stats.range,240);
+ const drop=insights([...rows,...point(62000,null,12),...point(64000,0,12),...point(80000,72,6)]);
+ close(drop.pairedKm,1.2);close(drop.pairedLitres,.1);
+ const idle=insights([...rows,...point(62000,0,6),...point(64000,0,6)]);
+ assert.ok(economy(idle,50,36,40,17).kmPerLitre<stats.kmPerLitre);
+ const start=insights(rows.slice(0,8));
+ assert.deepEqual(economy(start,50,36,40,15),{left:20,kmPerLitre:15,perKm:2.4,range:300,measured:false});
+ assert.equal(economy(start,50,0,40,0).range,null);
+ assert.equal(economy(full,undefined,36,40,0).range,null);
+ assert.equal(economy(full,0,0,40,0).range,0);
+ assert.equal(economy(full,50,0,40,0).perKm,null);
+ const coasting=insights(rows.map(row=>row.key==='fuelRate'?{...row,value:0}:row));
+ assert.equal(economy(coasting,50,36,40,0).kmPerLitre,null);
+});
+
+test('live interpretation separates brief spikes, sustained load and sampled drift',()=>{
+ const rows=(key,values,start=0,step=4000)=>values.map((value,i)=>({key,value,utcMs:start+i*step}));
+ const brief=rows('load',[30,29,99],0,2000);
+ const sustained=rows('load',[30,89,97,90,92]);
+ assert.deepEqual(loadPattern(brief,4000),{high:true,seconds:0,sustained:false});
+ assert.deepEqual(loadPattern(sustained,16000),{high:true,seconds:12,sustained:true});
+ assert.deepEqual(loadPattern(sustained,21000),{high:false,seconds:0,sustained:false});
+ const gap=[...sustained,...rows('load',[92,90],24000,4000)];
+ assert.deepEqual(loadPattern(gap,28000),{high:true,seconds:4,sustained:false});
+ assert.equal(signalTrend(rows('coolant',[92,92,93,92,92,92]),20000,3,2).kind,'steady');
+ assert.equal(signalTrend(rows('coolant',[92,92,98,92,93,92]),20000,3,2).kind,'variable');
+ const warming=rows('coolant',[89,90,91,93,94,95,96,97]);
+ assert.equal(signalTrend(warming,28000,3,2).kind,'rising');
+ assert.equal(signalTrend([...warming,...rows('coolant',[100,102],36000)],40000,3,2).kind,'collecting');
+ assert.equal(signalTrend(rows('voltage',[14.2,14.1,14,13.9,13.5,13.4,13.3]),24000,.4,.25).kind,'falling');
+ const history=rows('load',[20,40,80],0,30005).reduce(addSignal,{});
+ assert.deepEqual(history.load.map(r=>r.value),[40,80]);
 });
 
 test('ELM supported pages, multiple ECU replies and standard sensors',async()=>{
@@ -49,6 +97,26 @@ test('ELM supported pages, multiple ECU replies and standard sensors',async()=>{
  assert.equal(decode('voltage','41423714'),14.1);
 
  await assert.rejects(discover(async()=> 'NO DATA'),/noECU/);
+});
+
+test('Mazda ATF requires a matching TCM response and restores standard polling',async()=>{
+ const sent=[];
+ const replies={ATDPN:'A6\r','221E1C':'7E9 05 62 1E 1C 05 30 00 00\r'};
+ const send=async cmd=>{sent.push(cmd);return replies[cmd]??'OK\r';};
+ assert.equal(await readMazdaAtf(send),83);
+ assert.deepEqual(sent,['ATDPN','ATH1','ATSH7E1','221E1C','ATSH7DF','ATH0']);
+ assert.equal(decode('atf','7E905621E1CFF60'),-10);
+ assert.equal(decode('oil','415C8B'),99);
+ for(const response of ['NO DATA','7E805621E1C0530','7E905621E1D0530','7E905621E1C05','7E905621E1C7FFF','7E9037F2231']){
+  replies['221E1C']=response;
+  assert.equal(await readMazdaAtf(send),null);
+  assert.deepEqual(sent.slice(-2),['ATSH7DF','ATH0']);
+ }
+ replies.ATSH7DF='?';
+ await assert.rejects(readMazdaAtf(send),/unsupported/);
+ sent.length=0;replies.ATDPN='A7';
+ assert.equal(await readMazdaAtf(send),null);
+ assert.deepEqual(sent,['ATDPN']);
 });
 
 test('local samples, freshness, gap-aware fuel and archive roundtrip',async()=>{
@@ -110,13 +178,14 @@ test('web serial adapter: fragmented replies, recording, disconnect and GPS cont
  await page.getByText(/Web Serial/).click();
  await page.locator('.obd-rest summary').click();
  await page.locator('.obd-rest dd').filter({hasText:/^1,726 rpm$/}).waitFor();
- await page.locator('.obd-bars').waitFor();
+ await page.locator('.telemetry-card[data-metric=load] .telemetry-chart').waitFor();
+ await page.locator('.telemetry-card[data-metric=coolant]').waitFor();
  await page.locator('.obd-rest dd').filter({hasText:/^0 km\/h$/}).waitFor();
  await page.evaluate(()=>window.dropLoad=true);
- await page.locator('.obd-bars span').filter({hasText:'Load'}).waitFor({state:'detached'});
- assert.equal(await page.locator('.obd-trend').count(),0);
+ await page.locator('.telemetry-card[data-metric=load][data-trend=missing]').waitFor();
+ assert.equal(await page.locator('.telemetry-card[data-metric=load] strong').innerText(),'—');
  await page.evaluate(()=>window.dropLoad=false);
- await page.locator('.obd-bars span').filter({hasText:'Load'}).waitFor();
+ await page.locator('.telemetry-card[data-metric=load] .telemetry-chart').waitFor();
  await page.locator('.obd-fuel').getByText(/Since connection/).waitFor();
  const before=Number((await page.locator('.obd-fuel dd').first().textContent()).split(' ')[0]);
  assert.equal(await page.getByText('Read trouble codes').count(),0);
@@ -137,6 +206,7 @@ test('web serial adapter: fragmented replies, recording, disconnect and GPS cont
  await page.getByLabel('Price (THB/L)').fill('35.50');
  await page.getByLabel('Tank capacity (L)').fill('44');
  await page.locator('.obd-fuel').getByText('≈22.1 L').waitFor();
+ assert.equal(await page.getByRole('meter',{name:'Fuel level'}).getAttribute('aria-valuetext'),'≈22.1 L');
  await page.locator('.obd-fuel dd').filter({hasText:/฿[1-9]/}).waitFor();
  await page.getByText('Disconnect',{exact:true}).click();
  assert.equal(await page.getAttribute('#record','data-active'),'true');
@@ -236,6 +306,7 @@ test('OBD archive to trip, timeline, metric map, CSV and Performance Story',asyn
  await metrics.locator('select').selectOption('load');
  await page.locator('.trip-hero').getByRole('slider').fill('5000');
  await metrics.locator('dd').filter({hasText:'1,800'}).waitFor();
+ await metrics.locator('dd').filter({hasText:'≈22.9 L'}).waitFor();
  const section=page.locator('.trip-detail .trip-data');
  await section.locator('summary').click();
  await section.locator('select').selectOption('csv');

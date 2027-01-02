@@ -11,6 +11,7 @@ export const pids={
  fuel:[47,1,pct,'%','น้ำมันคงเหลือ','Fuel level'],
  voltage:[66,2,(a,b)=>word(a,b)/1000,'V','แรงดัน ECU','ECU voltage'],
  oil:[92,1,temp,'°C','น้ำมันเครื่อง','Engine oil'],
+ atf:[0x1e1c,2,(a,b)=>((word(a,b)<<16)>>16)/16,'°C','น้ำมันเกียร์','Gearbox fluid'],
  intake:[15,1,temp,'°C','อากาศเข้า','Intake air'],
  maf:[16,2,(a,b)=>word(a,b)/100,'g/s','มวลอากาศ','MAF'],
  map:[11,1,byte,'kPa','แรงดันท่อร่วม','MAP'],
@@ -28,7 +29,7 @@ export const keys=Object.keys(pids) as Key[];
 export type Reading={utcMs:number,key:Key,value:number};
 export type Send=(request:string)=>Promise<string>;
 const hex=(n:number)=>n.toString(16).toUpperCase().padStart(2,'0');
-export const command=(k:Key)=>'01'+hex(pids[k][0]);
+export const command=(k:Key)=>k==='atf'?'221E1C':'01'+hex(pids[k][0]);
 
 // Headers and echoes are disabled during initialization. Ignore incomplete replies.
 function payload(reply:string,prefix:string){
@@ -38,8 +39,29 @@ function payload(reply:string,prefix:string){
 }
 export function decode(key:Key,reply:string){
  const [id,n,read]=pids[key];
+ if(key==='atf'){
+  // Mazda TCM only. Require one 5-byte positive reply with the expected CAN ID and DID.
+  const frame=/^7E905621E1C([0-9A-F]{2})([0-9A-F]{2})(?:[0-9A-F]{2}){0,2}$/.exec(
+    reply.trim().toUpperCase().replace(/[ \t]/g,''));
+  if(!frame)return null;
+  const value=read(parseInt(frame[1],16),parseInt(frame[2],16));
+  return value>=-40&&value<=215?value:null;
+ }
  const bytes=payload(reply,'41'+hex(id)).find(row=>row.length>=n);
  return bytes?Number(read(bytes[0],bytes[1]).toFixed(3)):null;
+}
+export async function readMazdaAtf(send:Send){
+ // Only 11-bit ISO 15765-4 at 500 kbit/s. Never send the OEM request by broadcast.
+ if(!/^A?6$/i.test((await send('ATDPN')).trim()))return null;
+ const ok=async(cmd:string)=>(await send(cmd)).trim().toUpperCase()==='OK';
+ if(!await ok('ATH1'))return null;
+ try{
+  if(!await ok('ATSH7E1'))return null;
+  return decode('atf',await send(command('atf')));
+ }finally{
+  const restored=await ok('ATSH7DF');
+  if(!await ok('ATH0')||!restored)throw Error('unsupported');
+ }
 }
 export async function discover(send:Send){
  for(const cmd of ['ATZ','ATE0','ATL0','ATH0','ATSP0'])await send(cmd);
@@ -51,7 +73,7 @@ export async function discover(send:Send){
    for(let bit=0;bit<32;bit++)if(row[bit>>3]&(128>>(bit%8)))supported.add(base+bit+1);
   }
  }
- const found=keys.filter(k=>supported.has(pids[k][0]));
+ const found=keys.filter(k=>k!=='atf'&&supported.has(pids[k][0]));
  if(!found.length)throw Error('noECU');
  return found;
 }
@@ -62,42 +84,56 @@ export function at(rows:Reading[],utcMs:number){
  for(let i=lo-1;i>=0&&utcMs-rows[i].utcMs<=5000;i--)values[rows[i].key]??=rows[i].value;
  return values;
 }
-export type FuelTotal={litres:number|null,coverage:number,last?:Reading};
-export function emptyFuel():FuelTotal{return {litres:null,coverage:0};}
-export function addRate(total:FuelTotal,row:Reading):FuelTotal{
+export type FuelTotal={litres:number|null,coverage:number,last?:Reading,previousKph?:number,pairedKm:number,pairedLitres:number};
+export function emptyFuel():FuelTotal{return {litres:null,coverage:0,pairedKm:0,pairedLitres:0};}
+export function addRate(total:FuelTotal,row:Reading,speed?:Reading,start=-Infinity,end=Infinity):FuelTotal{
  const prev=total.last;
- const dt=prev?row.utcMs-prev.utcMs:0;
  if(!Number.isFinite(row.value)||row.value<0)return {...total,last:undefined};
- if(!prev||dt<=0||dt>5000)return {...total,last:row};
- return {last:row,coverage:total.coverage+dt,
-  litres:(total.litres??0)+(prev.value+row.value)*dt/7200000};
+ // Polling reads speed before fuel rate. Require a fresh speed from this cycle.
+ const kph=speed?.key==='speed'&&speed.utcMs>(prev?.utcMs??-Infinity)&&speed.utcMs<=row.utcMs&&
+   row.utcMs-speed.utcMs<5000&&speed.value>=0&&speed.value<=255?speed.value:undefined;
+ const next={...total,last:row,previousKph:kph};
+ if(!prev)return next;
+ const dt=row.utcMs-prev.utcMs,a=Math.max(start,prev.utcMs),b=Math.min(end,row.utcMs);
+ if(dt<=0||dt>5000||b<=a)return next;
+ const integral=(from:number,to:number)=>(from+(to-from)*((a-prev.utcMs)+(b-prev.utcMs))/(2*dt))*(b-a)/3600000;
+ const litres=integral(prev.value,row.value);
+ next.coverage+=b-a;
+ next.litres=(total.litres??0)+litres;
+ if(kph!=null&&total.previousKph!=null){
+  next.pairedKm+=integral(total.previousKph,kph);
+  next.pairedLitres+=litres;
+ }
+ return next;
+}
+export function remainingLitres(percent:number|undefined,tank:number){
+ return percent!=null&&percent>=0&&percent<=100&&tank>0&&Number.isFinite(tank)?tank*percent/100:null;
 }
 export function fuelStats(litres:number|null,percent:number|undefined,price:number,tank:number){
  return {
   cost:litres!==null&&price>0&&Number.isFinite(price)?litres*price:null,
-  left:percent!=null&&percent>=0&&percent<=100&&tank>0&&Number.isFinite(tank)?tank*percent/100:null
+  left:remainingLitres(percent,tank)
  };
 }
+export function economy(total:FuelTotal,level:number|undefined,price:number,tank:number,baseline:number){
+ const {left}=fuelStats(total.litres,level,price,tank);
+ const measured=total.pairedKm>=1&&total.pairedLitres>=.01;
+ const kmPerLitre=measured?total.pairedKm/total.pairedLitres:
+   Number.isFinite(baseline)&&baseline>0?baseline:null;
+ const range=left===0?0:left!=null&&kmPerLitre!=null?Math.round(left*kmPerLitre):null;
+ const perKm=kmPerLitre!=null&&Number.isFinite(price)&&price>0?price/kmPerLitre:null;
+ return {left,kmPerLitre,perKm,range,measured};
+}
 export function insights(rows:Reading[],[start,end]:readonly [number,number]=[-Infinity,Infinity]){
- let total=emptyFuel(),level:number|undefined;
+ let total=emptyFuel(),level:number|undefined,speed:Reading|undefined;
  const peaks:Partial<Record<Key,Reading>>={};
  for(const r of rows){
   if(r.utcMs>=start&&r.utcMs<end){
    if(r.value>(peaks[r.key]?.value??-Infinity))peaks[r.key]=r;
    if(r.key==='fuel')level=r.value;
   }
-  if(r.key!=='fuelRate')continue;
-  if(!Number.isFinite(r.value)||r.value<0){total.last=undefined;continue;}
-  if(start===-Infinity&&end===Infinity){total=addRate(total,r);continue;}
-  const prev=total.last;
-  total.last=r;
-  if(!prev)continue;
-  const dt=r.utcMs-prev.utcMs;
-  const a=Math.max(start,prev.utcMs),b=Math.min(end,r.utcMs);
-  if(dt<=0||dt>5000||b<=a)continue;
-  const rate=(ms:number)=>prev.value+(r.value-prev.value)*(ms-prev.utcMs)/dt;
-  total.coverage+=b-a;
-  total.litres=(total.litres??0)+(rate(a)+rate(b))*(b-a)/7200000;
+  if(r.key==='speed')speed=r;
+  if(r.key==='fuelRate')total=addRate(total,r,speed,start,end);
  }
  return {peaks,level,...total};
 }

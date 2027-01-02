@@ -116,7 +116,7 @@ function Compass({ heading, good, mapBearing }: Pick<Snapshot, 'heading' | 'good
     </div>
     <div id="heading" className={ready ? '' : 'waiting'}
       aria-label={ready ? t(direction)+' '+readout : t(good ? 'moving' : 'waiting')}>
-      {ready ? direction+' · '+readout : '—'}
+      {ready ? readout : '—'}
     </div>
   </div>;
 }
@@ -290,6 +290,7 @@ function seekProfile(event:PointerEvent<HTMLInputElement>, inspect:(fraction:num
 
 export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const details = useRef<HTMLElement>(null);
+  const [obdBar,setObdBar]=useState<HTMLDivElement|null>(null);
   const [page,setPage]=useState<'map'|'obd'|'myTrip'|'more'>('map');
   const [tripDetail,setTripDetail]=useState(false);
   const [importOpen,setImportOpen]=useState(false);
@@ -388,7 +389,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   },[onMap,page,inTrip,story]);
   useLayoutEffect(()=>{
     if(!expanded)return;
-    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!document.querySelector('dialog:modal')){if(onMap)step(false);else back();}};
+    const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog:modal')){if(onMap)step(false);else back();}};
     window.addEventListener('keydown',escape);
     return ()=>window.removeEventListener('keydown',escape);
   },[page,level,inTrip]);
@@ -568,7 +569,8 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
           onChange={e=>selectTrip(e.target.value)}>
           {orderedTrips.map(item=><option key={item.id} value={item.id}>{item.started==null?item.label:
             new Date(item.started).toLocaleString(locale==='th'?'th-TH':'en-GB',{dateStyle:'medium',timeStyle:'short',hourCycle:'h23'})}</option>)}
-        </select>:<h2>{title}</h2>}
+        </select>:<h2>{page==='obd'?'DoiDriver OBD':title}</h2>}
+        {page==='obd'&&<div className="obd-bar" ref={setObdBar}/>}
         {inTrip&&!story&&orderedTrips.length>1&&<div className="trip-nav">
           <button type="button" aria-label={t('tripPrevious')} disabled={s.busy||!previousTrip} onClick={()=>stepTrip(-1)}>
             <Icon name="chevron"/>
@@ -587,7 +589,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
           </button>}
       </header>}
       <div className="sheet" id="trip-content" hidden={!expanded} inert={!expanded}>
-      {page==='obd'&&<Dashboard grade={s.good?s.grade:null} altitude={s.good?s.gpsAltitude:null}/>}
+      {page==='obd'&&<Dashboard bar={obdBar} altitude={s.good?s.gpsAltitude:null}/>}
       <div className="page-group trip-summary" hidden={page==='more'||page==='obd'||inTrip||(page==='myTrip'&&!s.demo&&!s.recording)}>
       <section className="panel overview">
       <p className="distance">{t('distance')} <strong id="distance">{kilometers(s.distance)}</strong> {t('km')} · <span id="map-subtitle">

@@ -59,7 +59,7 @@ public class ObdClassicPlugin extends Plugin {
     }
     @PluginMethod public void query(PluginCall call){
         String cmd=call.getString("cmd","");
-        if(!cmd.matches("AT(Z|E0|L0|H0|SP0)|01[0-9A-F]{2}")){call.reject("unsupported");return;}
+        if(!cmd.matches("AT(Z|E0|L0|H0|H1|SP0|DPN|SH7E1|SH7DF)|01[0-9A-F]{2}|221E1C")){call.reject("unsupported");return;}
         io.execute(()->{
             BluetoothSocket s=socket;
             ScheduledFuture<?> timeout=timer.schedule(()->closeSocket(s),12,TimeUnit.SECONDS);

@@ -13,6 +13,8 @@
     "@capacitor/android": "^8.7.2",
     "@capacitor/core": "^8.7.2",
     "@capacitor/ios": "^8.7.2",
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/sortable": "10.0.0",
     "@fontsource-variable/noto-sans": "^6.0.2",
     "@fontsource-variable/noto-sans-thai": "^6.0.1",
     "@noble/hashes": "^2.5.1",

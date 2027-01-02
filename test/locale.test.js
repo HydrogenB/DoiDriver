@@ -66,11 +66,17 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   assert.equal(await page.locator('#record').innerText(),'หยุดบันทึก');
   assert.ok(await page.getByRole('button',{name:'หยุดบันทึก'}).isVisible());
 
-  assert.equal(await page.textContent('#heading'),'NE · 045°');
+  assert.equal(await page.textContent('#heading'),'045°');
   const scale=await page.locator('#scale').boundingBox();
   assert.ok((await page.locator('#heading').boundingBox()).y>=scale.y+scale.height);
   assert.deepEqual((await page.locator('#scale .major').allTextContents()).filter(Boolean),['NW','N','NE','E','SE']);
-  assert.ok(await page.locator('#scale').evaluate(el => getComputedStyle(el,'::after').width==='3px'));
+  assert.ok(await page.locator('#scale').evaluate(el=>{
+    const needle=getComputedStyle(el,'::after');
+    return needle.width==='3px'&&needle.top==='0px'&&parseFloat(needle.height)>=el.clientHeight-1;
+  }));
+  const backdrop=await page.locator('.compass').evaluate(el=>getComputedStyle(el,'::before').maskImage);
+  assert.match(backdrop,/linear-gradient\(90deg/);
+  assert.equal(backdrop.match(/transparent|rgba\(0, 0, 0, 0\)/g)?.length,2);
   assert.ok(await page.locator('#heading').evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().bottom<=document.querySelector('#alerts').getBoundingClientRect().top));
   await page.click('#more');
   if(!await page.isVisible('#language'))await page.click('#settings');
@@ -99,7 +105,7 @@ test('offline switching, persistence, live GPS override, trip details, compass a
   assert.equal(await page.getAttribute('#record','data-active'),'true');
   await page.click('#map-tab');
   await page.evaluate(()=>window.fix());
-  await page.waitForFunction(()=>document.querySelector('#heading')?.textContent==='NE · 045°');
+  await page.waitForFunction(()=>document.querySelector('#heading')?.textContent==='045°');
   await page.click('#more');
   if(!await page.isVisible('#language'))await page.click('#settings');
   await page.selectOption('#language','th');

@@ -47,7 +47,7 @@ let following = true;
 const mapViews = {
   perspective:{pitch:65,zoom:15},
   north:{pitch:0,zoom:15},
-  overview:{pitch:52,zoom:12.5}
+  overview:{pitch:65,zoom:12.5}
 };
 const mapViewOrder = ['perspective','north','overview'];
 let mapView = 'perspective';

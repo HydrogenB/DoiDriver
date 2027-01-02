@@ -1,6 +1,10 @@
 # Universal OBD — device verification
 
-The current implementation polls standard ELM327-compatible OBD-II adapters. It has no vehicle-specific write operations. Initialization uses ATZ, ATE0, ATL0, ATH0 and ATSP0. PID discovery reads 0100, 0120 and 0140 as advertised. Only supported metrics are polled. Only initialization and Mode 01 readings are permitted.
+The default connection uses Mode 01 on ELM327-compatible OBD-II adapters. Initialization uses ATZ, ATE0, ATL0, ATH0 and ATSP0. PID discovery reads 0100, 0120 and 0140 as advertised. Engine coolant and engine oil are separate readings from 0105 and 015C.
+
+The optional Mazda 2 automatic transmission setting enables one manufacturer-specific read. Enable it only for a matching vehicle. Verify the temperature against a trusted scanner before relying on the display. The [Mazda 2 parameter list](https://pelican.clutch.engineering/cars/mazda/2/parameters) documents DID 1E1C but lacks confirmation for 2018. Bluetooth remembers this choice per adapter. Turn it off before moving the adapter to another car. Web Serial requires opting in again on each connection.
+
+Verify that ATDPN reports 6 or A6. ATH1 and ATSH7E1 target the transmission module. The only extended query is 221E1C. Check for a single frame from 7E9 with a 05 length, 62 1E 1C response and signed big-endian temperature in sixteenths of a degree Celsius. ATSH7DF and ATH0 restore functional polling. A missing or mismatched reply must leave the temperature unavailable. Check that standard readings continue and that turning the option off stops extended queries.
 
 ## Hardware matrix
 

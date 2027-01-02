@@ -1,11 +1,13 @@
 import {useEffect,useState,useSyncExternalStore} from 'react';
-import {Fuel,useFuelSettings} from './Fuel';
-import {Sensors} from './Sensors';
+import {createPortal} from 'react-dom';
+import {Fuel,FuelAmount,useFuelSettings} from './Fuel';
+import {LiveSignals} from './LiveSignals';
 import {Icon} from '../Icon';
 import {locale} from '../i18n';
 import {android,canBle,canSerial,paired,type Device} from './link';
-import {pids,type Key} from './protocol';
-import {connect,disconnect,lastDevice,load,profiles,save,snapshot,subscribe} from './session';
+import {economy,pids,remainingLitres,type Key} from './protocol';
+import {connect,disconnect,enableMazdaAtf,lastDevice,load,profiles,save,snapshot,subscribe} from './session';
+import {signalKeys,staleMs,temperatures,tileOrder,type Tile} from './signals';
 const l=(th:string,en:string)=>locale==='th'?th:en;
 export const label=(key:Key)=>pids[key][locale==='th'?4:5];
 export const number=(k:Key,n?:number)=>n===undefined?'—':n.toLocaleString(locale,{maximumFractionDigits:['voltage','fuelRate','maf'].includes(k)?1:0});
@@ -24,57 +26,48 @@ function useLive(){
   const timer=setInterval(()=>tick(Date.now()),1000);
   return ()=>clearInterval(timer);
  },[state.status]);
- return {state,value:(k:Key)=>{
-  const r=state.values[k];return r&&Date.now()-r.utcMs<5000?r.value:undefined;
+ const now=Date.now();
+ return {state,now,value:(k:Key)=>{
+  const r=state.values[k];return r&&now-r.utcMs<staleMs?r.value:undefined;
  }};
 }
 export function MapObd(){
  const {state,value}=useLive();
  const k=load<Key|null>('map',null);
  if(!k||!state.supported.includes(k)||value(k)===undefined)return null;
+ if(k==='fuel'){
+  const tank=load('tank','');
+  const capacity=state.trip?load('fuel-'+state.trip,{tank}).tank:tank;
+  const left=remainingLitres(value(k),+capacity);
+  return left==null?null:<span className="map-obd">{label(k)} <FuelAmount left={left}/></span>;
+ }
  return <span className="map-obd">{label(k)} {number(k,value(k))} {pids[k][3]}</span>;
 }
-function Trend({row,altitude}:{row?:{utcMs:number,value:number},altitude:number|null}){
- const [points,setPoints]=useState<{t:number,load:number,alt:number|null}[]>([]);
- useEffect(()=>{
-  if(!row||Date.now()-row.utcMs>5000)return;
-  setPoints(prev=>prev.at(-1)?.t===row.utcMs?prev:[...prev.filter(p=>row.utcMs-p.t<=60000),{t:row.utcMs,load:row.value,alt:altitude}]);
- },[row,altitude]);
- const end=points.at(-1)?.t??0;
- if(!end||points.length<2||Date.now()-end>5000)return null;
- const elevations=altitude==null?[]:points.flatMap(p=>p.alt===null?[]:[p.alt]);
- const min=Math.min(...elevations),max=Math.max(...elevations),range=Math.max(1,max-min);
- const duration=Math.max(1000,end-points[0].t);
- function path(key:'load'|'alt'){
-  let last=0,d='';
-  for(const p of points){
-   const value=p[key];if(value===null){last=0;continue;}
-   const y=key==='load' ? value/100 : max===min ? 0.5 : (value-min)/range;
-   d+=(p.t-last>5000?'M':'L')+(300+300*(p.t-end)/duration)+' '+(65-60*y);
-   last=p.t;
-  }
-  return d;
- }
- return <div className="obd-trend">
-  <div><small>{label('load')}</small>{elevations.length>1&&<small>{l('ความสูง','Elevation')} · {Math.round(min)}{max-min>=1?'–'+Math.round(max):''} m</small>}<time>{Math.round(duration/1000)} s</time></div>
-  <svg viewBox="0 0 300 70" preserveAspectRatio="none" fill="none" strokeWidth={1.6}>
-    <path d="M0 5H300 M0 35H300 M0 65H300" stroke="var(--divider)" strokeWidth="1"/>
-    <path d={path('load')} stroke="var(--active)" vectorEffect="non-scaling-stroke"/>
-    {elevations.length>1&&<path d={path('alt')} stroke="#cb9039" strokeDasharray="4 3" vectorEffect="non-scaling-stroke"/>}
-  </svg>
- </div>;
-}
-export function Dashboard({grade,altitude}:{grade:number|null,altitude:number|null}){
- const {state:s,value}=useLive();
+export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElement|null}){
+ const {state:s,value,now}=useLive();
  const [devices,setDevices]=useState<Device[]>();
  const [scan,setScan]=useState<'idle'|'waiting'|'failed'>('idle');
  const [choosing,chooseAdapter]=useState(false);
  const [settings,showSettings]=useState(false);
+ const [order,setOrder]=useState(()=>tileOrder(load('tile-order',[])));
+ const [draft,setDraft]=useState<Tile[]>();
+ const editing=draft!==undefined;
  const [fuelScope,setFuelScope]=useState<{trip:string;scope:'connection'|'trip'}>();
  const [preset,change]=useState(()=>load('preset','mountain'));
  const [custom,choose]=useState<Key[]>(()=>load('custom',['load','coolant','voltage']));
  const [map,setMap]=useState(()=>load('map',''));
  const active=s.status==='connected',busy=s.status==='connecting'||s.status==='checking',closing=s.status==='disconnecting';
+ useEffect(()=>{
+  if(!active){setDraft(undefined);return;}
+  if(!editing)return;
+  function cancel(e:KeyboardEvent){
+   if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('.telemetry-card[data-dragging=true]'))return;
+   e.preventDefault();
+   setDraft(undefined);
+  }
+  document.addEventListener('keydown',cancel);
+  return ()=>document.removeEventListener('keydown',cancel);
+ },[active,editing]);
  const primaryAction=android||canBle||canSerial;
  const previous=lastDevice();
  const recent=previous&&(previous.kind==='classic'?android:previous.kind==='ble'&&canBle)?previous:undefined;
@@ -82,6 +75,7 @@ export function Dashboard({grade,altitude}:{grade:number|null,altitude:number|nu
  const fuelId=connectionScope?'':s.trip;
  const fuel=useFuelSettings(fuelId);
  const total=connectionScope?s.connectionFuel:s.tripFuel;
+ const stats=economy(total,value('fuel'),+fuel.price,+fuel.tank,+fuel.baseline);
  const names=[l('ขึ้นดอย','Mountain'),l('เดินทาง','Touring'),l('สมรรถนะ','Performance'),l('สุขภาพรถ','Health'),l('กำหนดเอง','Custom')];
  const messages={
   idle:l('ยังไม่ได้เชื่อมต่อ','Disconnected'),connecting:l('กำลังเชื่อมหัวอ่าน…','Connecting to adapter…'),
@@ -95,21 +89,23 @@ export function Dashboard({grade,altitude}:{grade:number|null,altitude:number|nu
  };
  const available=s.supported.filter(k=>value(k)!==undefined);
  const selected=(preset==='custom'?custom:presets[preset]??[]).filter(k=>available.includes(k));
- const secondary:Key[]=available.filter(k=>k==='rpm'||k==='speed');
- const primary=(preset==='custom'?selected:[...new Set([...selected,...available])]).filter(k=>!secondary.includes(k)&&k!=='fuel');
- const shown=preset==='custom'?primary:primary.slice(0,6);
- const remaining=primary.slice(shown.length);
- const percent=shown.filter(k=>pids[k][3]==='%'&&k!=='shortTrim'&&k!=='longTrim');
- const sensors=shown.filter(k=>!percent.includes(k));
+ const signals=signalKeys.filter(k=>s.supported.includes(k)&&(preset!=='custom'||custom.includes(k)));
+ const ordered=preset==='custom'?selected:[...new Set([...selected,...available])];
  function metric(k:Key){
+  if(k==='fuel')return <div key={k}><dt>{label(k)}</dt><dd><FuelAmount left={stats.left}/></dd></div>;
   const n=value(k)!;
   const runtime=k==='runtime';
   const clock=[Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,'0')).join(':');
   return <div key={k}><dt>{label(k)}</dt><dd>{runtime?clock:number(k,n)} {!runtime&&<small>{pids[k][3]}</small>}</dd></div>;
  }
- const extra=preset==='custom'?secondary.filter(k=>selected.includes(k)):secondary;
  const [aliases,rename]=useState(()=>load<Record<string,string>>('aliases',{}));
  const profile=s.device?s.device.kind+':'+s.device.id:'';
+ const [limits,setLimits]=useState(()=>({
+  coolant:load<Record<string,string>>('coolant-limits',{}),
+  atf:load<Record<string,string>>('atf-limits',{}),
+  oil:load<Record<string,string>>('oil-limits',{})
+ }));
+ const thermal=temperatures.filter(k=>s.supported.includes(k));
  const reconnect=s.status!=='idle'&&s.device?.kind!=='serial'?s.device??recent:recent;
  function start(device?:Device,serial=false){
   chooseAdapter(false);
@@ -122,22 +118,56 @@ export function Dashboard({grade,altitude}:{grade:number|null,altitude:number|nu
   catch{setDevices(undefined);setScan('failed');}
  }
  return <section className="obd-status obd-dash">
-  <header className="obd-head"><div><strong>{aliases[profile]||s.device?.name||l('ข้อมูลรถ','Vehicle data')}</strong>
-    <small role="status" data-linked={active}>{messages[s.status]}{s.retrying&&' · '+l('จะลองเชื่อมใหม่','Retry scheduled')}</small></div>
-    <div className="obd-head-actions">{active&&<label className="obd-preset">
-     <select aria-label={l('หน้าปัด','Dashboard')} value={preset} onChange={e=>{change(e.target.value);save('preset',e.target.value);}}>
-      {Object.keys(presets).map((id,i)=><option key={id} value={id}>{names[i]}</option>)}
-     </select><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8"/></svg>
-    </label>}
-    {active&&<button type="button" className="obd-settings-button" aria-label={l('ตั้งค่า OBD','OBD settings')}
-      aria-expanded={settings} aria-controls="obd-settings" onClick={()=>showSettings(!settings)}><Icon name="settings"/></button>}</div>
-  </header>
+  {!active&&<header className="obd-head"><div><strong>{aliases[profile]||s.device?.name||l('ข้อมูลรถ','Vehicle data')}</strong>
+    <small role="status">{messages[s.status]}{s.retrying&&' · '+l('จะลองเชื่อมใหม่','Retry scheduled')}</small></div>
+  </header>}
+  {active&&bar&&createPortal(draft?<aside className="layout-actions" aria-label={l('จัดเรียงหน้าปัด','Edit dashboard')}>
+    <button type="button" className="layout-action" onClick={()=>setDraft(undefined)}>{l('ยกเลิก','Cancel')}</button>
+    <button type="button" className="layout-action layout-save" onClick={()=>{
+     save('tile-order',draft);setOrder(draft);setDraft(undefined);
+    }}>{l('บันทึก','Save')}</button>
+  </aside>:<>
+    <span role="status" data-live={!!available.length}>{available.length?messages.connected:l('รอข้อมูล','Waiting')}</span>
+    <button type="button" className="layout-action layout-edit" aria-label={l('แก้ไขหน้าปัด','Edit dashboard')}
+     onClick={()=>{
+      showSettings(false);setDraft(order);
+      document.getElementById('trip-content')?.scrollTo(0,0);
+     }}>{l('แก้ไข','Edit')}</button>
+    <button type="button" className="obd-settings-button" aria-label={l('ตั้งค่า OBD','OBD settings')}
+      aria-expanded={settings} aria-controls="obd-settings" onClick={()=>{
+       showSettings(!settings);
+       if(!settings)document.getElementById('trip-content')?.scrollTo(0,0);
+      }}><Icon name="settings"/></button>
+  </>,bar)}
   {active&&settings&&<section id="obd-settings" className="obd-settings">
+    <strong>{aliases[profile]||s.device?.name}</strong>
+    <label>{l('หน้าปัด','Dashboard')}
+     <select value={preset} onChange={e=>{change(e.target.value);save('preset',e.target.value);}}>
+      {Object.keys(presets).map((id,i)=><option key={id} value={id}>{names[i]}</option>)}
+     </select>
+    </label>
+    <label className="obd-atf">{l('อ่านอุณหภูมิน้ำมันเกียร์ Mazda 2','Mazda 2 transmission temperature')}
+     <input type="checkbox" checked={s.supported.includes('atf')} onChange={e=>enableMazdaAtf(e.target.checked)}/>
+    </label>
+    <small>{l('สำหรับ Mazda 2 เกียร์อัตโนมัติ ยังไม่ได้ยืนยันกับรุ่นปี 2018','For automatic Mazda 2 vehicles. Unverified on the 2018 model.')}</small>
+    {thermal.map(key=><label key={key}>{l('เตือน'+label(key)+'ที่ (°C)',label(key)+' alert (°C)')}
+      <input type="number" inputMode="numeric" min="1" max="215" placeholder={l('ปิด','Off')} value={limits[key][profile]??''}
+       onChange={e=>{
+        const v=e.target.value;
+        if(v!==''&&!e.target.validity.valid)return;
+        const next={...limits[key],[profile]:v};setLimits({...limits,[key]:next});save(key+'-limits',next);
+       }}/>
+     </label>)}
+    {!!thermal.length&&<small>{l('อุณหภูมิเครื่องวัดจากน้ำหล่อเย็น สีเหลืองเมื่อสูงขึ้น สีแดงเมื่อถึงค่าที่ตั้งแยกแต่ละรายการ ลบตัวเลขเพื่อปิด',
+      'Engine temperature uses coolant. Amber indicates a rise. Red marks each configured limit. Clear to disable.')}</small>}
     {s.device?.kind!=='serial'&&<label>{l('ชื่อรถ','Vehicle name')} <input maxLength={40} value={aliases[profile]||''} placeholder={s.device?.name} onChange={e=>{
       const next={...aliases,[profile]:e.target.value};rename(next);save('aliases',next);
     }}/></label>}
     {fuel.field('price',l('ราคา (บาท/ลิตร)','Price (THB/L)'))}
     {fuel.field('tank',l('ความจุถัง (ลิตร)','Tank capacity (L)'))}
+    {fuel.field('baseline',l('ค่าเฉลี่ยที่กรอก (กม./ลิตร)','Entered average (km/L)'))}
+    <small>{l('ใช้ค่าเฉลี่ยที่กรอกจนกว่าจะวัดความเร็วและอัตราใช้น้ำมันคู่กันได้อย่างน้อย 1 กม. และใช้น้ำมัน 0.01 ลิตร ระยะที่เหลือเป็นค่าประมาณตามการขับ',
+      'The entered average is used until paired speed and fuel-rate readings cover 1 km and 0.01 L. Range varies with driving.')}</small>
     {s.supported.length>0&&<label>{l('แสดงบนแผนที่','Show on map')} <select value={s.supported.includes(map as Key)?map:''} onChange={e=>{setMap(e.target.value);save('map',e.target.value);}}>
      <option value="">{l('ปิด','Off')}</option>{s.supported.map(k=><option key={k} value={k}>{label(k)}</option>)}</select></label>}
     {preset==='custom'&&s.supported.length>0&&<div className="obd-choices">{s.supported.map(k=><label key={k}>
@@ -171,19 +201,17 @@ export function Dashboard({grade,altitude}:{grade:number|null,altitude:number|nu
       {s.retrying&&<button className="button secondary" onClick={()=>void disconnect()}>{l('หยุดลองเชื่อมต่อ','Stop reconnecting')}</button>}
     </>}
   </div>}
-  <Sensors/>
-  {(altitude!=null||grade!=null)&&<dl className="obd-terrain">
-   {altitude!=null&&<div><dt>{l('ความสูง','Altitude')}</dt><dd>{Math.round(altitude).toLocaleString(locale)} <small>{l('ม.','m')}</small></dd></div>}
-   {grade!=null&&<div><dt>{l('ความชัน GPS','GPS grade')}</dt><dd>{(grade>0?'+':'')+grade.toFixed(1)} <small>%</small></dd></div>}
-  </dl>}
-  {active&&<>
-    {!!percent.length&&<div className="obd-bars">{percent.map(k=><div key={k}>
-      <span>{label(k)}</span>
-      <div className="obd-track"><i style={{width:Math.max(0,Math.min(100,value(k)??0))+'%'}}/></div>
-      <strong>{number(k,value(k))}{value(k)!=null?'%':''}</strong>
-    </div>)}</div>}
-    {sensors.length>0&&<dl className="obd-grid">{sensors.map(metric)}</dl>}
-  </>}
+  {active&&draft&&<div className="layout-hint" role="status">
+    {l('ลากหรือแตะสองกล่องเพื่อสลับตำแหน่งในกลุ่มเดียวกัน','Drag or tap two tiles to swap them within a group.')}
+  </div>}
+  {active&&<LiveSignals keys={signals} history={s.signals} now={now}
+    layout={{order:draft??order,onReorder:draft?setDraft:undefined}}
+    limits={{coolant:+limits.coolant[profile],atf:+limits.atf[profile],oil:+limits.oil[profile]}}
+    stats={stats} price={+fuel.price} trip={!!fuelId}
+    hasRate={s.supported.includes('fuelRate')&&s.supported.includes('speed')&&(preset!=='custom'||custom.includes('fuelRate'))}/>}
+  {active&&ordered.length>0&&<details className="obd-rest"><summary><Icon name="obd"/>{l('ค่าทั้งหมด','All readings')} · {ordered.length}</summary>
+    <dl className="obd-grid">{ordered.map(metric)}</dl>
+  </details>}
   {(available.includes('fuel')||available.includes('fuelRate')||total.litres!=null||s.connectionFuel.litres!=null||s.tripFuel.litres!=null)&&
     <section className="obd-fuel-panel">
       <header><h3>{l('น้ำมัน','Fuel')}</h3>
@@ -195,10 +223,9 @@ export function Dashboard({grade,altitude}:{grade:number|null,altitude:number|nu
       <Fuel id={fuelId} total={total} configuration={fuel} level={value('fuel')} rate={available.includes('fuelRate')} showSettings={false}/>
       {total.litres==null&&value('fuel')==null&&<small>{l('ยังไม่มีข้อมูลน้ำมันในช่วงนี้','No fuel readings for this period yet.')}</small>}
     </section>}
-  {active&&preset==='mountain'&&available.includes('load')&&<Trend row={s.values.load} altitude={altitude}/>}
-  {active&&(extra.length>0||remaining.length>0)&&<details className="obd-rest"><summary>{l('ข้อมูลรถเพิ่มเติม','More readings')} · {extra.length+remaining.length}</summary>
-    <dl className="obd-grid">{[...extra,...remaining].map(metric)}</dl>
-  </details>}
+  {altitude!=null&&<dl className="obd-terrain">
+   <div><dt>{l('ความสูง','Altitude')}</dt><dd>{Math.round(altitude).toLocaleString(locale)} <small>{l('ม.','m')}</small></dd></div>
+  </dl>}
   {s.storageError&&<p role="alert">{l('บันทึกข้อมูล OBD ไม่สำเร็จ','OBD storage failed')}</p>}
   <small>{l('อ่านข้อมูลอย่างเดียว · กดบันทึกเพื่อเก็บพร้อมทริป','Read only · Record to save readings with your trip')}</small>
  </section>;
