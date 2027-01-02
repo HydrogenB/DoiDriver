@@ -16,7 +16,7 @@ import { distanceBetween } from '../public/trip.js';
 import type { currentPark } from './core/parks';
 import type {AreaPack} from './areas/install';
 import { locale, t, type Choice } from './i18n';
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactElement } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement } from 'react';
 import { gradeLabel, integer, kilometers, meters, percent } from './format';
 
 type ParkName=AreaPack['name'];
@@ -292,6 +292,8 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const details = useRef<HTMLElement>(null);
   const [page,setPage]=useState<'map'|'obd'|'myTrip'|'more'>('map');
   const [tripDetail,setTripDetail]=useState(false);
+  const [importOpen,setImportOpen]=useState(false);
+  const [tripSlide,setTripSlide]=useState<{id:string;direction:1|-1}>();
   const [story,setStory]=useState(false);
   const listScroll=useRef(0),tripScroll=useRef(0);
   const [editMarker,setEditMarker]=useState(false);
@@ -307,6 +309,23 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
   const hudGrade=inspecting?inspecting.grade??null:s.grade;
   const hudSpeed=inspecting?(inspecting.speed==null?'—':integer.format(inspecting.speed*3.6)):s.speed;
   const inTrip=page==='myTrip'&&tripDetail&&!s.recording&&!s.demo&&!!s.history.length;
+  const detailTripId=inTrip?s.selected:null;
+  const orderedTrips=useMemo(()=>[...s.history].sort((a,b)=>(b.started??0)-(a.started??0)),[s.history]);
+  const tripIndex=orderedTrips.findIndex(item=>item.id===s.selected);
+  const previousTrip=tripIndex>0?orderedTrips[tripIndex-1]:undefined;
+  const nextTrip=tripIndex>=0?orderedTrips[tripIndex+1]:undefined;
+  function selectTrip(id:string,direction?:1|-1){
+    if(s.busy||id===s.selected)return;
+    actions.clearProfile();
+    tripScroll.current=0;
+    setTripSlide(direction?{id,direction}:undefined);
+    actions.select(id);
+  }
+  function stepTrip(direction:1|-1){
+    if(!inTrip||story)return;
+    const target=direction===1?nextTrip:previousTrip;
+    if(target)selectTrip(target.id,direction);
+  }
   const title=t(story&&inTrip?'storyCreate':onMap||inTrip?'details':
     page==='more'?(editMarker?'markerStyle':'localProfileTitle'):page);
   function clearSheetDrag() {
@@ -321,6 +340,8 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     clearSheetDrag();
     delete details.current!.dataset.snap;
     setTripDetail(false);
+    setImportOpen(false);
+    setTripSlide(undefined);
     setStory(false);
     setEditMarker(false);
     markerFocus.current=false;
@@ -350,7 +371,7 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
     panel.scrollTop=0;
     panel.querySelector('.sheet')!.scrollTop=page==='myTrip'?(inTrip?(story?0:tripScroll.current):listScroll.current):0;
 
-  },[page,level,actions,inTrip,editMarker,story]);
+  },[page,level,actions,inTrip,editMarker,story,detailTripId]);
   useLayoutEffect(()=>{
     if(page!=='more'||!markerFocus.current)return;
     markerFocus.current=false;
@@ -544,10 +565,26 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
         </button>
         {inTrip&&!story?<select id="history" aria-label={t('history')} disabled={s.busy} value={s.selected}
-          onChange={e=>{actions.clearProfile();tripScroll.current=0;actions.select(e.target.value);}}>
-          {s.history.map(item=><option key={item.id} value={item.id}>{item.started==null?item.label:
-            new Date(item.started).toLocaleString(locale==='th'?'th-TH':'en-GB',{dateStyle:'medium',timeStyle:'medium',hourCycle:'h23'})}</option>)}
+          onChange={e=>selectTrip(e.target.value)}>
+          {orderedTrips.map(item=><option key={item.id} value={item.id}>{item.started==null?item.label:
+            new Date(item.started).toLocaleString(locale==='th'?'th-TH':'en-GB',{dateStyle:'medium',timeStyle:'short',hourCycle:'h23'})}</option>)}
         </select>:<h2>{title}</h2>}
+        {inTrip&&!story&&orderedTrips.length>1&&<div className="trip-nav">
+          <button type="button" aria-label={t('tripPrevious')} disabled={s.busy||!previousTrip} onClick={()=>stepTrip(-1)}>
+            <Icon name="chevron"/>
+          </button>
+          <button type="button" aria-label={t('tripNext')} disabled={s.busy||!nextTrip} onClick={()=>stepTrip(1)}>
+            <Icon name="chevron"/>
+          </button>
+        </div>}
+        {page==='myTrip'&&!inTrip&&!s.demo&&!s.recording&&
+          <button id="trip-import-toggle" type="button" aria-label={t('tripImportMenu')}
+            aria-expanded={importOpen} aria-controls="trip-import-panel" onClick={()=>{
+              if(!importOpen)details.current?.querySelector('.sheet')?.scrollTo(0,0);
+              setImportOpen(!importOpen);
+            }}>
+            <Icon name="download"/>{t('tripImportAction')}
+          </button>}
       </header>}
       <div className="sheet" id="trip-content" hidden={!expanded} inert={!expanded}>
       {page==='obd'&&<Dashboard grade={s.good?s.grade:null} altitude={s.good?s.gpsAltitude:null}/>}
@@ -572,9 +609,16 @@ export function Drive({ snapshot: s, actions }: DriveProps): ReactElement {
           <button className="button secondary" disabled={s.busy} onClick={actions.finish}>{t('finish')}</button>
         </div>}
         <History visible={page==='myTrip'} snapshot={s} actions={actions} detail={inTrip} story={story}
+          importOpen={importOpen} closeImport={()=>setImportOpen(false)}
+          stepTrip={stepTrip} slide={tripSlide?.id===s.selected?tripSlide.direction:undefined}
           chart={elevation} management={tripDeletion}
-          openStory={()=>{tripScroll.current=details.current?.querySelector('.sheet')?.scrollTop??0;setStory(true);}}
+          openStory={()=>{
+            tripScroll.current=details.current?.querySelector('.sheet')?.scrollTop??0;
+            setTripSlide(undefined);
+            setStory(true);
+          }}
           showDetail={show=>{
+            setTripSlide(undefined);
             if(show){listScroll.current=details.current?.querySelector('.sheet')?.scrollTop??0;tripScroll.current=0;}
             setTripDetail(show);
           }}/>

@@ -78,14 +78,26 @@ export function fuelStats(litres:number|null,percent:number|undefined,price:numb
   left:percent!=null&&percent>=0&&percent<=100&&tank>0&&Number.isFinite(tank)?tank*percent/100:null
  };
 }
-export function insights(rows:Reading[]){
+export function insights(rows:Reading[],[start,end]:readonly [number,number]=[-Infinity,Infinity]){
  let total=emptyFuel(),level:number|undefined;
  const peaks:Partial<Record<Key,Reading>>={};
  for(const r of rows){
-  if(r.value>(peaks[r.key]?.value??-Infinity))peaks[r.key]=r;
-  if(r.key==='fuel')level=r.value;
+  if(r.utcMs>=start&&r.utcMs<end){
+   if(r.value>(peaks[r.key]?.value??-Infinity))peaks[r.key]=r;
+   if(r.key==='fuel')level=r.value;
+  }
   if(r.key!=='fuelRate')continue;
-  total=addRate(total,r);
+  if(!Number.isFinite(r.value)||r.value<0){total.last=undefined;continue;}
+  if(start===-Infinity&&end===Infinity){total=addRate(total,r);continue;}
+  const prev=total.last;
+  total.last=r;
+  if(!prev)continue;
+  const dt=r.utcMs-prev.utcMs;
+  const a=Math.max(start,prev.utcMs),b=Math.min(end,r.utcMs);
+  if(dt<=0||dt>5000||b<=a)continue;
+  const rate=(ms:number)=>prev.value+(r.value-prev.value)*(ms-prev.utcMs)/dt;
+  total.coverage+=b-a;
+  total.litres=(total.litres??0)+(rate(a)+rate(b))*(b-a)/7200000;
  }
  return {peaks,level,...total};
 }

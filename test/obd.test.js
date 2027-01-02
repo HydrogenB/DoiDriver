@@ -16,6 +16,14 @@ test('fuel totals use sampled periods and optional tank and price',()=>{
  assert.deepEqual(fuelStats(null,0,35,44),{cost:null,left:0});
  assert.deepEqual(fuelStats(0,101,35,44),{cost:0,left:null});
  assert.deepEqual(fuelStats(litres,50,-1,0),{cost:null,left:null});
+ const clipped=insights([
+  {key:'fuelRate',utcMs:1000,value:0},{key:'fuelRate',utcMs:5000,value:36},
+  {key:'fuelRate',utcMs:11000,value:90},{key:'coolant',utcMs:3000,value:85},
+  {key:'coolant',utcMs:4000,value:95}
+ ],[2000,4000]);
+ assert.equal(clipped.coverage,2000);
+ assert.equal(clipped.litres,.01);
+ assert.equal(clipped.peaks.coolant.value,85);
 });
 
 test('ELM supported pages, multiple ECU replies and standard sensors',async()=>{
@@ -98,15 +106,19 @@ test('web serial adapter: fragmented replies, recording, disconnect and GPS cont
  await page.goto('http://localhost/');
  await page.click('#welcome-skip');
  await page.click('#obd');
+ await page.getByRole('button',{name:'Connect adapter'}).click();
  await page.getByText(/Web Serial/).click();
- await page.getByText('1,726',{exact:true}).waitFor();
+ await page.locator('.obd-rest summary').click();
+ await page.locator('.obd-rest dd').filter({hasText:/^1,726 rpm$/}).waitFor();
  await page.locator('.obd-bars').waitFor();
- await page.locator('.obd-extra b').filter({hasText:/^0$/}).waitFor();
+ await page.locator('.obd-rest dd').filter({hasText:/^0 km\/h$/}).waitFor();
  await page.evaluate(()=>window.dropLoad=true);
  await page.locator('.obd-bars span').filter({hasText:'Load'}).waitFor({state:'detached'});
  assert.equal(await page.locator('.obd-trend').count(),0);
  await page.evaluate(()=>window.dropLoad=false);
  await page.locator('.obd-bars span').filter({hasText:'Load'}).waitFor();
+ await page.locator('.obd-fuel').getByText(/Since connection/).waitFor();
+ const before=Number((await page.locator('.obd-fuel dd').first().textContent()).split(' ')[0]);
  assert.equal(await page.getByText('Read trouble codes').count(),0);
  await page.click('#record');
  await page.waitForSelector('#record[data-active=true]');
@@ -117,7 +129,11 @@ test('web serial adapter: fragmented replies, recording, disconnect and GPS cont
   const count=await new Promise(resolve=>{const r=db.transaction('samples').objectStore('samples').count();r.onsuccess=()=>resolve(r.result);});
   db.close();return count>=4;
  });
- await page.locator('.obd-fuel summary').click();
+ await page.getByRole('button',{name:'Since connection'}).click();
+ const after=Number((await page.locator('.obd-fuel dd').first().textContent()).split(' ')[0]);
+ assert.ok(after>=before&&before>0);
+ await page.getByRole('button',{name:'This trip'}).click();
+ await page.getByRole('button',{name:'OBD settings'}).click();
  await page.getByLabel('Price (THB/L)').fill('35.50');
  await page.getByLabel('Tank capacity (L)').fill('44');
  await page.locator('.obd-fuel').getByText('≈22.1 L').waitFor();
@@ -146,18 +162,44 @@ test('BLE service discovery, live data and reconnect to saved device',async t=>{
   const channel=Object.assign(new EventTarget(),{uuid:uuid.replace('fff0','fff1'),service,properties:{notify:true,write:true},
     getDescriptors:async()=>[],startNotifications:async()=>{},writeValueWithResponse:async data=>{
      const cmd=new TextDecoder().decode(data).trim();
-     const answer=({'0100':'410000100000','010C':'410C1AF8'})[cmd]??'OK';
+     if(window.dropLink)throw Error('Link lost');
+     const answer=window.noEcu?'NO DATA':({'0100':'410000100000','010C':'410C1AF8'})[cmd]??'OK';
      channel.value=new DataView(new TextEncoder().encode(answer+'\r>').buffer);
      channel.dispatchEvent(new Event('characteristicvaluechanged'));
     }});
   device.gatt={connect:async()=>device.gatt,disconnect:()=>{},getPrimaryServices:async()=>[service],getPrimaryService:async()=>service};
-  Object.defineProperty(navigator,'bluetooth',{value:{getAvailability:async()=>true,getDevices:async()=>[device],requestDevice:async()=>device}});
+  Object.defineProperty(navigator,'bluetooth',{value:{getAvailability:async()=>true,getDevices:async()=>[device],requestDevice:async()=>{
+   if(window.pickerError)throw new DOMException('Picker closed',window.pickerError);
+   return device;
+  }}});
  });
  await page.goto('http://localhost/');await page.click('#welcome-skip');await page.click('#obd');
- await page.getByText(/Connect Bluetooth LE/).click();
- await page.getByText('1,726',{exact:true}).waitFor();
+ async function pick(){
+  await page.getByRole('button',{name:'Connect adapter'}).click();
+  await page.getByText(/Connect Bluetooth LE/).click();
+ }
+ await page.evaluate(()=>window.pickerError='NotFoundError');
+ await pick();
+ await page.getByRole('status').filter({hasText:'Disconnected'}).waitFor();
+ await page.evaluate(()=>window.pickerError='NotAllowedError');
+ await pick();
+ await page.getByRole('status').filter({hasText:'Allow Bluetooth access'}).waitFor();
+ await page.evaluate(()=>{window.pickerError='';window.noEcu=true;});
+ await pick();
+ await page.getByRole('status').filter({hasText:'No ECU response'}).waitFor();
+ await page.evaluate(()=>window.noEcu=false);
+ await page.getByRole('button',{name:/Reconnect · Test BLE/}).click();
+ await page.locator('.obd-rest summary').click();
+ await page.locator('.obd-rest dd').filter({hasText:/^1,726 rpm$/}).waitFor();
+ await page.evaluate(()=>window.dropLink=true);
+ await page.getByRole('status').filter({hasText:'Retry scheduled'}).waitFor();
+ await page.evaluate(()=>window.dropLink=false);
+ await page.getByRole('button',{name:/Reconnect · Test BLE/}).click();
+ await page.getByRole('status').filter({hasText:/^Live$/}).waitFor();
  await page.reload();await page.click('#obd');
- await page.getByText('1,726',{exact:true}).waitFor();
+ await page.locator('.obd-rest summary').click();
+ await page.locator('.obd-rest dd').filter({hasText:/^1,726 rpm$/}).waitFor();
+ await page.getByRole('button',{name:'OBD settings'}).click();
  await page.getByText('Disconnect',{exact:true}).click();
  assert.equal(await page.evaluate(()=>localStorage.getItem('doi-obd-last')),'null');
 });
@@ -173,13 +215,13 @@ test('OBD archive to trip, timeline, metric map, CSV and Performance Story',asyn
   const url=new URL(r.request().url());
   return url.host==='localhost'?r.fulfill({path:'dist'+(url.pathname==='/'?'/index.html':url.pathname)}).catch(()=>r.abort()):r.abort();
  });
- const start=Date.UTC(2027,0,1,12);
+ const start=Date.parse('2026-12-31T23:59:50+07:00');
  const data={trip:{id:'obd-test',schemaVersion:1,source:'android',state:'stopped',startedUTC:start,endedUTC:start+15000},
   segments:[{id:1,reason:'start',tripId:'obd-test'}],
   fixes:[0,1,2,3].map(i=>({tripId:'obd-test',segmentId:1,seq:i+1,utcMs:start+i*5000,accuracyM:3,lat:18.5+i*.0004,lon:98.5,altitudeM:1100+i*4,altitudeRef:'MSL'})),
   obd:[0,1,2,3].flatMap(i=>[{utcMs:start+i*5000,key:'rpm',value:1700+100*i},{utcMs:start+i*5000,key:'load',value:25+i*10},{utcMs:start+i*5000,key:'fuelRate',value:24},{utcMs:start+i*5000,key:'fuel',value:53-i}])};
  await page.goto('http://localhost/');await page.click('#welcome-skip');await page.click('#myTrip');
- await page.getByText('Import a trip file',{exact:true}).click();
+ await page.getByRole('button',{name:'Import a trip file',exact:true}).click();
  await page.setInputFiles('#archive-file',{name:'trip.json',mimeType:'application/json',buffer:Buffer.from(await tripFile(data).bytes())});
  await page.getByRole('button',{name:'Save to library'}).click();
  const metrics=page.locator('.obd-summary');
@@ -203,5 +245,23 @@ test('OBD archive to trip, timeline, metric map, CSV and Performance Story',asyn
  assert.match((await download).suggestedFilename(),/_obd.csv$/);
  await page.getByRole('button',{name:'Create a Story',exact:true}).click();
  await page.getByRole('checkbox',{name:/Performance overlay/}).check();
+ await page.click('#close');
+ await page.click('#close');
+ await page.click('#trips-stats');
+ const period=page.getByRole('combobox',{name:'Statistics period (Thai time)'});
+ const stats=page.locator('.stats-obd');
+ await stats.getByText('0.10 L').waitFor();
+ await period.selectOption('2026-12');
+ await stats.getByText('0.07 L').waitFor();
+ await stats.locator('summary').click();
+ await stats.getByText('35 %').waitFor();
+ await stats.locator('table button').click();
+ await page.waitForSelector('#history');
+ assert.equal(await page.inputValue('#history'),'obd-test');
+ await page.click('#close');
+ await period.waitFor();
+ assert.equal(await period.inputValue(),'2026-12');
+ await period.selectOption('2027-01');
+ await stats.getByText('0.03 L').waitFor();
  assert.deepEqual(errors,[]);
 });

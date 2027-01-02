@@ -303,6 +303,19 @@ dialog::backdrop{background:#071c17a8}
 .obd-dash header small{display:block;font-size:11px}
 .obd-dash header small[data-linked=true]{color:var(--active)}
 .obd-dash header small[data-linked=true]::before{content:'';display:inline-block;border-radius:100%;width:6px;height:6px;background:currentColor;margin-right:5px}
+.obd-head,.obd-connect,.obd-settings,.obd-fuel-panel{border:1px solid var(--line);background:var(--white);border-radius:13px;padding:9px 10px}
+.obd-head-actions,.obd-scope{display:flex;align-items:center;gap:4px;flex:none}
+.obd-settings-button,.obd-scope button{background:var(--soft);color:var(--accent);border:0;border-radius:8px;min-height:44px}
+.obd-settings-button{display:grid;place-items:center;width:44px}
+.obd-settings-button[aria-expanded=true],.obd-scope button[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
+.obd-scope button{padding:4px 7px;font-size:11px}
+.obd-connect,.obd-settings,.obd-methods{display:grid;gap:8px}
+.obd-connect .button,.obd-settings .button{justify-content:center}
+.obd-connect p{margin:0;max-width:none}
+.obd-settings>label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.obd-settings select,.obd-settings input{max-width:58%}
+.obd-fuel-panel h3{margin:0}
+.obd-fuel-panel .obd-fuel>small{display:block;margin-block:5px}
 .obd-preset{position:relative;display:flex;align-items:center}
 #details .obd-preset select{font:inherit;font-size:13px;font-weight:650;appearance:none;min-height:42px;padding:0 22px 0 6px;color:var(--active);background:none;border:0;text-align:right}
 .obd-preset svg{width:16px;position:absolute;right:1px;pointer-events:none;color:var(--active)}
@@ -359,7 +372,6 @@ dialog::backdrop{background:#071c17a8}
 .obd-scale{display:flex;gap:8px;align-items:center;font-size:13px}
 .obd-scale i{flex:1;height:5px;background:linear-gradient(90deg,#43efcf,#b9ed36,#ffbb44,#f44831)}
 .map-obd{position:absolute;z-index:4;bottom:48px;left:12px;transform:translateY(calc(-1 * var(--sheet-cover)));font-weight:700;font-size:14px;color:white;text-shadow:0 1px 3px black,0 0 4px black;pointer-events:none}
-#details .obd-status .icon{width:52px;height:52px;color:var(--active);stroke-width:1.4}
 .obd-status h3{margin:4px 0 0;font-size:18px}
 .obd-status p{max-width:30ch;color:var(--muted);font-size:14px}
 #tabs{
@@ -415,6 +427,12 @@ dialog::backdrop{background:#071c17a8}
 .masthead{display:flex;align-items:center;gap:2px;padding:calc(env(safe-area-inset-top) + 2px) max(4px,calc(50% - 336px)) 2px;background:var(--panel);color:var(--fg);border-bottom:1px solid var(--line)}
 #details :is(h2,h3){font-size:15px;font-weight:680;line-height:1.4}
 #details .masthead h2{font-size:17px;font-weight:700;margin:0}
+#trip-import-toggle{
+  display:flex;align-items:center;justify-content:center;gap:6px;margin-inline-start:auto;
+  min-height:44px;padding:0 12px;border:0;border-radius:10px;
+  background:transparent;color:var(--accent);font-size:13px;font-weight:680
+}
+#trip-import-toggle[aria-expanded=true]{background:var(--soft)}
 #close{background:transparent;border:none;color:inherit;width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
 #close:active{background:var(--soft)}
 .sheet{padding:var(--pad);display:flex;flex-direction:column;gap:var(--gap)}
@@ -522,6 +540,14 @@ dialog::backdrop{background:#071c17a8}
 .row-copy small{font-size:12px;color:var(--muted)}
 .row-arrow{color:var(--accent);font-size:22px}
 #history{margin:0 12px 0 0;flex:1;width:0;min-width:0;border:0;font-size:15px;font-weight:650;background-color:transparent}
+#history:has(+.trip-nav){margin-inline-end:0;font-size:clamp(13px,3.7vw,15px)}
+.trip-nav{display:flex;flex:none}
+.trip-nav button{
+  display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:10px;
+  color:var(--accent);background:transparent
+}
+.trip-nav button:first-child .icon{rotate:180deg}
+.trip-nav button:disabled{opacity:.35}
 #reset{color:#b43731}
 [data-theme=dark] #reset{color:#ffaaa4}
 #library>fieldset,.import,.transfer,.groups,.groups form,#report form,#replay,.export-media,.stats,#photo-preview[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap)}
@@ -592,6 +618,44 @@ dt{font-size:12px;color:var(--muted)}
 dd{font-size:clamp(14px,4vw,18px);font-weight:700;font-variant-numeric:tabular-nums}
 .stats canvas[width="500"]{max-width:400px;margin:auto}
 .stats canvas+p{text-align:center;margin:0}
+.stats{gap:12px;min-width:0;font-variant-numeric:tabular-nums}
+.stats-header,.stats-map header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.stats-header h3,.stats-card h3{margin:0;min-width:0}
+.stats-header select{max-width:58%;min-height:44px;padding-inline-start:9px;border:1px solid var(--line);border-radius:10px;background-color:var(--white);font-size:13px}
+.stats-card{min-width:0;padding:11px;border:1px solid var(--line);border-radius:13px;background:var(--white);display:grid;gap:10px}
+.stats-card details{border-top:1px solid var(--line);min-width:0}
+.stats-card summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--accent);font-size:13px}
+.stats-card summary::-webkit-details-marker{display:none}
+.stats-overview{background:var(--soft)}
+.stats-overview dl,.stats-data{margin:0}
+.stats-distance dt,.stats-data dt{font-size:12px;color:var(--muted)}
+.stats-distance dd{margin:0;color:var(--accent);font-size:clamp(28px,7vw,40px);line-height:1.2;font-weight:740}
+.stats-distance dd small{font-size:15px}
+.stats-data{display:flex;flex-wrap:wrap;gap:7px}
+.stats-data>div{flex:1;min-width:0}
+.stats-data>div+div{padding-inline-start:8px;border-inline-start:1px solid var(--line)}
+.stats-data dd{margin:2px 0 0;color:var(--ink);font-size:15px;font-weight:680;overflow-wrap:anywhere}
+.stats-bars{display:flex;align-items:stretch;gap:3px;overflow-x:auto;min-width:0;margin:0;padding:4px 1px 0;list-style:none}
+.stats-bars li{position:relative;flex:1 0 44px;min-width:0;height:82px;display:flex;align-items:end;justify-content:center;padding-bottom:18px}
+.stats-bars[data-daily=true] li{flex:1 1 0}
+.stats-bars li i{display:block;width:92%;max-width:32px;border-radius:3px 3px 0 0;background:var(--accent)}
+.stats-bars li small{position:absolute;bottom:0;font-size:10px;white-space:nowrap;color:var(--muted)}
+.stats-map header .button{font-size:12px;min-height:44px;text-align:center}
+.stats-map canvas{width:100%;border-radius:8px}
+.stats-map ul{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 14px;margin:0;padding:0;list-style:none;color:var(--muted);font-size:11px}
+.stats-map li i{display:inline-block;width:9px;height:9px;margin-inline-end:4px;border-radius:3px}
+.stats-obd>p{margin:0;color:var(--muted);font-size:12px}
+.stats-obd table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+.stats-obd th:first-child{width:44%;text-align:start}
+.stats-obd td{text-align:center}
+.stats-obd :is(td,th){padding:3px;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.stats-obd th button,.stats-ranking button{border:0;background:transparent;color:var(--ink);min-height:44px;text-align:start}
+.stats-obd th button{overflow-wrap:anywhere;color:var(--accent);padding:4px 0}
+.stats-ranking{gap:4px}
+.stats-ranking button{display:grid;grid-template-columns:minmax(0,1fr) auto 16px;gap:7px;align-items:center;font-size:13px}
+.stats-ranking button+button{border-top:1px solid var(--line)}
+.stats-ranking button strong{overflow-wrap:anywhere}
+.stats-ranking button span,.stats-ranking .icon{color:var(--accent)}
 .groups .actions{margin-top:8px}
 /* Profile and trip details */
 .panel-head{gap:12px;margin-bottom:10px}
@@ -684,32 +748,64 @@ footer{text-align:center;padding-bottom:8px}
 
 /* Saved trips, playback and Story export */
 .trip-index,.trip-detail,.story-editor,.story-controls{display:grid;gap:14px;min-width:0}
-.trip-list-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(92px,auto);gap:8px}
+.trip-index{gap:12px}
+.trip-list-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(92px,34%);gap:8px}
 .trip-list-filters input,.trip-list-filters select{
   width:100%;min-height:44px;padding-inline-start:10px;border:1px solid var(--line);
-  border-radius:10px;background-color:var(--white);color:var(--ink);font-size:14px
+  border-radius:11px;background-color:var(--white);color:var(--ink);font-size:13px
 }
-.trip-list-filters select{max-width:180px}
-.trip-import,.trip-management,.trip-data{min-width:0;border-block:1px solid var(--line)}
-.trip-import summary,.trip-management summary,.trip-data summary{
+.trip-search{position:relative;min-width:0}
+.trip-search>.icon{position:absolute;inset-inline-start:11px;top:50%;translate:0 -50%;width:16px;height:16px;color:var(--muted);pointer-events:none}
+.trip-search input{padding-inline-start:34px}
+.trip-search input::placeholder{color:var(--muted);opacity:1}
+[data-theme=dark] :is(.trip-list-filters select,#history,.stats-header select){
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23afc9b9' stroke-width='2'/%3E%3C/svg%3E")
+}
+.trip-management,.trip-data{min-width:0;border-block:1px solid var(--line)}
+.trip-management summary,.trip-data summary{
   display:list-item;min-height:44px;padding:11px 3px;color:var(--accent);font-weight:680
 }
-.trip-import[open],.trip-management[open],.trip-data[open]{padding-bottom:10px}
-.trip-index .trip-month{margin:0}
-.trip-index .trip-row{
-  display:grid;grid-template-columns:46px minmax(0,1fr) auto 10px;gap:8px;min-height:62px;
-  padding:6px 1px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent
+.trip-management[open],.trip-data[open]{padding-bottom:10px}
+#trip-import-panel{
+  min-width:0;margin-bottom:12px;padding:10px;
+  border:1px solid var(--line);border-radius:11px;background:var(--white)
 }
-.trip-index .trip-row:is(:hover,:focus-visible){background:var(--soft)}
-.trip-index .route-tile{width:46px;height:44px;border-radius:9px;display:grid;place-items:center;margin:0}
+.trip-index .trip-month{margin:0}
+.trip-index .trip-month h3{justify-content:space-between;padding:4px 2px 8px;color:var(--ink);font-size:14px}
+.trip-index .trip-row{
+  --hit-width:calc(100cqw + 18px);
+  display:grid;grid-template-columns:58px minmax(0,1fr) 16px;gap:3px 10px;align-content:center;min-height:80px;
+  padding:9px;border:1px solid var(--line);border-radius:13px;background:var(--white)
+}
+.trip-index .trip-row:has(.trip-hit:focus-visible){outline:2px solid var(--active);outline-offset:2px}
+.trip-index .trip-row .trip-hit{outline:none}
+@media(hover:hover){.trip-index .trip-row:has(.trip-hit:hover){border-color:var(--active)}}
+.trip-index .route-tile{
+  grid-area:1/1/span 2;width:58px;height:54px;margin:0;border-radius:9px;
+  background-image:repeating-radial-gradient(ellipse at 15% 120%,transparent 0 7px,var(--divider) 8px 8.5px)
+}
 .trip-index .route-tile svg{max-width:100%;max-height:100%}
-.trip-index .row-copy{min-width:0;display:grid;gap:2px;color:var(--ink)}
-.trip-index .row-copy strong{font-size:14px;overflow-wrap:anywhere}
+.trip-index .route-tile svg.icon{width:23px;height:23px}
+.trip-index .row-copy{grid-area:1/2;min-width:0;display:grid;gap:2px;color:var(--ink)}
+.trip-index .row-copy strong{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
 .trip-index .row-copy time,.trip-index .row-copy small,.row-metrics small{color:var(--muted);font-size:11px}
 .row-metrics{text-align:end;display:grid;gap:2px;min-width:0}
 .row-metrics strong{font-size:13px}
-.trip-index .row-arrow{justify-self:end;color:var(--accent)}
+.trip-index .row-metrics{grid-area:2/2;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px;text-align:start}
+.trip-index .row-metrics strong{color:var(--accent)}
+.trip-index .row-metrics small:empty{display:none}
+.trip-index .row-arrow{grid-area:1/3/span 2;display:grid;place-items:center;color:var(--muted)}
+.trip-index .row-arrow .icon{width:15px;height:15px}
+.trip-no-results{display:grid;justify-items:center;gap:8px;padding:24px 12px;text-align:center;color:var(--muted)}
+.trip-no-results p{margin:0}
 .trip-detail{gap:10px}
+.trip-hero-map,.trip-detail-metrics{touch-action:pan-y pinch-zoom}
+@media(prefers-reduced-motion:no-preference){
+  .trip-detail[data-slide]{animation:trip-slide-in 180ms ease-out both}
+  .trip-detail[data-slide="1"]{--trip-slide-offset:28px}
+  .trip-detail[data-slide="-1"]{--trip-slide-offset:-28px}
+  @keyframes trip-slide-in{from{translate:var(--trip-slide-offset) 0;opacity:.65}to{translate:0 0;opacity:1}}
+}
 .trip-hero{overflow:hidden;border-radius:20px;background:var(--white);color:var(--ink);box-shadow:0 1px 5px #08291d12}
 .trip-hero-map{position:relative;isolation:isolate}
 #details .trip-hero-map canvas{width:100%;height:auto;aspect-ratio:8/5;display:block;margin:0;border-radius:0}
@@ -778,20 +874,22 @@ footer{text-align:center;padding-bottom:8px}
   border-top:1px solid var(--line);background:var(--paper)
 }
 .story-actions progress{width:100%;accent-color:var(--active)}
-@media(max-width:365px){.trip-list-filters{grid-template-columns:minmax(0,1fr) minmax(86px,36%)}}
-
 #replay.trip-hero{gap:0}
 
-.trip-list-totals{padding:9px 10px;border-radius:12px;background:var(--soft);color:var(--ink)}
+.trip-list-totals{padding:11px 12px;border:1px solid var(--line);border-radius:13px;background:var(--soft);color:var(--ink)}
+.trip-list-totals header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 #details .trip-list-totals h3{font-size:12px;color:var(--muted)}
-.trip-list-totals dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:4px 0 0}
+.trip-list-totals header span{flex:none;color:var(--muted);font-size:11px}
+.trip-list-totals dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 0}
+.trip-list-totals dl div+div{padding-inline-start:8px;border-inline-start:1px solid var(--line)}
 .trip-list-totals dt,.trip-list-totals p{font-size:11px;color:var(--muted)}
-.trip-list-totals dd{margin:0;font-size:14px;font-weight:720;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.trip-list-totals dd{margin:1px 0 0;font-size:16px;font-weight:720;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .story-file-name{overflow-wrap:anywhere}
 
 .obd-fuel{font-variant-numeric:tabular-nums}
 .obd-fuel .obd-grid{display:flex;justify-content:space-around;gap:4px;padding:8px 0;margin:4px 0}
 .obd-fuel .obd-grid dd{margin:0;font-size:16px;font-weight:650;overflow-wrap:anywhere}
+.obd-fuel .obd-grid dd .fuel-level-percent{display:block;color:var(--muted);font-size:11px;font-weight:500}
 .obd-fuel summary{color:var(--active);font-size:13px;cursor:pointer;padding:10px 0}
 .obd-fuel label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;margin:5px 0}
 .obd-fuel input{width:36%;text-align:right;font:inherit;min-height:42px;border-radius:10px;border:1px solid var(--divider);background:var(--surface);color:var(--fg);padding:6px 10px}

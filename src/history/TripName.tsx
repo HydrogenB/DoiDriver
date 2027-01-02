@@ -1,7 +1,7 @@
 import {useRef,useState,useSyncExternalStore} from 'react';
 import {locale} from '../i18n';
 
-const subscribe=(notify:()=>void)=>{
+export const subscribeToTripNames=(notify:()=>void)=>{
  window.addEventListener('doi-trip-name',notify);
  window.addEventListener('storage',notify);
  return ()=>{
@@ -13,7 +13,7 @@ export function tripName(id:string){
  try{return localStorage.getItem('doi-trip-name:'+id)||'';}catch{return '';}
 }
 export function useTripName(id:string){
- return useSyncExternalStore(subscribe,()=>tripName(id));
+ return useSyncExternalStore(subscribeToTripNames,()=>tripName(id));
 }
 export function TripName({id,fallback,disabled=false,onEdit}:{id:string;fallback:string;disabled?:boolean;onEdit?:()=>void}){
  const name=useTripName(id)||fallback;

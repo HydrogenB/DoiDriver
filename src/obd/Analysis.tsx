@@ -5,6 +5,7 @@ import {Fuel} from './Fuel';
 import {locale} from '../i18n';
 import type {TripSnapshot} from '../recorder/web';
 import {sample} from '../media/timeline';
+import {tripTime} from '../media/story';
 
 const l=(th:string,en:string)=>locale==='th'?th:en;
 type Mode='load'|'coolant'|'';
@@ -49,11 +50,31 @@ export function Analysis({trip,time,mode,change,seek}:{trip:TripSnapshot,time?:n
   {climbs!==null&&<p>{l('ช่วงไต่ระดับโดยประมาณ','Estimated climbing fuel')} · {climbs.toFixed(2)} L / 100 m ↑</p>}
  </section>;
 }
-export function Comparison({trips}:{trips:TripSnapshot[]}){
- const data=useMemo(()=>trips.filter(t=>t.obd?.length).map(t=>({trip:t.trip,...insights(t.obd!)})),[trips]);
- if(data.length<2)return null;
- return <details className="obd-summary"><summary>{l('เปรียบเทียบทริป','Compare trips')} · OBD</summary>
- <table><thead><tr><th>{l('ทริป','Trip')}</th><th>RPM ↑</th><th>{label('load')} ↑</th><th>°C ↑</th></tr></thead>
- <tbody>{data.map(({trip,peaks})=><tr key={trip.id}><td>{new Date(trip.startedUTC!).toLocaleString(locale,{dateStyle:'short',timeStyle:'short'})}</td>
- {(['rpm','load','coolant'] as Key[]).map(k=><td key={k}>{number(k,peaks[k]?.value)}</td>)}</tr>)}</tbody></table></details>;
+export function Comparison({trips,range,tripCount,open,title}:{trips:TripSnapshot[];range:[number,number];
+ tripCount:number;open:(id:string)=>void;title:(id:string)=>string}){
+ const [from,to]=range;
+ const data=useMemo(()=>trips.flatMap(t=>{
+  if(!t.obd?.length)return [];
+  const result=insights(t.obd,[from,to]);
+  return result.coverage||Object.keys(result.peaks).length?[{id:t.trip.id,...result}]:[];
+ }),[trips,from,to]);
+ if(!data.length)return null;
+ const coverage=data.reduce((sum,row)=>sum+row.coverage,0);
+ const litres=data.reduce((sum,row)=>sum+(row.litres??0),0);
+ const metrics=(['load','coolant'] as Key[]).filter(k=>data.some(row=>row.peaks[k]));
+ const comparable=data.filter(row=>metrics.some(k=>row.peaks[k]));
+ return <section className="stats-card stats-obd">
+  <h3>{l('ข้อมูลรถ','Vehicle data')}</h3>
+  <p>{l(`${data.length} จาก ${tripCount} ทริปมีข้อมูล OBD`,`${data.length} of ${tripCount} trips have OBD data`)}</p>
+  {coverage>0&&<dl className="stats-data">
+   <div><dt>{l('ใช้น้ำมัน','Fuel used')}</dt><dd>{litres.toFixed(2)} {l('ลิตร','L')}</dd></div>
+   <div><dt>{l('ช่วงที่อ่านอัตราสิ้นเปลืองได้','Fuel-rate coverage')}</dt><dd>{tripTime(coverage)}</dd></div>
+  </dl>}
+  {comparable.length>0&&<details><summary>{l('เทียบค่าสูงสุดของแต่ละทริป','Compare trip peaks')}</summary>
+   <table><thead><tr><th scope="col">{l('ทริป','Trip')}</th>
+    {metrics.map(k=><th key={k} scope="col">{label(k)}</th>)}</tr></thead>
+    <tbody>{comparable.map(({id,peaks})=><tr key={id}><th scope="row"><button type="button" onClick={()=>open(id)}>{title(id)}</button></th>
+     {metrics.map(k=><td key={k}>{peaks[k]?number(k,peaks[k]?.value)+' '+pids[k][3]:'—'}</td>)}</tr>)}</tbody></table>
+  </details>}
+ </section>;
 }

@@ -73,7 +73,7 @@ test('mobile offline imported replay, range rejection, terrain fallback and live
   await page.click('#welcome-skip');
   await page.click('#myTrip');
   await page.waitForSelector('#trips-list[aria-pressed=true]');
-  await page.getByText('Import a trip file',{exact:true}).click();
+  await page.getByRole('button',{name:'Import a trip file',exact:true}).click();
   await page.waitForSelector('#archive-file:enabled');
   const data={trip:{id:'test',state:'stopped',startedUTC:500,endedUTC:40500,source:'web',schemaVersion:1},
     segments:[{tripId:'test',id:1,reason:'start'},{tripId:'test',id:2,reason:'resume'}],

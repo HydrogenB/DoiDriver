@@ -1,7 +1,7 @@
 import {TripName,useTripName} from './history/TripName';
 import {Analysis} from './obd/Analysis';
 import {at} from './obd/protocol';
-import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type TouchEvent} from 'react';
 import {Icon} from './Icon';
 import {Replay} from './Replay';
 import {ReplayTimeline} from './ReplayTimeline';
@@ -26,12 +26,14 @@ type Props={
   chart:ReactNode;
   management:ReactNode;
   openStory:()=>void;
+  stepTrip:(direction:1|-1)=>void;
+  slide?:1|-1;
   profilePoint:DriveProps['snapshot']['profilePoint'];
   inspect:DriveProps['actions']['inspectTripSample'];
   paintChart:DriveProps['actions']['profile'];
 };
 
-export function TripDetail({trip,story,chart,management,openStory,profilePoint,inspect,paintChart}:Props){
+export function TripDetail({trip,story,chart,management,openStory,profilePoint,inspect,paintChart,stepTrip,slide}:Props){
   const summary=useMemo(()=>tripDetails(trip),[trip]);
   const total=duration(trip);
   const [places,setPlaces]=useState<Awaited<ReturnType<typeof localPlaces>>>(null);
@@ -56,6 +58,7 @@ export function TripDetail({trip,story,chart,management,openStory,profilePoint,i
   const canvas=useRef<HTMLCanvasElement>(null);
   const current=useRef(0);
   const sent=useRef<number|undefined>(undefined);
+  const swipe=useRef<{x:number;y:number;id:number}|null>(null);
   const title=useTripName(trip.trip.id)||routeTitle(summary,places)||tripDate(trip.trip.startedUTC)||t('oldTrip');
 
   const state=total>0?sample(trip,ms):null;
@@ -148,8 +151,27 @@ export function TripDetail({trip,story,chart,management,openStory,profilePoint,i
     c.restore();
   },[colours,terrain,ms,trip,summary,engaged,story,advanced,dragging,background,perspective,dark]);
 
+  function startSwipe(event:TouchEvent<HTMLElement>){
+    swipe.current=null;
+    if(event.touches.length!==1||!(event.target instanceof Element)||
+      event.target.closest('button,input,select,textarea,summary,a,[contenteditable],.trip-player,.chart-wrap,.trip-advanced'))return;
+    const {clientX:x,clientY:y,identifier:id}=event.touches[0];
+    if(x<24||x>document.documentElement.clientWidth-24)return;
+    swipe.current={x,y,id};
+  }
+  function endSwipe(event:TouchEvent<HTMLElement>){
+    const start=swipe.current;
+    swipe.current=null;
+    if(!start||event.touches.length||event.changedTouches.length!==1)return;
+    const touch=event.changedTouches[0];
+    if(touch.identifier!==start.id)return;
+    const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
+    if(Math.abs(dx)>=55&&Math.abs(dx)>Math.abs(dy)*1.6)stepTrip(dx<0?1:-1);
+  }
+
   if(story)return <StoryEditor trip={trip} title={title} summary={summary}/>;
-  return <article className="trip-detail">
+  return <article className="trip-detail" data-slide={slide} onTouchStart={startSwipe}
+    onTouchCancel={()=>{swipe.current=null;}} onTouchEnd={endSwipe}>
     <section className="trip-hero" id={advanced?undefined:'replay'} aria-label={t('storyRoute')}>
       <div className="trip-hero-map">
         <canvas ref={canvas} width={960} height={600} role="img" aria-label={t('storyRoute')}/>

@@ -185,7 +185,7 @@ test('390px offline ZIP edit, overlay controls, cancellation and UHD retry with 
   await page.click('#welcome-skip');
   await page.click('#myTrip');
   await page.waitForSelector('#trips-list[aria-pressed=true]');
-  await page.getByText('Import a trip file',{exact:true}).click();
+  await page.getByRole('button',{name:'Import a trip file',exact:true}).click();
   await page.waitForSelector('#archive-file:enabled');
   await page.context().setOffline(true);
   const requests=[],downloads=[];

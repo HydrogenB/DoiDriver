@@ -101,7 +101,7 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   const {chromium}=await import('playwright');
   const browser=await chromium.launch();
   ctx.after(()=>browser.close());
-  const page=await browser.newPage({locale:'en-US',serviceWorkers:'block',viewport:{width:320,height:680}});
+  const page=await browser.newPage({locale:'en-US',serviceWorkers:'block',hasTouch:true,viewport:{width:320,height:680}});
   page.setDefaultTimeout(9000);
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());
@@ -114,7 +114,11 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   await page.click('#welcome-skip');
   await page.click('#myTrip');
   await page.waitForSelector('#trips-list[aria-pressed=true]');
-  await page.getByText('Import a trip file',{exact:true}).click();
+  const importButton=page.getByRole('button',{name:'Import a trip file',exact:true});
+  await page.locator('.masthead').getByRole('button',{name:'Import a trip file',exact:true}).waitFor();
+  assert.equal(await importButton.getAttribute('aria-expanded'),'false');
+  await importButton.click();
+  assert.equal(await importButton.getAttribute('aria-expanded'),'true');
   await page.waitForSelector('#archive-file:enabled');
   const file=await tripZip(make());
   await page.locator('#archive-file').evaluate((input,bytes)=>{
@@ -128,7 +132,7 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   await page.click('#close');
   await page.click('#myTrip');
   await page.waitForSelector('#archive-preview',{state:'detached'});
-  if(!await page.isVisible('#archive-file'))await page.getByText('Import a trip file',{exact:true}).click();
+  if(!await page.isVisible('#archive-file'))await page.getByRole('button',{name:'Import a trip file',exact:true}).click();
   const interrupted=make();
   Object.assign(interrupted.trip,{state:'interrupted',endedUTC:null});
   await page.setInputFiles('#archive-file',{name:'trip.json',mimeType:'application/json',buffer:Buffer.from(await tripFile(interrupted).bytes())});
@@ -137,6 +141,35 @@ test('archive on an empty device previews a dropped ZIP offline, closes, saves e
   assert.equal(await page.inputValue('#history'),'test');
   await page.getByRole('button',{name:'Finish at last point'}).click();
   await page.getByRole('button',{name:'Finish at last point'}).waitFor({state:'hidden'});
+  await page.click('#close');
+  await importButton.click();
+  const newer=make();
+  Object.assign(newer.trip,{id:'newer',startedUTC:11000,endedUTC:13000});
+  for(const segment of newer.segments)segment.tripId='newer';
+  for(const fix of newer.fixes){fix.tripId='newer';fix.utcMs+=10000;}
+  await page.setInputFiles('#archive-file',{name:'trip.json',mimeType:'application/json',
+    buffer:Buffer.from(await tripFile(newer).bytes())});
+  await page.getByRole('button',{name:'Save to library'}).click();
+  const map=page.locator('.trip-hero-map canvas');
+  const previous=page.getByRole('button',{name:'Previous trip'});
+  const next=page.getByRole('button',{name:'Next trip'});
+  const cdp=await page.context().newCDPSession(page);
+  async function swipe(from,to) {
+    await map.waitFor();
+    const box=await map.boundingBox();
+    const y=box.y+box.height/2;
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:from,y}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:to,y}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }
+  assert.equal(await previous.isDisabled(),true);
+  await swipe(249,67);
+  await page.waitForFunction(()=>document.querySelector('#history')?.value==='test');
+  assert.equal(await next.isDisabled(),true);
+  await swipe(67,249);
+  await page.waitForFunction(()=>document.querySelector('#history')?.value==='newer');
+  await next.click();
+  await page.waitForFunction(()=>document.querySelector('#history')?.value==='test');
   await page.getByText('Trip options',{exact:true}).click();
   await page.getByRole('button',{name:'Advanced replay and data export'}).click();
   await page.getByRole('button',{name:'Adjust',exact:true}).click();

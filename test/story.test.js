@@ -74,7 +74,7 @@ test('compact list to trip playback to offline PNG and MP4 Story',async t=>{
   await page.goto('http://localhost/');
   await page.click('#welcome-skip');
   await page.click('#myTrip');
-  await page.getByText('Import a trip file',{exact:true}).click();
+  await page.getByRole('button',{name:'Import a trip file',exact:true}).click();
   await page.setInputFiles('#archive-file',{name:'trip.json',mimeType:'application/json',
     buffer:Buffer.from(await tripFile(recorded()).bytes())});
   await page.getByRole('button',{name:'Save to library'}).click();
@@ -84,13 +84,26 @@ test('compact list to trip playback to offline PNG and MP4 Story',async t=>{
   assert.ok(await page.locator('#chart').evaluate(el=>el.getContext('2d').getImageData(0,0,el.width,el.height).data.some(Boolean)));
   await page.click('#close');
   const input=page.getByRole('searchbox',{name:'Search places or dates'});
+  await input.fill('no matching trip');
+  await page.getByRole('button',{name:'Clear filters'}).click();
+  assert.equal(await input.inputValue(),'');
+  const row=page.locator('.trip-row');
+  await row.locator('.trip-name button').click();
+  const name=page.getByRole('textbox',{name:'Edit trip name'});
+  await name.fill('Mountain drive');
+  await name.press('Enter');
+  await input.fill('Mountain drive');
+  await row.locator('.trip-name button').click();
+  await name.fill('Doi Inthanon drive');
+  await name.press('Enter');
+  await row.waitFor({state:'hidden'});
   await input.fill('2027-01-01');
   const totals=page.locator('.trip-list-totals[aria-busy=false]');
   await totals.waitFor();
   const totalValues=await totals.locator('dd').allTextContents();
   assert.match(totalValues[0],/^0\.40 km$/);
   assert.deepEqual(totalValues.slice(1),['90 m','0 m']);
-  const row=page.locator('.trip-row');
+  assert.match(await totals.locator('header').textContent(),/1 trip$/);
   await row.waitFor();
   await row.locator('.trip-hit').click();
   const timeline=overview.getByRole('slider',{name:'Replay',exact:true});
@@ -246,7 +259,7 @@ test('3D Story reads cached terrain and draws distinct flyover and overview fram
   await page.reload();
   await page.click('#welcome-skip');
   await page.click('#myTrip');
-  await page.getByText('Import a trip file',{exact:true}).click();
+  await page.getByRole('button',{name:'Import a trip file',exact:true}).click();
   await page.setInputFiles('#archive-file',{name:'trip.json',mimeType:'application/json',
     buffer:Buffer.from(await tripFile(recorded()).bytes())});
   await page.getByRole('button',{name:'Save to library'}).click();

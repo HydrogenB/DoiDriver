@@ -1,5 +1,5 @@
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {TripName,tripName,useTripName} from './history/TripName';
+import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
+import {TripName,subscribeToTripNames,tripName,useTripName} from './history/TripName';
 import {Icon} from './Icon';
 import type {DriveProps,Snapshot} from './Drive';
 import {locale,t} from './i18n';
@@ -78,13 +78,13 @@ function Row({item,read,summary,places,open,busy}:{item:Item;read:ReadSummary;su
       {title&&item.started!==null&&<time dateTime={new Date(item.started).toISOString()}>{tripDate(item.started)}</time>}
       {item.interrupted&&<small>{t('gap')}</small>}
       {data===undefined&&<small>{t('libraryLoading')}</small>}
-      {data===null&&<small>{t('libraryError')}</small>}
+      {data===null&&<small>{t('tripReadFailed')}</small>}
     </span>
     {data&&<span className="row-metrics">
       <strong>{kilometers(data.distance)} {t('km')}</strong>
       <small>{[item.started!==null?tripTime(data.driveMs):'',data.high!==null?meters(data.high):''].filter(Boolean).join(' · ')}</small>
     </span>}
-    <span className="row-arrow" aria-hidden="true">›</span>
+    <span className="row-arrow"><Icon name="chevron"/></span>
   </div>;
 }
 
@@ -92,6 +92,10 @@ function monthKey(time:number|null){
   if(time===null)return 'legacy';
   const date=new Date(time);
   return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0');
+}
+
+function tripCountLabel(count:number){
+  return count.toLocaleString(locale)+' '+t(count===1?'tripCountOne':'tripCountUnit');
 }
 
 export function useTripSummaries(actions:DriveProps['actions'],visible:boolean){
@@ -147,6 +151,10 @@ export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open
   const query=filter.trim().toLocaleLowerCase(locale);
   const activeMonth=monthOptions.has(month)?month:'';
   const candidates=ordered.filter(item=>!activeMonth||monthKey(item.started)===activeMonth);
+  // Renaming a trip can change whether it belongs in the current search.
+  const namesSnapshot=useSyncExternalStore(subscribeToTripNames,()=>query?
+    JSON.stringify(candidates.map(item=>tripName(item.id))):'[]');
+  const names=useMemo(()=>JSON.parse(namesSnapshot) as string[],[namesSnapshot]);
   const ids=JSON.stringify(candidates.map(item=>item.id));
   useEffect(()=>{
     if(!visible)return;
@@ -158,13 +166,13 @@ export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open
     void Promise.all([worker(),worker()]);
     return ()=>{cancelled=true;};
   },[ids,read,visible]);
-  const matches=candidates.filter(item=>{
+  const matches=candidates.filter((item,index)=>{
     if(!query)return true;
     const summary=summaries[item.id];
     const date=tripDate(item.started);
     const local=summary&&routeTitle(summary,places);
     const iso=item.started===null?'':new Date(item.started).toISOString().slice(0,10);
-    return [tripName(item.id),local,date,iso,item.label,item.started===null?t('oldTrip'):''].some(value=>
+    return [names[index],local,date,iso,item.label,item.started===null?t('oldTrip'):''].some(value=>
       typeof value==='string'&&value.toLocaleLowerCase(locale).includes(query));
   });
   const pending=candidates.some(item=>summaries[item.id]===undefined);
@@ -186,21 +194,31 @@ export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open
     if(!months.has(key))months.set(key,[]);
     months.get(key)!.push(item);
   }
+  function clearFilters(){
+    filterBy('');
+    chooseMonth('');
+  }
   if(!snapshot.history.length)return <div className="empty-trips">
     <img className="trip-empty-art" src="/mountain-drive.webp" alt="" width="260" height="130"/>
     <h3>{t('firstTrip')}</h3><p>{t('firstTripHint')}</p>
   </div>;
   return <>
     <div className="trip-list-filters">
-      <input type="search" aria-label={t('tripSearch')} placeholder={t('tripSearch')} value={filter}
-        onChange={event=>filterBy(event.target.value)}/>
+      <div className="trip-search">
+        <Icon name="search"/>
+        <input type="search" aria-label={t('tripSearch')} placeholder={t('tripSearch')} value={filter}
+          onChange={event=>filterBy(event.target.value)}/>
+      </div>
       <select aria-label={t('thaiMonth')} value={activeMonth} onChange={event=>chooseMonth(event.target.value)}>
         <option value="">{t('tripAllMonths')}</option>
         {[...monthOptions].map(([key,name])=><option key={key} value={key}>{name}</option>)}
       </select>
     </div>
-    {(matches.length>0||pending)&&<section className="trip-list-totals" aria-labelledby="trip-list-totals-title" aria-busy={pending}>
-      <h3 id="trip-list-totals-title">{t('tripListTotals')}</h3>
+    {matches.length>0&&<section className="trip-list-totals" aria-labelledby="trip-list-totals-title" aria-busy={pending}>
+      <header>
+        <h3 id="trip-list-totals-title">{t('tripListTotals')}</h3>
+        <span>{tripCountLabel(matches.length)}</span>
+      </header>
       <dl>
         <div><dt>{t('distance')}</dt><dd>{pending||!totals.readable?'—':kilometers(totals.distance)+' '+t('km')}</dd></div>
         <div><dt>{t('ascent')}</dt><dd>{pending||!totals.elevation?'—':meters(totals.ascent)}</dd></div>
@@ -209,9 +227,13 @@ export function TripList({snapshot,actions,open,visible=true}:DriveProps & {open
       {!pending&&partial&&<p>{t('tripListPartial')}</p>}
     </section>}
     {searching&&<p role="status">{t('tripSearchWorking')}</p>}
-    {!searching&&!matches.length&&<p>{t('tripNoResults')}</p>}
+    {!searching&&!matches.length&&<div className="trip-no-results">
+      <Icon name="search"/>
+      <p role="status">{t('tripNoResults')}</p>
+      <button type="button" className="button secondary" onClick={clearFilters}>{t('tripClearFilters')}</button>
+    </div>}
     {[...months].map(([key,items])=><section key={key} className="trip-month">
-      <h3>{monthOptions.get(key)}</h3>
+      <h3>{monthOptions.get(key)}<small>{tripCountLabel(items.length)}</small></h3>
       <div>{items.map(item=><Row key={item.id} item={item} summary={summaries[item.id]} places={places}
         read={read} open={open} busy={snapshot.busy}/>)}</div>
     </section>)}
