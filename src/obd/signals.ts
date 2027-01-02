@@ -3,8 +3,14 @@ import type {Reading} from './protocol';
 export const temperatures=['coolant','atf','oil'] as const;
 export type Temperature=typeof temperatures[number];
 export const isTemperature=(key:string):key is Temperature=>temperatures.some(t=>t===key);
-export const signalKeys=[...temperatures,'load','voltage','fuel','intake','throttle','rpm'] as const;
-const tileKeys=[...signalKeys,'economy','range'] as const;
+export const signalKeys=[...temperatures,'rpm','load','voltage','intake','throttle','fuel'] as const;
+const tileKeys=['range',...signalKeys,'economy','perKm','cost'] as const;
+const groups=['fuel','temperature','advanced'] as const;
+export type Group=typeof groups[number];
+export function groupOrder(saved:unknown):Group[]{
+ const valid=Array.isArray(saved)?saved.filter((k):k is Group=>groups.includes(k)):[];
+ return [...new Set([...valid,...groups])];
+}
 export type Signal=typeof signalKeys[number];
 export type SignalHistory=Partial<Record<Signal,Reading[]>>;
 export const windowMs=60000;

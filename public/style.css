@@ -305,7 +305,7 @@ dialog::backdrop{background:#071c17a8}
 .obd-dash header>div{min-width:0}
 .obd-dash header strong{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .obd-dash header small{display:block;font-size:11px}
-.obd-head,.obd-connect,.obd-settings,.obd-fuel-panel{border:1px solid var(--line);background:var(--white);border-radius:13px;padding:9px 10px}
+.obd-head,.obd-connect,.obd-settings{border:1px solid var(--line);background:var(--white);border-radius:13px;padding:9px 10px}
 .obd-scope{display:flex;align-items:center;gap:4px;flex:none}
 .obd-settings-button,.obd-scope button{background:var(--soft);color:var(--accent);border:0;border-radius:8px;min-height:44px}
 .obd-settings-button{display:grid;place-items:center;width:44px}
@@ -318,15 +318,8 @@ dialog::backdrop{background:#071c17a8}
 .obd-settings select,.obd-settings input{max-width:58%}
 .obd-atf{min-height:44px}
 .obd-atf input{width:20px;height:20px;accent-color:var(--active)}
-.obd-fuel-panel h3{margin:0}
-.obd-fuel-panel .obd-fuel>small{display:block;margin-block:5px}
-.obd-terrain,.obd-extra{display:flex;text-align:center;font-size:12px;color:var(--secondary);margin:0}
-.obd-terrain{padding:4px 0 10px;border-bottom:1px solid var(--divider)}
-.obd-terrain>div{flex:1}
-.obd-terrain>div+div{border-left:1px solid var(--divider)}
-.obd-terrain dd{margin:2px 0 0;color:var(--fg);font:680 21px/1.2 'Noto Sans',sans-serif;letter-spacing:-.02em}
-.obd-terrain dd small{font-size:12px;font-weight:500}
-.obd-extra{justify-content:center;gap:0;padding:0 0 9px;border-bottom:1px solid var(--divider)}
+.obd-section .obd-fuel>small{display:block;margin-block:5px}
+.obd-extra{display:flex;font-size:12px;color:var(--secondary);justify-content:center;gap:0;padding:0 0 9px;border-bottom:1px solid var(--divider)}
 .obd-extra span{padding:0 12px}
 .obd-extra span+span{border-left:1px solid var(--divider)}
 .obd-extra b{font-weight:550}
@@ -336,16 +329,16 @@ dialog::backdrop{background:#071c17a8}
 #details .obd-dash>label select{font-size:13px;min-height:40px;padding:4px 10px}
 .obd-status.obd-dash>small{font-size:11px;text-align:center}
 
-#details[data-page=obd] .masthead{background:#0b432f;color:#f6fff9;border-color:transparent}
-#details[data-page=obd] #close:active{background:#ffffff14}
+#details[data-page=obd],#details[data-page=obd] .masthead{background:var(--surface);color:var(--fg)}
+#details[data-page=obd] .sheet{padding-inline:clamp(12px,4.6vw,20px)}
 .obd-bar{margin-left:auto;display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600}
 .obd-bar [data-live]::before{display:inline-block;content:'';border-radius:50%;background:#a2bcb1;width:7px;height:7px;margin-right:6px}
-.obd-bar [data-live=true]::before{background:#81ecb6}
+.obd-bar [data-live=true]::before{background:var(--active)}
 .obd-bar .obd-settings-button{background:none;color:inherit}
-.obd-bar .obd-settings-button[aria-expanded=true]{background:#ffffff20;box-shadow:none}
+.obd-bar .obd-settings-button[aria-expanded=true]{background:var(--soft);box-shadow:none}
 .layout-actions{display:flex;align-items:center;gap:4px}
 .layout-action{min-height:44px;min-width:44px;border:0;border-radius:9px;padding:0 9px;background:none;color:inherit;font-weight:650}
-.layout-edit{background:#ffffff17;box-shadow:inset 0 0 0 1px #ffffff30;min-height:36px}
+.layout-edit{color:var(--active)}
 .layout-save{background:#c5f5d8;color:#0b432f;padding-inline:14px;min-height:36px}
 .layout-hint{color:var(--active);background:var(--soft);border-radius:8px;padding:8px 10px;font-size:12px;text-align:center}
 @media(max-width:360px){
@@ -353,74 +346,56 @@ dialog::backdrop{background:#071c17a8}
  .obd-bar{gap:2px;font-size:12px}
  .obd-bar [data-live]::before{margin-right:3px}
 }
-.telemetry{display:grid;gap:8px;min-width:0;container-type:inline-size;--series:#00855d}
+.telemetry{min-width:0;container-type:inline-size;--series:#008568}
 [data-theme=dark] .telemetry{--series:#56d5aa}
-.telemetry-cards{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.telemetry-card,.telemetry-recent,.obd-rest{background:var(--white);border:1px solid var(--line);border-radius:12px}
-.telemetry-card{
- position:relative;min-width:0;height:clamp(94px,26cqw,116px);padding:9px 10px;
- display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:5px;
- user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
-}
-.telemetry-cards>.telemetry-card:last-child:nth-child(odd){grid-column:1/-1}
-.telemetry-card:last-child:nth-child(odd):has(.tile-estimate){height:auto}
-.telemetry-card:last-child:nth-child(odd) .tile-estimate{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
-.telemetry-card h4{margin:0;grid-column:1/-1;line-height:1.4;font-size:clamp(13px,3.9cqw,16px);font-weight:670}
-.tile-reading{align-self:center;position:relative;padding-bottom:6px}
-.tile-reading strong{font:740 clamp(21px,7cqw,32px)/1.1 'Noto Sans',sans-serif;letter-spacing:-.04em;white-space:nowrap}
-.tile-reading strong small{font-size:.68em;color:inherit;margin-left:.14em;letter-spacing:-.02em;font-weight:650}
-.tile-reading span{position:absolute;left:0;top:calc(100% - 4px);color:var(--note,var(--muted));font-size:clamp(10px,3cqw,12px);font-weight:600;white-space:nowrap}
-.tile-estimate{grid-column:1/-1;display:grid;align-content:center;gap:3px}
-.tile-estimate strong{font-size:clamp(21px,6.6cqw,30px);line-height:1.18;letter-spacing:-.035em}
-.tile-estimate strong small{font-size:.56em;letter-spacing:normal;font-weight:600}
-.tile-estimate span{color:var(--muted);font-weight:550;font-size:clamp(11px,3.25cqw,13px)}
-.telemetry-card:is([data-metric=range],[data-metric=economy]){background:var(--panel)}
-.telemetry-chart{display:block;align-self:center;width:100%;height:clamp(36px,11cqw,54px);color:var(--series)}
+.obd-section{padding:10px 0 16px}
+.obd-section+.obd-section{border-top:1px solid var(--divider)}
+.obd-section header{min-height:40px;margin-bottom:3px}
+.obd-section header h3{margin:0;font-size:15px;font-weight:740}
+.obd-section header button{font-size:12px;color:var(--active);font-weight:560;background:none;border:0;min-height:40px;padding:0}
+.obd-section .group-moves button{font-size:20px;min-width:42px}
+.obd-alerts{display:grid;gap:4px;position:sticky;top:0;z-index:3;background:var(--surface);padding:4px 0}
+.obd-alerts div{background:var(--tint);color:var(--note);font-size:13px;font-weight:660;padding:8px 10px;border-radius:9px}
+.temperature-row,.telemetry-cards,.fuel-main,.fuel-spend{display:grid;grid-template-columns:repeat(auto-fit,minmax(28%,1fr));gap:clamp(10px,4cqw,18px)}
+.telemetry-card{min-width:0;position:relative;align-self:stretch;color:var(--fg)}
+.telemetry-card h4{margin:0 0 3px;font-size:clamp(11px,3.5cqw,14px);color:var(--secondary);font-weight:530;line-height:1.4}
+.telemetry-card strong{font-size:clamp(20px,7cqw,30px);line-height:1.24;letter-spacing:-.04em;font-weight:670;color:var(--note,var(--fg));display:block}
+.telemetry-card strong small{color:var(--note,var(--secondary));font-weight:540;font-size:clamp(11px,3.85cqw,16px);letter-spacing:normal}
+.telemetry-card span{font-size:11px;color:var(--note,var(--secondary))}
+.fuel-main .telemetry-card:last-child{text-align:end}
+.fuel-main strong{font-size:clamp(30px,10.5cqw,42px);line-height:1.15}
+.fuel-main strong small{font-size:.43em}
+.fuel-main+.fuel-spend,.fuel-main+.tile-cancel+.fuel-spend{margin-top:12px}
+.fuel-spend strong{font-size:clamp(16px,5.35cqw,24px);letter-spacing:-.025em}
+.fuel-spend strong small{font-size:clamp(10px,3.1cqw,13px)}
+.obd-section .obd-fuel,.obd-section .obd-rest{margin-top:12px}
+.telemetry-chart{display:block;width:100%;height:clamp(24px,7cqw,34px);margin-top:4px;color:var(--series)}
 .telemetry [data-tone=amber]{--series:#dc8000;--note:#905000;--tint:#fff3db}
 .telemetry [data-tone=red]{--series:#cd332c;--note:#a3231e;--tint:#ffe9e6}
 [data-theme=dark] .telemetry [data-tone=amber]{--series:#ffbf52;--note:#ffd78b;--tint:#403318}
 [data-theme=dark] .telemetry [data-tone=red]{--series:#ff837b;--note:#ffaba4;--tint:#482421}
-.telemetry-card[data-tone]{border-color:var(--series);background:var(--tint)}
 .telemetry-card[data-trend=missing]{color:var(--muted)}
 .telemetry-card[data-selected=true],.telemetry-card[data-dragging=true]{outline:2px solid var(--active);outline-offset:1px}
 .telemetry-card[data-dragging=true]{z-index:5;box-shadow:0 7px 18px #061f1833;cursor:grabbing}
 .tile-move{position:absolute;z-index:1;inset:0;padding:0;border:0;border-radius:inherit;background:transparent;cursor:inherit;color:var(--muted);-webkit-tap-highlight-color:transparent}
-.telemetry-card:has(.tile-move){cursor:grab}
-.tile-move svg{position:absolute;top:10px;right:9px;color:var(--active);pointer-events:none}
+.telemetry-card:has(.tile-move){cursor:grab;border-radius:9px;background:var(--panel);padding:6px}
+.telemetry-card:has(.tile-move) h4{padding-right:10px;font-size:clamp(10px,3cqw,13px)}
+.telemetry-card:has(.tile-move) strong{font-size:clamp(17px,5.6cqw,26px)}
+.fuel-main .telemetry-card:has(.tile-move) h4{padding-inline:10px}
+.fuel-main .telemetry-card:has(.tile-move) strong{font-size:clamp(24px,8.2cqw,35px)}
+.tile-move svg{position:absolute;top:6px;right:3px;width:9px;color:var(--active);pointer-events:none}
 .tile-move:focus-visible{outline:3px solid var(--active)}
 .tile-cancel{min-height:44px;background:var(--soft);border:0;border-radius:10px;color:var(--active);font-size:13px;font-weight:650}
-.tile-reading:has(span)+.telemetry-chart{height:clamp(30px,9cqw,46px);margin-bottom:9px}
-.temperature-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
-.temperature-row .telemetry-card:only-child{cursor:default;height:82px}
-.temperature-row:has(>:nth-child(3)) .telemetry-card{
- grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr 24px;
- height:clamp(108px,30cqw,126px);padding:7px clamp(6px,2cqw,10px);
-}
-.temperature-row:has(>:nth-child(3)) h4{font-size:clamp(11px,3.35cqw,15px);white-space:nowrap}
-.temperature-row:has(>:nth-child(3)) .tile-move svg{width:9px;top:7px;right:5px}
-.temperature-row:has(>:nth-child(3)) .tile-reading{padding:0;display:grid;gap:2px;align-content:start}
-.temperature-row:has(>:nth-child(3)) .tile-reading span{position:static;font-size:clamp(10px,2.9cqw,12px)}
-.temperature-row:has(>:nth-child(3)) .tile-reading strong{font-size:clamp(21px,6.6cqw,30px)}
-.temperature-row:has(>:nth-child(3)) .telemetry-chart{height:24px;margin:0}
-.telemetry-card:only-child{cursor:default}
-.telemetry-recent{padding:8px 10px}
-.telemetry-recent>div{display:grid;grid-template-columns:27% 1fr;align-items:center;font-size:11px;color:var(--note,var(--muted));font-weight:600}
-.telemetry-recent .telemetry-chart{height:28px}
-.obd-rest{padding:0 10px}
-@container (max-width:330px){
- .telemetry-card{padding:8px;column-gap:3px}
- .tile-move svg{right:6px}
-}
-.obd-tank-meter{display:block;width:100%;height:12px;margin:4px 0;appearance:none;background:none}
-.obd-tank-meter::-webkit-meter-bar{border:0;border-radius:8px;background:var(--line)}
-.obd-tank-meter::-webkit-meter-optimum-value{background:var(--active);border-radius:8px}
-.obd-tank-meter::-moz-meter-bar{background:var(--active);border-radius:8px}
+.obd-tank-meter{display:block;width:100%;height:5px;margin:10px 0 14px;appearance:none;border:none;background:var(--divider);border-radius:6px}
+.obd-tank-meter[data-low=true]{--series:#cf860d}
+.obd-tank-meter::-webkit-meter-bar{height:5px;border:none;background:none}
+.obd-tank-meter::-webkit-meter-optimum-value{background:var(--series);border-radius:6px}
+.obd-tank-meter::-moz-meter-bar{background:var(--series);border-radius:6px}
 .obd-dash .obd-grid:has(>div:only-child)>div{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:start}
 .obd-dash .obd-grid{padding:7px 0;gap:9px 4px;grid-template-columns:repeat(auto-fit,minmax(min(31%,108px),1fr))}
 .obd-dash .obd-grid dt{font-size:11px;overflow-wrap:anywhere}
 .obd-dash .obd-grid dd{font-size:16px;font-weight:650}
 .obd-dash .obd-grid small{font-size:11px;font-weight:500}
-.obd-rest summary{font-size:13px;color:var(--active);padding:10px 0;cursor:pointer}
 @media(min-width:680px){.obd-dash{width:min(100%,520px);margin:auto}}
 .obd-grid{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 4px;padding:16px 0;border-block:1px solid var(--divider);text-align:center}
 .obd-grid:has(>div:nth-child(4):last-child),.obd-grid:has(>div:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}

@@ -1,13 +1,13 @@
 import {useEffect,useState,useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
-import {Fuel,FuelAmount,useFuelSettings} from './Fuel';
+import {FuelAmount,useFuelSettings} from './Fuel';
 import {LiveSignals} from './LiveSignals';
 import {Icon} from '../Icon';
 import {locale} from '../i18n';
 import {android,canBle,canSerial,paired,type Device} from './link';
 import {economy,pids,remainingLitres,type Key} from './protocol';
 import {connect,disconnect,enableMazdaAtf,lastDevice,load,profiles,save,snapshot,subscribe} from './session';
-import {signalKeys,staleMs,temperatures,tileOrder,type Tile} from './signals';
+import {groupOrder,signalKeys,staleMs,temperatures,tileOrder} from './signals';
 const l=(th:string,en:string)=>locale==='th'?th:en;
 export const label=(key:Key)=>pids[key][locale==='th'?4:5];
 export const number=(k:Key,n?:number)=>n===undefined?'—':n.toLocaleString(locale,{maximumFractionDigits:['voltage','fuelRate','maf'].includes(k)?1:0});
@@ -49,8 +49,8 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
  const [scan,setScan]=useState<'idle'|'waiting'|'failed'>('idle');
  const [choosing,chooseAdapter]=useState(false);
  const [settings,showSettings]=useState(false);
- const [order,setOrder]=useState(()=>tileOrder(load('tile-order',[])));
- const [draft,setDraft]=useState<Tile[]>();
+ const [order,setOrder]=useState(()=>({tiles:tileOrder(load('tile-order',[])),groups:groupOrder(load('group-order',[]))}));
+ const [draft,setDraft]=useState<typeof order>();
  const editing=draft!==undefined;
  const [fuelScope,setFuelScope]=useState<{trip:string;scope:'connection'|'trip'}>();
  const [preset,change]=useState(()=>load('preset','mountain'));
@@ -91,8 +91,10 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
  const selected=(preset==='custom'?custom:presets[preset]??[]).filter(k=>available.includes(k));
  const signals=signalKeys.filter(k=>s.supported.includes(k)&&(preset!=='custom'||custom.includes(k)));
  const ordered=preset==='custom'?selected:[...new Set([...selected,...available])];
+ const extra=ordered.filter(k=>k!=='fuelRate'&&!signalKeys.some(id=>id===k));
+ const hasRate=s.supported.includes('fuelRate')&&(preset!=='custom'||custom.includes('fuelRate'));
+ const hasFuel=signals.includes('fuel')||hasRate||(preset!=='custom'&&(s.connectionFuel.litres!=null||s.tripFuel.litres!=null));
  function metric(k:Key){
-  if(k==='fuel')return <div key={k}><dt>{label(k)}</dt><dd><FuelAmount left={stats.left}/></dd></div>;
   const n=value(k)!;
   const runtime=k==='runtime';
   const clock=[Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,'0')).join(':');
@@ -124,7 +126,7 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
   {active&&bar&&createPortal(draft?<aside className="layout-actions" aria-label={l('จัดเรียงหน้าปัด','Edit dashboard')}>
     <button type="button" className="layout-action" onClick={()=>setDraft(undefined)}>{l('ยกเลิก','Cancel')}</button>
     <button type="button" className="layout-action layout-save" onClick={()=>{
-     save('tile-order',draft);setOrder(draft);setDraft(undefined);
+     save('tile-order',draft.tiles);save('group-order',draft.groups);setOrder(draft);setDraft(undefined);
     }}>{l('บันทึก','Save')}</button>
   </aside>:<>
     <span role="status" data-live={!!available.length}>{available.length?messages.connected:l('รอข้อมูล','Waiting')}</span>
@@ -202,31 +204,22 @@ export function Dashboard({altitude,bar}:{altitude:number|null;bar:HTMLDivElemen
     </>}
   </div>}
   {active&&draft&&<div className="layout-hint" role="status">
-    {l('ลากหรือแตะสองกล่องเพื่อสลับตำแหน่งในกลุ่มเดียวกัน','Drag or tap two tiles to swap them within a group.')}
+    {l('เลื่อนกลุ่มด้วยลูกศร ลากหรือแตะสองค่าเพื่อสลับตำแหน่ง','Use arrows to move groups. Drag or tap two values to swap.')}
   </div>}
   {active&&<LiveSignals keys={signals} history={s.signals} now={now}
-    layout={{order:draft??order,onReorder:draft?setDraft:undefined}}
+    layout={{order:(draft??order).tiles,onReorder:draft?tiles=>setDraft({...draft,tiles}):undefined}}
+    groups={(draft??order).groups} moveGroup={draft?groups=>setDraft({...draft,groups}):undefined}
     limits={{coolant:+limits.coolant[profile],atf:+limits.atf[profile],oil:+limits.oil[profile]}}
-    stats={stats} price={+fuel.price} trip={!!fuelId}
-    hasRate={s.supported.includes('fuelRate')&&s.supported.includes('speed')&&(preset!=='custom'||custom.includes('fuelRate'))}/>}
-  {active&&ordered.length>0&&<details className="obd-rest"><summary><Icon name="obd"/>{l('ค่าทั้งหมด','All readings')} · {ordered.length}</summary>
-    <dl className="obd-grid">{ordered.map(metric)}</dl>
-  </details>}
-  {(available.includes('fuel')||available.includes('fuelRate')||total.litres!=null||s.connectionFuel.litres!=null||s.tripFuel.litres!=null)&&
-    <section className="obd-fuel-panel">
-      <header><h3>{l('น้ำมัน','Fuel')}</h3>
-        {!!s.trip&&<div className="obd-scope" role="group" aria-label={l('ช่วงข้อมูลน้ำมัน','Fuel period')}>
-          <button type="button" aria-pressed={!connectionScope} onClick={()=>setFuelScope({trip:s.trip,scope:'trip'})}>{l('ทริปนี้','This trip')}</button>
-          <button type="button" aria-pressed={connectionScope} onClick={()=>setFuelScope({trip:s.trip,scope:'connection'})}>{l('ตั้งแต่เชื่อมต่อ','Since connection')}</button>
-        </div>}
-      </header>
-      <Fuel id={fuelId} total={total} configuration={fuel} level={value('fuel')} rate={available.includes('fuelRate')} showSettings={false}/>
-      {total.litres==null&&value('fuel')==null&&<small>{l('ยังไม่มีข้อมูลน้ำมันในช่วงนี้','No fuel readings for this period yet.')}</small>}
-    </section>}
-  {altitude!=null&&<dl className="obd-terrain">
-   <div><dt>{l('ความสูง','Altitude')}</dt><dd>{Math.round(altitude).toLocaleString(locale)} <small>{l('ม.','m')}</small></dd></div>
-  </dl>}
+    fuel={hasFuel?{
+     stats,price:+fuel.price,tank:+fuel.tank,total,trip:!!fuelId,
+     rate:hasRate?value('fuelRate'):undefined,hasRate,level:signals.includes('fuel')?value('fuel'):undefined,
+     scope:s.trip?<div className="obd-scope" role="group" aria-label={l('ช่วงข้อมูลน้ำมัน','Fuel period')}>
+       <button type="button" aria-pressed={!connectionScope} onClick={()=>setFuelScope({trip:s.trip,scope:'trip'})}>{l('ทริปนี้','This trip')}</button>
+       <button type="button" aria-pressed={connectionScope} onClick={()=>setFuelScope({trip:s.trip,scope:'connection'})}>{l('ตั้งแต่เชื่อมต่อ','Since connection')}</button>
+     </div>:null
+    }:undefined}
+    extra={extra.map(metric)} altitude={altitude}/>}
   {s.storageError&&<p role="alert">{l('บันทึกข้อมูล OBD ไม่สำเร็จ','OBD storage failed')}</p>}
-  <small>{l('อ่านข้อมูลอย่างเดียว · กดบันทึกเพื่อเก็บพร้อมทริป','Read only · Record to save readings with your trip')}</small>
+  {(!active||settings)&&<small>{l('อ่านข้อมูลอย่างเดียว · กดบันทึกเพื่อเก็บพร้อมทริป','Read only · Record to save readings with your trip')}</small>}
  </section>;
 }

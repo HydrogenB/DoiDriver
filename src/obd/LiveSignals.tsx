@@ -1,12 +1,13 @@
-import {useId} from 'react';
+import {useId,useState,type ReactNode} from 'react';
 import {locale} from '../i18n';
-import {pids,type economy,type Reading} from './protocol';
-import {isTemperature,loadPattern,signalTrend,staleMs,visibleSignal,windowMs,type Signal,type SignalHistory,type Temperature} from './signals';
+import {pids,type Reading} from './protocol';
+import {isTemperature,loadPattern,signalTrend,staleMs,visibleSignal,windowMs,type Group,type Signal,type SignalHistory,type Temperature} from './signals';
 import {TileGrid,type Card,type TileLayout} from './TileGrid';
-import {FuelAmount} from './Fuel';
+import {arraySwap} from '@dnd-kit/sortable';
+import {FuelOverview,type LiveFuel} from './Fuel';
 
 type Props={keys:Signal[];history:SignalHistory;now:number;limits:Record<Temperature,number>;layout:TileLayout;
- stats:ReturnType<typeof economy>;price:number;hasRate:boolean;trip:boolean};
+ groups:Group[];moveGroup?:(next:Group[])=>void;fuel?:LiveFuel;extra:ReactNode[];altitude:number|null};
 const l=(th:string,en:string)=>locale==='th'?th:en;
 const unit=(key:Signal)=>pids[key][3];
 const name=(key:Signal)=>key==='atf'?l('น้ำมันเกียร์','AT fluid'):pids[key][locale==='th'?4:5];
@@ -22,10 +23,10 @@ function chartScale(key:Signal,rows:Reading[]){
  return [low-margin,high+margin];
 }
 
-function Chart({metric,rows,now,wide=false}:{metric:Signal;rows:Reading[];now:number;wide?:boolean}){
+function Chart({metric,rows,now}:{metric:Signal;rows:Reading[];now:number}){
  const gradient=useId();
  const [lo,hi]=chartScale(metric,rows);
- const width=wide?240:80,height=wide?28:44,inset=4;
+ const width=108,height=26,inset=3;
  const x=(row:Reading)=>inset+(row.utcMs-(now-windowMs))/windowMs*(width-2*inset);
  const y=(row:Reading)=>height-inset-(row.value-lo)/(hi-lo)*(height-2*inset);
  const lines:string[]=[],fills:string[]=[];
@@ -44,12 +45,12 @@ function Chart({metric,rows,now,wide=false}:{metric:Signal;rows:Reading[];now:nu
    aria-label={l(`กราฟ${name(metric)} ย้อนหลัง 60 วินาที`,`Last 60 seconds of ${name(metric)}`)}
    viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
    <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-    <stop stopColor="currentColor" stopOpacity=".26"/><stop offset="1" stopColor="currentColor" stopOpacity=".025"/>
+    <stop stopColor="currentColor" stopOpacity=".12"/><stop offset="1" stopColor="currentColor" stopOpacity=".025"/>
    </linearGradient></defs>
    <path d={fills.join('')} fill={`url(#${gradient})`}/>
    <path d={lines.join('')} stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"
     fill="none" strokeLinecap="round" strokeLinejoin="round"/>
-   <path d={`M${x(last)} ${y(last)}h0`} stroke="currentColor" strokeWidth={wide?4:5}
+   <path d={`M${x(last)} ${y(last)}h0`} stroke="currentColor" strokeWidth={4}
     strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
  </svg>;
 }
@@ -57,7 +58,6 @@ function Chart({metric,rows,now,wide=false}:{metric:Signal;rows:Reading[];now:nu
 function interpretation(key:Signal,rows:Reading[],now:number,limits:Props['limits']){
  const latest=rows.at(-1);
  if(!latest||now-latest.utcMs>=staleMs)return {trend:'missing',note:l('รอข้อมูล','Waiting')};
- if(key==='fuel'&&latest.value<25)return {trend:'low',tone:'amber',note:l('ต่ำกว่า ¼ ถัง','Below ¼ tank')};
  if(key==='load'){
   const load=loadPattern(rows,now);
   return {trend:load.high?'effort':'live',note:load.sustained?l('โหลดสูง ','High ')+duration(load.seconds):''};
@@ -79,51 +79,63 @@ function interpretation(key:Signal,rows:Reading[],now:number,limits:Props['limit
  return {trend:'live',note:''};
 }
 
-export function LiveSignals({keys,history,now,limits,stats,price,hasRate,trip,layout}:Props){
- const {left,kmPerLitre,measured,perKm,range}=stats;
- const signals=keys.map(key=>{
+export function LiveSignals({keys,history,now,limits,layout,groups,moveGroup,fuel,extra,altitude}:Props){
+ const [more,showMore]=useState(false);
+ const [details,showDetails]=useState(false);
+ const thermal:Card[]=[],advanced:Card[]=[];
+ const warnings:{id:string;tone:string;text:string}[]=[];
+ for(const key of keys){
+  if(key==='fuel')continue;
   const rows=visibleSignal(history[key]??[],now);
-  const status=interpretation(key,rows,now,limits);
-  const latest=status.trend==='missing'?undefined:rows.at(-1);
-  return {key,rows,latest,...status};
- }).filter(({key,latest})=>!isTemperature(key)||latest!==undefined);
- const level=signals.find(s=>s.key==='fuel')?.latest?.value;
- const tankLabel=level==null?name('fuel'):level<25?l('น้ำมันต่ำกว่า ¼','Fuel below ¼'):
-   level>=90?l('น้ำมันใกล้เต็ม','Almost full'):level>=45&&level<=55?l('น้ำมันครึ่งถัง','Half tank'):name('fuel');
- const cards:Card[]=signals.map(({key,rows,latest,tone,trend,note})=>({
-  id:key,title:key==='fuel'?tankLabel:name(key),tone,trend,content:<>
-   <div className="tile-reading">
-    <strong>{!latest?'—':key==='fuel'?<FuelAmount left={left}/>:<>{format(key,latest.value)}<small>{unit(key)}</small></>}</strong>
-    {key==='fuel'&&latest&&left==null?<span>{l('ตั้งค่าความจุถัง','Set tank size')}</span>:note&&trend!=='low'&&<span>{note}</span>}
-   </div>
-   {latest&&(key!=='fuel'||left!=null)&&<Chart metric={key} rows={rows} now={now}/>}
-  </>
- }));
- if(keys.includes('fuel')||hasRate){
-  const source=measured?(trip?l('เฉลี่ยทริปนี้','Trip average'):l('เฉลี่ยจาก OBD','OBD average')):
-    kmPerLitre!=null?l('ค่าเฉลี่ยที่กรอก','Entered avg.'):l('อัตราสิ้นเปลือง','Economy');
-  cards.push({id:'economy',title:source,content:<div className="tile-estimate">
-   <strong>{kmPerLitre?.toFixed(1)??'—'} <small>{l('กม./ลิตร','km/L')}</small></strong>
-   <span>{kmPerLitre==null?(hasRate?l('กำลังเก็บข้อมูล','Collecting data'):l('ตั้งค่า กม./ลิตร','Set km/L in settings')):
-    price>0?`${price.toFixed(2)} ${l('บาท/ลิตร','THB/L')}`:l('กรอกราคาน้ำมัน','Set fuel price')}</span>
-  </div>});
-  if(keys.includes('fuel'))cards.push({id:'range',title:l('วิ่งได้อีก','Est. range'),content:<div className="tile-estimate">
-   <strong>{range!=null?'≈'+range.toLocaleString(locale):'—'} <small>{l('กม.','km')}</small></strong>
-   <span>{level==null?l('รอระดับน้ำมัน','Waiting for level'):left==null?l('ตั้งค่าความจุถัง','Set tank size'):
-    range==null?l('รอค่า กม./ลิตร','Waiting for km/L'):perKm!=null?
-     `≈${perKm.toFixed(2)} ${l('บาท/กม.','THB/km')}`:l('ระยะโดยประมาณ','Estimated distance')}</span>
-  </div>});
+  const {tone,trend,note}=interpretation(key,rows,now,limits);
+  const latest=trend==='missing'?undefined:rows.at(-1);
+  if(isTemperature(key)&&!latest)continue;
+  const title=name(key);
+  if(tone==='red'&&latest&&isTemperature(key)){
+   warnings.push({id:key,tone,text:title+' '+format(key,latest.value)+'°C · '+l('ถึงเกณฑ์ที่ตั้งไว้ ','Limit ')+limits[key]+'°C'});
+  }
+  const card:Card={id:key,title,tone,trend,content:<>
+    <strong>{latest?<>{format(key,latest.value)} <small>{unit(key)}</small></>:'—'}</strong>
+    {latest&&<Chart metric={key} rows={rows} now={now}/>}
+    {note&&(tone==='amber'||trend==='effort')&&<span>{note}</span>}
+  </>};
+  (isTemperature(key)?thermal:advanced).push(card);
  }
- if(!cards.length)return null;
- const recent=signals.filter(s=>isTemperature(s.key)||s.key==='load');
+ if(fuel?.level!=null&&fuel.level<25)warnings.push({id:'fuel',tone:'amber',text:l('น้ำมันต่ำกว่า ¼ ถัง','Less than ¼ tank left')});
+ const sorted=layout.order.flatMap(id=>advanced.filter(card=>card.id===id));
+ const count=Math.max(0,sorted.length-3)+extra.length+(altitude!=null?1:0);
+ const visible=groups.filter(group=>group==='fuel'?!!fuel:group==='temperature'?thermal.length:advanced.length||count);
+ const titles={fuel:l('น้ำมันและค่าใช้จ่าย','Fuel & cost'),temperature:l('อุณหภูมิ','Temperatures'),advanced:l('ข้อมูลขั้นสูง','Advanced')};
+ const expanded=more||!!moveGroup||!advanced.length;
+ const toggle=(open:boolean,set:(v:boolean)=>void,label:string)=><button type="button" aria-expanded={open}
+  onClick={()=>set(!open)}>{open?l('ย่อข้อมูล −','Less −'):label+' +'}</button>;
+ if(!visible.length)return <small>{l('รอข้อมูลจากรถ','Waiting for readings')}</small>;
  return <section className="telemetry" aria-label={l('ภาพรวมการขับ','Driving overview')}>
-  <TileGrid cards={cards} {...layout}/>
-  {recent.length>0&&<section className="telemetry-recent">
-   <header><strong>{l('แนวโน้มล่าสุด','Recent activity')}</strong><small>{duration(60)}</small></header>
-   {recent.map(({key,rows,latest,tone})=><div key={key} data-tone={tone}>
-    <span>{name(key)}</span>
-    {latest?<Chart metric={key} rows={rows} now={now} wide/>:<span>—</span>}
-   </div>)}
-  </section>}
+  {warnings.length>0&&<div className="obd-alerts" role="status">
+   {warnings.map(w=><div key={w.id} data-tone={w.tone}>{w.text}</div>)}
+  </div>}
+  {visible.map((group,i)=>{
+   const title=titles[group];
+   const shift=(offset:number)=>moveGroup?.(arraySwap(groups,groups.indexOf(group),groups.indexOf(visible[i+offset])));
+   return <section key={group} className="obd-section" data-group={group} aria-label={title}>
+    <header><h3>{title}</h3>
+     {moveGroup?<div className="group-moves">
+      {i>0&&<button type="button" aria-label={l('เลื่อนขึ้น ','Move up ')+title} onClick={()=>shift(-1)}>↑</button>}
+      {i<visible.length-1&&<button type="button" aria-label={l('เลื่อนลง ','Move down ')+title} onClick={()=>shift(1)}>↓</button>}
+     </div>:group==='temperature'?<small>{duration(60)}</small>:
+      group==='fuel'&&fuel?toggle(details,showDetails,fuel.price>0?fuel.price.toFixed(2)+l(' บาท/ลิตร',' THB/L'):l('รายละเอียด','Details')):
+      count>0&&advanced.length>0?toggle(more,showMore,l('ดูอีก '+count+' ค่า',count+' more')):null}
+    </header>
+    {group==='fuel'&&fuel&&<FuelOverview data={fuel} layout={layout} hasLevel={keys.includes('fuel')} open={details&&!moveGroup}/>}
+    {group==='temperature'&&<TileGrid {...layout} cards={thermal} className="temperature-row"/>}
+    {group==='advanced'&&<>
+     <TileGrid {...layout} cards={expanded?sorted:sorted.slice(0,3)} className="telemetry-cards"/>
+     {expanded&&(!moveGroup||!advanced.length)&&(extra.length>0||altitude!=null)&&<dl className="obd-grid obd-rest">
+      {extra}
+      {altitude!=null&&<div><dt>{l('ความสูง','Altitude')}</dt><dd>{Math.round(altitude).toLocaleString(locale)} <small>{l('ม.','m')}</small></dd></div>}
+     </dl>}
+    </>}
+   </section>;
+  })}
  </section>;
 }
